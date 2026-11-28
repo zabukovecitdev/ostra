@@ -20,6 +20,8 @@ ostra is a local retrieval pipeline for personal text files. It splits each file
 
 Everything runs on your machine. No text leaves it.
 
+The changes of each version, and how to remove `ostra-daemon` from an earlier version, are in [CHANGELOG.md](CHANGELOG.md).
+
 ## Contents
 
 - [Features](#features)
@@ -29,7 +31,6 @@ Everything runs on your machine. No text leaves it.
 - [Quick start](#quick-start)
 - [Configuration](#configuration)
 - [Usage](#usage)
-- [Upgrading from a version with ostra-daemon](#upgrading-from-a-version-with-ostra-daemon)
 - [Architecture](#architecture)
 - [Development](#development)
 - [Evals](#evals)
@@ -156,15 +157,29 @@ For the Ollama models, the server address comes from the `OLLAMA_BASE_URL` envir
 | `ostra init` | Set up the model, the Ollama connection, the folders and the indexing settings step by step |
 | `ostra init --defaults` | Save the current settings, or the defaults, without questions. Add `--directory PATH` to add a folder |
 | `ostra index` | Embed and store the new or changed chunks of the configured folders |
+| `ostra index PATH [PATH ...]` | Index the given folders instead of the configured ones |
 | `ostra index --directory PATH` | Index one or more folders instead of the configured ones. Repeat the option for more folders. |
 | `ostra index --reindex` | Embed every chunk again, even those already stored |
-| `ostra search "query" --limit 5` | Print the chunks closest to the query, with a similarity percentage and a short preview |
+| `ostra search "query"` | In a terminal, list the matching files and open the one you pick. See [Opening results](#opening-results) |
+| `ostra search "query" --limit 5` | Show at most 5 files in the list, or print 5 chunks when the output is not a terminal |
+| `ostra search "query" --no-interactive` | Print the chunks closest to the query, with a similarity percentage and a short preview, instead of the list |
 | `ostra search "query" --max-distance 0.4` | Hide chunks whose cosine distance is above 0.4 (0 is the same direction, 2 is opposite) |
 | `ostra search "query" --full` | Print the whole text of each chunk |
 | `ostra search "query" --json` | Print the chunks as a JSON list with the full text |
 | `ostra index --database PATH` / `ostra search "query" --database PATH` | Use another SQLite database file for one run instead of `database_path` from the config |
 
 Run `ostra --help` or `ostra index --help` for the full list of options.
+
+### Opening results
+
+When you run `ostra search` in a terminal, it lists each matching file once, nearest first, with its similarity and its number of matching chunks. The nearest chunk of the highlighted file shows below the list.
+
+- Press Enter to open the file in its default application. The list stays open, so you can open more files. Pick Quit or press Ctrl-C to stop.
+- When no application opens the file, ostra shows it in its folder in the file manager. This works on macOS and Windows. On Linux, ostra does not wait for `xdg-open`, so it cannot tell when no application opens the file.
+- When the file was deleted after indexing, ostra opens its folder.
+- On a server without a desktop, where `xdg-open` is missing, ostra prints the path instead.
+
+Files open with `click.launch`: `open` on macOS, the Windows shell on Windows and `xdg-open` on Linux. The output of `--json` and `--full`, and any output to a pipe or file, stays the plain chunk list. `--interactive` and `--no-interactive` choose the mode yourself.
 
 Makefile shortcuts:
 
@@ -175,21 +190,11 @@ make search QUERY="transformer attention" LIMIT=3
 make help             # list every target
 ```
 
-## Upgrading from a version with ostra-daemon
-
-Earlier versions had an `ostra-daemon` command that indexed in the background as a systemd user service. It has been removed: run `ostra index` after you change files or settings. If you installed the service, remove it, because systemd keeps restarting a command that no longer exists. Before you upgrade, run `ostra-daemon uninstall`. After an upgrade, run:
-
-```bash
-systemctl --user disable --now ostra-daemon.service
-rm ~/.config/systemd/user/ostra-daemon.service
-systemctl --user daemon-reload
-```
-
 ## Architecture
 
 ```
 src/ostra/
-├── cli/                   command line: parser, command handlers, search output, progress bar
+├── cli/                   command line: parser, command handlers, search output and file picker, progress bar
 │   └── init/              ostra init: the setup steps, and the Prompter with its questionary implementation
 ├── services/
 │   ├── ingestion/         pipeline, runner, text chunker, source factory, run_indexing
@@ -200,7 +205,7 @@ src/ostra/
 │   ├── sources/           DocumentSource (abstract) and the file system source
 │   ├── embeddings/        EmbeddingProvider (abstract, applies query and document prefixes), the FastEmbed and Ollama providers
 │   └── tokenizers/        Tokenizer (abstract) and the tokenizer-file implementation
-├── repositories/          storage: SqliteChunkStore with one SqliteModelIndex for each embedding model
+├── repositories/          storage: the config file, the index interfaces, and SqliteChunkStore with one SqliteModelIndex for each model
 │   └── sqlite/            SQLite + sqlite-vec, versioned migrations, one index for each model
 ├── models/                data types and the model registry (one spec for each model)
 └── enums/, errors/, utils/, constants.py
@@ -215,7 +220,7 @@ The services depend on abstract classes (`DocumentSource`, `EmbeddingProvider`, 
 ```bash
 uv sync
 make hooks            # install git hooks: checks on commit, tests on push
-make check            # lint, format check, type check and tests
+make check            # lint, format check, type check, complexity check and tests
 ```
 
 | Command | Effect |
@@ -224,16 +229,17 @@ make check            # lint, format check, type check and tests
 | `make lint` | Check the code with ruff |
 | `make format` | Format the code with ruff |
 | `make typecheck` | Check the types with mypy |
-| `make check` | Run all of the checks above |
+| `make complexity` | Check the cognitive complexity of each function with complexipy. The limit is 15 |
+| `make check` | Run the lint, format check, type check, complexity check and tests |
 | `make evals v2-potion-multilingual` | Run the retrieval evals of a run folder, here `evals/runs/v2-potion-multilingual`. `v1-baseline` needs Ollama |
 
-The suite runs 283 tests. The tests call neither Ollama nor Hugging Face: they use fake embedding models and local tokenizer files. The `ostra init` tests answer the questions with a scripted prompter.
+The suite runs 306 tests. The tests call neither Ollama nor Hugging Face: they use fake embedding models and local tokenizer files. The `ostra init` tests answer the questions with a scripted prompter.
 
-CI runs the same checks on Linux, macOS and Windows for each push to `master` and for each pull request.
+CI runs the same checks as `make check` on Linux, macOS and Windows for each push to `master` and for each pull request.
 
 ## Evals
 
-`make evals <run>` indexes the dataset that `evals/runs/<run>/config.json` names into a new database in the run folder, asks every question of the dataset and writes the rank of the expected file to `output.json`. Datasets (`evals/datasets/`) hold the documents and questions and stay fixed; runs (`evals/runs/`) hold the settings and results, so runs on the same dataset compare side by side. See [evals/README.md](evals/README.md).
+`make evals <run>` indexes the dataset that `evals/runs/<run>/config.json` names into a new database in the run folder, asks every question of the dataset and writes the rank of the expected file to `output.json` and to a file of its own in `results/`, named after the start time and the git commit. Datasets (`evals/datasets/`) hold the documents and questions and stay fixed; runs (`evals/runs/`) hold the settings and results, so runs on the same dataset compare side by side. See [evals/README.md](evals/README.md).
 
 ## Performance
 

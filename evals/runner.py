@@ -25,6 +25,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from evals.code_version import code_version, describe
 from ostra.models.app_config import AppConfig
 from ostra.models.chunk_match import ChunkMatch
 from ostra.repositories.sqlite.sqlite_chunk_store import SqliteChunkStore
@@ -42,12 +43,17 @@ TASKS_FILE = "tasks.json"
 DATA_DIRECTORY = "data"
 DATABASE_FILE = "ostra.db"
 OUTPUT_FILE = "output.json"
+# The folder in a run folder that keeps the results of every run, each in its own file.
+RESULTS_DIRECTORY = "results"
+# The length of the commit hash in the name of a result file.
+RESULT_COMMIT_LENGTH = 12
 # The number of chunks each search returns. The expected document must be among them to get a rank.
 DEFAULT_SEARCH_LIMIT = 50
 # The ranks that the summary counts hits for, such as hit@1 and hit@3.
 HIT_RANKS = (1, 3, 5)
 
 ModelBuilder = Callable[[AppConfig], EmbeddingModel]
+CodeVersionReader = Callable[[], dict]
 
 
 @dataclass(frozen=True)
@@ -273,6 +279,7 @@ def run_evals(
     run_directory: Path,
     build_model: ModelBuilder = build_embedding_model,
     datasets_directory: Path = DATASETS_DIRECTORY,
+    read_code_version: CodeVersionReader = code_version,
 ) -> dict:
     """Index the dataset of a run into a new database in the run folder, run every task and write output.json.
 
@@ -280,6 +287,7 @@ def run_evals(
         run_directory: The run folder.
         build_model: Builds the embedding model from the settings. Tests pass a fake model.
         datasets_directory: The folder that holds the datasets.
+        read_code_version: Describes the code that runs, before the run writes any file. Tests pass a fixed one.
 
     Returns:
         The content of output.json.
@@ -288,7 +296,8 @@ def run_evals(
     tasks = load_tasks(settings.dataset_directory)
     config = settings.app_config
     embedding_model = build_model(config)
-    started_at = datetime.now(UTC).isoformat(timespec="seconds")
+    started = datetime.now(UTC).replace(microsecond=0)
+    system = read_code_version()
     database_path = setup(run_directory)
 
     with SqliteChunkStore.open(database_path) as store:
@@ -307,7 +316,8 @@ def run_evals(
 
     output = {
         "run": run_directory.name,
-        "started_at": started_at,
+        "started_at": started.isoformat(),
+        "system": system,
         "dataset": {
             "name": settings.dataset_name,
             "fingerprint": dataset_fingerprint(settings.dataset_directory),
@@ -324,9 +334,44 @@ def run_evals(
         "summary": summarize(results),
         "tasks": [asdict(result) for result in results],
     }
-    output_path = run_directory / OUTPUT_FILE
-    output_path.write_text(json.dumps(output, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_output(run_directory, output, result_file_name(started, system))
     return output
+
+
+def result_file_name(started: datetime, system: dict) -> str:
+    """Name the file that keeps the result of one run: the start time, the commit and a mark for uncommitted changes.
+
+    Args:
+        started: When the run started, in UTC.
+        system: The system block of output.json.
+
+    Returns:
+        A name such as 20261126T231245Z-b7d489ac643b.json, with -uncommitted before the extension when files that
+        affect the results had uncommitted changes, or 20261126T231245Z-unknown.json when the commit is not known.
+    """
+    commit = system.get("commit")
+    version = commit[:RESULT_COMMIT_LENGTH] if commit else "unknown"
+    mark = "-uncommitted" if system.get("uncommitted_changes") else ""
+    return f"{started.strftime('%Y%m%dT%H%M%SZ')}-{version}{mark}.json"
+
+
+def write_output(run_directory: Path, output: dict, file_name: str) -> Path:
+    """Write the result of a run twice: as output.json, which the next run replaces, and in results/ for good.
+
+    Args:
+        run_directory: The run folder.
+        output: The content of output.json.
+        file_name: The name of the file in the results folder.
+
+    Returns:
+        The location of the file in the results folder.
+    """
+    text = json.dumps(output, indent=2, ensure_ascii=False) + "\n"
+    (run_directory / OUTPUT_FILE).write_text(text, encoding="utf-8")
+    result_path = run_directory / RESULTS_DIRECTORY / file_name
+    result_path.parent.mkdir(exist_ok=True)
+    result_path.write_text(text, encoding="utf-8")
+    return result_path
 
 
 def print_report(output: dict) -> None:
@@ -340,6 +385,7 @@ def print_report(output: dict) -> None:
         mark = "ok  " if task["expected_rank"] == 1 else "MISS"
         print(f"{mark} rank={rank!s:>2} {task['seconds']:.3f}s  first={task['first_result']}  {task['question']}")
 
+    print(describe(output.get("system", {})))
     print(json.dumps(output["summary"], indent=2))
 
 
@@ -359,7 +405,8 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(str(error))
 
     print_report(output)
-    print(f"Wrote {run_directory / OUTPUT_FILE}")
+    file_name = result_file_name(datetime.fromisoformat(output["started_at"]), output["system"])
+    print(f"Wrote {run_directory / OUTPUT_FILE} and {run_directory / RESULTS_DIRECTORY / file_name}")
 
 
 if __name__ == "__main__":

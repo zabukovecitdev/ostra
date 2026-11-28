@@ -16,6 +16,7 @@ tried against one dataset, with its results.
 ```
 evals/
   runner.py                     the code that runs a run folder
+  code_version.py               records which version of the code ran a run
   datasets/
     wiki-v1/
       tasks.json                the questions
@@ -25,6 +26,8 @@ evals/
       config.json               the dataset name and the settings
       ostra.db                  the database of the last run (written by the run, not committed)
       output.json               the results of the last run (written by the run)
+      results/                  the results of every run, one file each (written by the run)
+        20261126T231245Z-b7d489ac643b.json
 ```
 
 **Do not edit a dataset once runs use it.** Runs compare only when they used the same data. To change the documents
@@ -33,6 +36,10 @@ baseline: run your current best settings on it first, then compare new settings 
 
 Every `output.json` records a `fingerprint` of its dataset: a SHA-256 hash of `tasks.json` and every document. Two
 runs are comparable only when their fingerprints are the same. If they differ, the dataset changed between them.
+
+Every `output.json` also records a `system` block: the git commit of the code that ran it. When two runs on the same
+dataset score differently, compare their commits to see whether the code changed between them. See
+[Which code ran a run](#which-code-ran-a-run).
 
 ## Trying a change
 
@@ -55,7 +62,7 @@ Change one thing per run, so you know what moved the score.
 | `chunk_size_tokens` | Chunk size in tokens | default of the model (510) |
 | `chunk_overlap_tokens` | Tokens shared by two neighbor chunks | 50 |
 | `search_limit` | Chunks returned by each search. The expected file must be among them to get a rank | 50 |
-| `ollama_base_url` | Address of the Ollama server, for the Ollama models | `http://localhost:11434` |
+| `ollama_base_url` | Address of the Ollama server, for the Ollama models | `OLLAMA_BASE_URL`, or `http://localhost:11434` |
 
 A run always uses its own `ostra.db` and its dataset's `data/`, so it never touches your own index, even when
 `OSTRA_` environment variables are set.
@@ -82,11 +89,25 @@ it documents the task and is ready for answer-generation evals later.
 2. Every file in the dataset's `data/` is chunked, embedded and stored in that database.
 3. Each question is embedded and searched. The chunks are grouped by file, so a file that has three matching
    chunks counts once, at the position of its best chunk.
-4. The results go to `output.json` in the run folder, and a short report is printed.
+4. The results go to `output.json` in the run folder and to a file of their own in its `results/` folder, and a short
+   report is printed.
 
-### output.json
+### output.json and results/
 
-`dataset` holds the dataset's `name`, `fingerprint`, and its number of `documents` and `tasks`. `config` holds the
+`output.json` is replaced by every run, so it always holds the last result. Every run also writes the same content to
+a file in `results/` that no later run replaces. The name of the file is the start time (UTC), the first 12 characters
+of the git commit and, when files that affect the results had uncommitted changes, `-uncommitted`:
+
+| File | Meaning |
+|---|---|
+| `20261126T231245Z-b7d489ac643b.json` | Run on 26 November 2026 at 23:12:45 UTC, on a clean commit `b7d489ac643b` |
+| `20261126T231245Z-b7d489ac643b-uncommitted.json` | The same, but with uncommitted changes. Treat it as a draft |
+| `20261126T231245Z-unknown.json` | The commit is not known: not a git repository, or git is not installed |
+
+To compare versions of the code, compare two files of `results/`. Commit the files you want to keep. Two runs that
+start in the same second on the same commit replace each other's file.
+
+`system` holds the version of the code that ran (see [Which code ran a run](#which-code-ran-a-run)). `dataset` holds the dataset's `name`, `fingerprint`, and its number of `documents` and `tasks`. `config` holds the
 settings the run actually used. `indexing.seconds` is the time to embed and store all documents.
 
 For each task:
@@ -107,6 +128,33 @@ The `summary` totals the run:
 | `mrr` | Mean reciprocal rank: the mean of 1/rank (0 when not found). 1.0 means every expected file came first |
 | `not_found` | Tasks whose expected file was not in the results at all |
 | `mean_seconds`, `median_seconds`, `max_seconds` | Search times |
+
+### Which code ran a run
+
+The `system` block of `output.json` records the version of the code and the machine:
+
+| Field | Meaning |
+|---|---|
+| `ostra_version` | Version of the ostra package from `pyproject.toml` |
+| `commit` | Full git commit hash of the code that ran. This is the real version of the code |
+| `branch` | Git branch that was checked out. `HEAD` when no branch was checked out, as in CI |
+| `uncommitted_changes` | `true` when the code differed from the commit: a file was edited or added and not committed yet |
+| `uncommitted_changes_hash` | SHA-256 of those changes, `null` when there are none |
+| `python`, `platform` | Python version and operating system. Search times depend on them |
+| `packages` | Versions of `fastembed`, `ollama`, `sqlite-vec` and `tokenizers`. An upgrade can change the scores |
+
+A commit alone does not say which code ran when there were changes that were not committed yet: two runs on the same
+commit can then run different code. `uncommitted_changes` tells you that happened, and `uncommitted_changes_hash`
+tells you whether two such runs had the same changes (same hash) or different ones. Only files that can change the
+results count as changes: `src/`, `evals/runner.py`, `evals/code_version.py`, `pyproject.toml` and `uv.lock`.
+Editing a run's `config.json` or rewriting its `output.json` does not count, because the settings are already in
+`output.json`.
+
+Treat a run with `uncommitted_changes: true` as a draft. Commit the code, then run again, before you keep the result
+as a baseline. The git fields are `null` when the code is not in a git repository or git is not installed.
+
+The report printed after a run shows the same in one line, for example
+`Code: f57e2af6260e on master, uncommitted changes 935b3c404818`.
 
 ## How big should a dataset be?
 
