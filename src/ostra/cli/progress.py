@@ -20,6 +20,7 @@ class ProgressReporter:
             disable: Hide the bar when True, show it when False. None hides it when the output is not a terminal.
         """
         self._bar = tqdm(total=_total_documents(sources), unit="doc", desc="Indexing", disable=disable)
+        self.processed_document_ids: set[str] = set()
 
     def document_started(self, document_id: str) -> None:
         """Show the ID of the document that is being processed after the bar.
@@ -30,11 +31,12 @@ class ProgressReporter:
         self._bar.set_postfix_str(document_id, refresh=True)
 
     def document_processed(self, document_id: str) -> None:
-        """Count one processed document on the bar.
+        """Count one processed document on the bar, and remember its ID.
 
         Args:
             document_id: The ID of the processed document. Not shown, because the next document replaces it.
         """
+        self.processed_document_ids.add(document_id)
         self._bar.update(1)
 
     def close(self) -> None:

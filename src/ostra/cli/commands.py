@@ -18,6 +18,7 @@ from ostra.providers.sources.document_source import DocumentSource
 from ostra.repositories.config_repository import default_config_path, load_config
 from ostra.services.chunk_search_service import ChunkSearchService
 from ostra.services.index_session import IndexSession, open_index
+from ostra.services.ingestion.document_cleanup import remove_missing_documents
 from ostra.services.ingestion.indexing_service import run_indexing
 from ostra.services.ingestion.source_factory import build_sources
 
@@ -121,7 +122,9 @@ def _index_saved_settings(config_path: Path) -> None:
 def _index_with_progress(
     config: AppConfig, session: IndexSession, sources: list[DocumentSource], reindex: bool = False
 ) -> None:
-    """Embed and store the chunks of the sources and show a progress bar.
+    """Embed and store the chunks of the sources, show a progress bar, then remove the documents that are gone.
+
+    The removal runs only after every source was read without an error.
 
     Args:
         config: The application settings.
@@ -140,6 +143,10 @@ def _index_with_progress(
             on_document_started=progress.document_started,
             on_document_processed=progress.document_processed,
         )
+
+    removed = remove_missing_documents(session.model_index, sources, progress.processed_document_ids)
+    if removed:
+        print(f"Removed {_count(len(removed), 'file')} from the index (deleted, moved or no longer in the folders).")
 
 
 def run_search(arguments: argparse.Namespace, config: AppConfig, session: IndexSession) -> None:
@@ -178,3 +185,8 @@ def _should_pick(arguments: argparse.Namespace) -> bool:
 def _is_terminal() -> bool:
     """Check that a person can answer questions: both the input and the output are a terminal."""
     return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def _count(number: int, noun: str) -> str:
+    """Write a count with its noun, plural when the count is not 1."""
+    return f"{number} {noun}" if number == 1 else f"{number} {noun}s"

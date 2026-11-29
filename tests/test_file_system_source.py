@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from ostra.models.document_record import DocumentRecord
 from ostra.providers.sources.file_system_source import SOURCE_NAME, FileSystemSource
 
 
@@ -152,3 +153,41 @@ def test_count_documents__recursive_and_missing_directory__counts_text_files_wit
 
     assert FileSystemSource(directories=[tmp_path, tmp_path / "missing"]).count_documents() == 1
     assert FileSystemSource(directories=[tmp_path], recursive=True).count_documents() == 2
+
+
+def stored(path: Path, source: str = SOURCE_NAME) -> DocumentRecord:
+    """Describe a stored file."""
+    return DocumentRecord(document_id=str(path), source=source, title=path.name)
+
+
+def test_owns__file_under_existing_folder__returns_true(tmp_path: Path):
+    """Own a file under a folder of the source, also when the file is gone."""
+    assert FileSystemSource(directories=[tmp_path]).owns(stored(tmp_path / "deleted.txt"))
+
+
+def test_owns__file_in_subfolder__returns_true(tmp_path: Path):
+    """Own a file in a subfolder, so that a run without subfolders removes the files of an earlier recursive run."""
+    assert FileSystemSource(directories=[tmp_path]).owns(stored(tmp_path / "sub" / "a.txt"))
+
+
+def test_owns__file_under_missing_folder__returns_false(tmp_path: Path):
+    """Never own a file under a folder that does not exist, such as a drive that is not connected."""
+    missing = tmp_path / "drive"
+    source = FileSystemSource(directories=[missing], owns_all_files=True)
+
+    assert not source.owns(stored(missing / "a.txt"))
+
+
+def test_owns__file_outside_folders__follows_owns_all_files(tmp_path: Path):
+    """Own a file of another folder only when the source owns all files."""
+    other = tmp_path / "other" / "a.txt"
+
+    assert not FileSystemSource(directories=[tmp_path / "notes"]).owns(stored(other))
+    assert FileSystemSource(directories=[tmp_path / "notes"], owns_all_files=True).owns(stored(other))
+
+
+def test_owns__document_of_other_source__returns_false(tmp_path: Path):
+    """Never own a document that another source stored."""
+    source = FileSystemSource(directories=[tmp_path], owns_all_files=True)
+
+    assert not source.owns(stored(tmp_path / "a.txt", source="notes"))
