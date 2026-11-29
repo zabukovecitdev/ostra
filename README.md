@@ -41,6 +41,7 @@ The changes of each version, and how to remove `ostra-daemon` from an earlier ve
 
 ## Features
 
+- **Text and PDF files.** `.txt`, `.md`, `.csv` and the text layer of `.pdf` files are indexed. A damaged, password-protected or scanned PDF is skipped with a warning and does not stop the run.
 - **Token-based chunking** with configurable size and overlap. Token counts come from the embedding model's own tokenizer, so each chunk fits the model's input limit.
 - **Resumable ingestion.** Each chunk is stored under its content digest. A rerun skips chunks that are already embedded, so an interrupted run continues where it stopped.
 - **Near-duplicate detection.** A new chunk that is almost the same as a stored chunk of another file is not embedded and not stored, so copies do not fill the search results. `ostra index` prints each skipped chunk. It uses MinHash signatures and locality-sensitive hashing (LSH).
@@ -54,8 +55,9 @@ The changes of each version, and how to remove `ostra-daemon` from an earlier ve
 
 ```
  ┌──────────────┐    ┌──────────┐    ┌───────────┐    ┌──────────────┐
- │ Text files   │───►│ Chunker  │───►│ Embedding │───►│ Vector store │
- │ .txt .md .csv│    │ (tokens) │    │   model   │    │    SQLite    │
+ │ Files        │───►│ Chunker  │───►│ Embedding │───►│ Vector store │
+ │ txt md csv   │    │ (tokens) │    │   model   │    │    SQLite    │
+ │ pdf          │    │          │    │           │    │              │
  └──────────────┘    └──────────┘    └───────────┘    └──────┬───────┘
                                                              │
  ┌──────────────┐    ┌──────────┐    ┌───────────┐           │
@@ -135,7 +137,7 @@ The config file is `config.json` in your user config folder, for example `~/.con
 | Key | Default | Meaning |
 |---|---|---|
 | `database_path` | `ostra.db` in your user data folder, for example `~/.local/share/ostra/ostra.db` on Linux | SQLite database. |
-| `directories` | none | Folders to process. Add at least one before the first run. The top-level `.txt`, `.md` and `.csv` files are read, and the subfolders too when `recursive` is set. |
+| `directories` | none | Folders to process. Add at least one before the first run. The top-level `.txt`, `.md`, `.csv` and `.pdf` files are read, and the subfolders too when `recursive` is set. |
 | `recursive` | `false` | Read the files in the subfolders of each folder too. Hidden subfolders, such as `.git`, are skipped. `ostra index --recursive` and `--no-recursive` override it for one run. |
 | `chunk_size_tokens` | not set | Tokens per chunk. When not set, the default of the embedding model applies (510 for every supported model). The value must fit the model input after its special tokens. |
 | `chunk_overlap_tokens` | `50` | Tokens shared by consecutive chunks |
@@ -254,7 +256,7 @@ make check            # lint, format check, type check, complexity check and tes
 | `make check` | Run the lint, format check, type check, complexity check and tests |
 | `make evals v2-potion-multilingual` | Run the retrieval evals of a run folder, here `evals/runs/v2-potion-multilingual`. `v1-baseline` needs Ollama |
 
-The suite runs 306 tests. The tests call neither Ollama nor Hugging Face: they use fake embedding models and local tokenizer files. The `ostra init` tests answer the questions with a scripted prompter.
+The suite runs 428 tests. The tests call neither Ollama nor Hugging Face: they use fake embedding models and local tokenizer files. The `ostra init` tests answer the questions with a scripted prompter.
 
 CI runs the same checks as `make check` on Linux, macOS and Windows for each push to `master` and for each pull request.
 
@@ -277,7 +279,7 @@ More detail is in [reports/embedding-timing.md](reports/embedding-timing.md).
 
 ## Known limitations
 
-- Only plain text formats are read. PDF and Office files are skipped.
+- Office files are skipped. Only the text layer of a PDF is read: a scanned PDF has none and needs OCR, which ostra does not do. Search results name the PDF file, not the page.
 - A moved file is embedded again under its new path. Its old path is removed.
 - The chunk digests are SHA-256 of the chunk text. Identical text in two files is stored once per file path when `near_duplicate_detection` is off.
 - The near-duplicate similarity is an estimate. Near the threshold, a chunk can be skipped or stored by a small margin.

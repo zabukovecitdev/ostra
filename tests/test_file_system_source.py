@@ -3,6 +3,7 @@ import logging
 from pathlib import Path
 
 import pytest
+from pdf_factory import make_pdf
 
 from ostra.models.document_record import DocumentRecord
 from ostra.providers.sources.file_system_source import SOURCE_NAME, FileSystemSource
@@ -153,6 +154,36 @@ def test_count_documents__recursive_and_missing_directory__counts_text_files_wit
 
     assert FileSystemSource(directories=[tmp_path, tmp_path / "missing"]).count_documents() == 1
     assert FileSystemSource(directories=[tmp_path], recursive=True).count_documents() == 2
+
+
+def test_stream_documents__pdf_file__yields_its_text(tmp_path: Path):
+    """Read a PDF file as a document with the text of its pages."""
+    (tmp_path / "report.PDF").write_bytes(make_pdf(["Quarterly results", "Outlook"]))
+
+    (document,) = FileSystemSource([tmp_path]).stream_documents()
+
+    assert (document.title, document.text) == ("report.PDF", "Quarterly results\n\nOutlook")
+    assert document.document_id == str(tmp_path / "report.PDF")
+
+
+def test_stream_documents__unreadable_pdf__skips_it_and_reads_the_rest(tmp_path: Path):
+    """Skip a damaged PDF and a PDF without text, and keep reading the other files."""
+    (tmp_path / "a_broken.pdf").write_bytes(b"not a pdf")
+    (tmp_path / "b_scan.pdf").write_bytes(make_pdf([""]))
+    (tmp_path / "c_notes.txt").write_text("plain notes")
+
+    documents = list(FileSystemSource([tmp_path]).stream_documents())
+
+    assert [document.title for document in documents] == ["c_notes.txt"]
+
+
+def test_count_documents__pdf_files__are_counted(tmp_path: Path):
+    """Count PDF files together with the text files, and leave out other files."""
+    (tmp_path / "a.pdf").write_bytes(make_pdf(["text"]))
+    (tmp_path / "b.md").write_text("notes")
+    (tmp_path / "c.docx").write_bytes(b"not supported")
+
+    assert FileSystemSource([tmp_path]).count_documents() == 2
 
 
 def stored(path: Path, source: str = SOURCE_NAME) -> DocumentRecord:

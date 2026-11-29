@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). ost
 
 ### Added
 
+- PDF files are indexed. ostra reads their text layer with pypdfium2, page by page. A damaged, password-protected or scanned PDF is skipped with a warning and does not stop the run.
 - `ostra index` skips a new chunk that is almost the same as a stored chunk of another file. The chunk is not embedded and not stored. The run prints each skipped chunk under its file, with the matched file and the estimated similarity, and the count at the end. The detection uses MinHash signatures of 3-word shingles and LSH (`datasketch`). The signature of each stored chunk is kept in the database. The `near_duplicate_detection` and `near_duplicate_threshold` config keys control it. (#23)
 - The `wiki-v2` eval dataset: `wiki-v1` plus `ipcc_edited.txt`, a lightly edited copy of `ipcc.txt`, to test near-duplicate detection. The runs `v4-potion-wiki-v2` and `v5-potion-wiki-v2-near-duplicates` use it with the detection off and on. Eval run configs accept `near_duplicate_detection`. (#23)
 - `ostra index` removes the chunks of files that were deleted, of the old path of moved files, and of files in folders removed from the settings, and reports the number of removed files. `ostra index --directory PATH` removes only the missing files under `PATH`. The files of a configured folder that does not exist are kept. (#12)

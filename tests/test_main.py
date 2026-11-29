@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from conftest import make_fake_model
+from pdf_factory import make_pdf
 from test_search_picker import PickingPrompter
 
 from ostra.cli import commands, main
@@ -502,6 +503,26 @@ def test_main__init_missing_directory__exits_with_status_2_and_saves_nothing(
     assert raised.value.code == 2
     assert "typo" in capsys.readouterr().err
     assert not config_path.exists()
+
+
+def test_main__pdf_in_folder__indexed_and_found_by_search(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+):
+    """Index the text of a PDF file and find it with a search."""
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    (notes / "paper.pdf").write_bytes(make_pdf(["alpha beta"]))
+    monkeypatch.setattr(
+        main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[notes])
+    )
+    main.main(["index"])
+    capsys.readouterr()
+
+    main.main(["search", "alpha", "--limit", "1", "--no-interactive"])
+
+    output = capsys.readouterr().out
+    assert f"file={notes / 'paper.pdf'}" in output
+    assert "alpha beta" in output
 
 
 NOTE = " ".join(f"word{number}" for number in range(200))
