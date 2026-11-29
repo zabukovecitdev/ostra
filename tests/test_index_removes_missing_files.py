@@ -47,9 +47,11 @@ class Workspace:
         return self._capsys.readouterr().out
 
     def stored_files(self) -> list[str]:
-        """Return the paths of the files that have chunks in the index, relative to the workspace."""
+        """Return the paths of the files that have chunks in the index, relative to the workspace, with /."""
         with index_session.open_index(self.config) as session:
-            return [str(Path(d.document_id).relative_to(self.root)) for d in session.model_index.stored_documents()]
+            return [
+                Path(d.document_id).relative_to(self.root).as_posix() for d in session.model_index.stored_documents()
+            ]
 
 
 @pytest.fixture
