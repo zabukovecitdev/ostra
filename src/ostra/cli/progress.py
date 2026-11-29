@@ -1,3 +1,4 @@
+from collections.abc import Set
 from types import TracebackType
 from typing import Self
 
@@ -24,8 +25,8 @@ class ProgressReporter:
             disable: Hide the bar when True, show it when False. None hides it when the output is not a terminal.
         """
         self._bar = tqdm(total=_total_documents(sources), unit="doc", desc="Indexing", disable=disable)
-        self._near_duplicate_documents: list[str] = []
-        self.near_duplicate_chunks = 0
+        self._near_duplicates: list[NearDuplicateChunk] = []
+        self._last_printed_document: str | None = None
         self.processed_document_ids: set[str] = set()
 
     def document_started(self, document_id: str) -> None:
@@ -51,12 +52,37 @@ class ProgressReporter:
         Args:
             chunk: The skipped chunk and the document that it matches.
         """
-        if chunk.document_id not in self._near_duplicate_documents[-1:]:
-            self._near_duplicate_documents.append(chunk.document_id)
+        if chunk.document_id != self._last_printed_document:
+            self._last_printed_document = chunk.document_id
             tqdm.write(chunk.document_id)
 
         tqdm.write(format_near_duplicate(chunk))
-        self.near_duplicate_chunks += 1
+        self._near_duplicates.append(chunk)
+
+    @property
+    def near_duplicate_chunks(self) -> int:
+        """Return the number of skipped near-duplicate chunks."""
+        return len(self._near_duplicates)
+
+    def documents_matching(self, document_ids: Set[str]) -> set[str]:
+        """Return the documents with a skipped chunk that matched one of some documents.
+
+        Args:
+            document_ids: The IDs of the matched documents, such as the documents that were removed.
+
+        Returns:
+            The IDs of the documents whose skipped chunks matched one of them.
+        """
+        return {chunk.document_id for chunk in self._near_duplicates if chunk.matched_document_id in document_ids}
+
+    def forget_near_duplicates(self, document_ids: Set[str]) -> None:
+        """Stop counting the skipped chunks of some documents, because they are processed again.
+
+        Args:
+            document_ids: The IDs of the documents.
+        """
+        self._near_duplicates = [chunk for chunk in self._near_duplicates if chunk.document_id not in document_ids]
+        self._last_printed_document = None
 
     def near_duplicate_summary(self) -> str:
         """Return the count of the skipped near-duplicate chunks and of their documents.
@@ -67,7 +93,7 @@ class ProgressReporter:
         if not self.near_duplicate_chunks:
             return "No near-duplicate chunks found."
 
-        documents = len(set(self._near_duplicate_documents))
+        documents = len({chunk.document_id for chunk in self._near_duplicates})
         return (
             f"Skipped {_count(self.near_duplicate_chunks, 'near-duplicate chunk')} in {_count(documents, 'document')}."
         )

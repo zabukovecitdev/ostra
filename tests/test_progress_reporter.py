@@ -103,3 +103,25 @@ def test_near_duplicate_summary__nothing_skipped__says_none_found():
     """Say that no near-duplicate was found."""
     with ProgressReporter([CountedSource()], disable=True) as progress:
         assert progress.near_duplicate_summary() == "No near-duplicate chunks found."
+
+
+def test_documents_matching__chunks_of_two_documents__returns_those_that_matched_the_given_ones():
+    """Name the documents whose skipped chunks matched one of the given documents."""
+    with ProgressReporter([CountedSource()], disable=True) as progress:
+        progress.near_duplicate_detected(near_duplicate("a.txt", 1))
+        progress.near_duplicate_detected(
+            NearDuplicateChunk("b.txt", 1, "text", matched_document_id="other.md", similarity=0.9)
+        )
+
+        assert progress.documents_matching({"notes/meeting.md"}) == {"a.txt"}
+
+
+def test_forget_near_duplicates__one_document__stops_counting_its_chunks():
+    """Stop counting the skipped chunks of a document that is processed again."""
+    with ProgressReporter([CountedSource()], disable=True) as progress:
+        progress.near_duplicate_detected(near_duplicate("a.txt", 1))
+        progress.near_duplicate_detected(near_duplicate("b.txt", 1))
+
+        progress.forget_near_duplicates({"a.txt"})
+
+        assert progress.near_duplicate_summary() == "Skipped 1 near-duplicate chunk in 1 document."

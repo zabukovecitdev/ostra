@@ -80,8 +80,38 @@ def test_index__file_moved__keeps_only_the_new_path(workspace: Workspace):
     workspace.index()
     old.rename(workspace.root / "notes" / "new.txt")
 
+    output = workspace.index()
+
+    assert workspace.stored_files() == ["notes/new.txt"]
+    assert "Indexing 1 file again, because the chunks that they matched were removed." in output
+    assert output.splitlines()[-1] == "No near-duplicate chunks found."
+
+
+def test_index__original_of_skipped_copy_deleted__stores_the_copy_in_the_same_run(workspace: Workspace):
+    """Store a copy that was skipped as a near-duplicate once its original is deleted, without a second run."""
+    workspace.configure("notes")
+    original = workspace.write("notes/a.txt")
+    (workspace.root / "notes" / "b.txt").write_text(original.read_text())
+    workspace.index()
+    assert workspace.stored_files() == ["notes/a.txt"]
+    original.unlink()
+
     workspace.index()
 
+    assert workspace.stored_files() == ["notes/b.txt"]
+
+
+def test_index__detection_off_and_file_moved__indexes_nothing_again(workspace: Workspace):
+    """Index no file again when the detection is off, because no chunk was skipped."""
+    workspace.config = workspace.config.model_copy(update={"near_duplicate_detection": False})
+    workspace.configure("notes")
+    old = workspace.write("notes/old.txt")
+    workspace.index()
+    old.rename(workspace.root / "notes" / "new.txt")
+
+    output = workspace.index()
+
+    assert "again" not in output
     assert workspace.stored_files() == ["notes/new.txt"]
 
 

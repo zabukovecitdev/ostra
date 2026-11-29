@@ -166,7 +166,7 @@ Skipped 1 near-duplicate chunk in 1 document.
 
 The similarity is the Jaccard similarity of the sets of 3-word shingles of the two chunks, as a MinHash signature with 128 values estimates it. An LSH index finds the candidates, so a chunk is not compared with every stored chunk. Exact copies are near-duplicates too, with a similarity of 1.00.
 
-- Nothing is stored for a skipped chunk, so each run checks it again and prints it again. When the matched chunk is deleted or changed, the skipped chunk is stored on the next run.
+- Nothing is stored for a skipped chunk, so each run checks it again and prints it again. When the file of the matched chunk is deleted or moved, the run removes it and then indexes the skipped file again, so it is stored in the same run. When the matched chunk is only changed, the skipped chunk is stored on the next run.
 - The chunks of the same file are not compared with each other. An edited chunk replaces its old version.
 - The signature of each stored chunk is kept in the database (512 bytes per chunk), so a run does not compute it again. Chunks from an earlier version get their signature on the first run.
 - Only new chunks are checked. Copies that were stored before are removed by `ostra index --reindex`.

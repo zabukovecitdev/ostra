@@ -15,11 +15,13 @@ from ostra.cli.search_picker import pick_and_open
 from ostra.constants import NO_DIRECTORIES_MESSAGE
 from ostra.models.app_config import AppConfig
 from ostra.providers.sources.document_source import DocumentSource
+from ostra.providers.sources.selected_documents_source import SelectedDocumentsSource
 from ostra.repositories.config_repository import default_config_path, load_config
 from ostra.services.chunk_search_service import ChunkSearchService
 from ostra.services.index_session import IndexSession, open_index
 from ostra.services.ingestion.document_cleanup import remove_missing_documents
 from ostra.services.ingestion.indexing_service import build_detector, run_indexing
+from ostra.services.ingestion.near_duplicate_detector import NearDuplicateDetector
 from ostra.services.ingestion.source_factory import build_sources
 
 
@@ -135,24 +137,79 @@ def _index_with_progress(
     detection = config.near_duplicate_detection
     detector = build_detector(session.model_index, config.near_duplicate_threshold) if detection else None
     with ProgressReporter(sources) as progress:
-        run_indexing(
-            chunk_size_tokens=config.chunk_size_tokens,
-            chunk_overlap_tokens=config.chunk_overlap_tokens,
-            model_index=session.model_index,
-            embedding_model=session.embedding_model,
-            sources=sources,
-            reindex=reindex,
-            on_document_started=progress.document_started,
-            on_document_processed=progress.document_processed,
-            detector=detector,
-            on_near_duplicate=progress.near_duplicate_detected,
-        )
+        _run_indexing(config, session, sources, reindex, progress, detector)
 
     removed = remove_missing_documents(session.model_index, sources, progress.processed_document_ids)
     if removed:
         print(f"Removed {_count(len(removed), 'file')} from the index (deleted, moved or no longer in the folders).")
+        _index_again_after_removal(config, session, sources, progress, detector, set(removed))
     if detection:
         print(progress.near_duplicate_summary())
+
+
+def _run_indexing(
+    config: AppConfig,
+    session: IndexSession,
+    sources: list[DocumentSource],
+    reindex: bool,
+    progress: ProgressReporter,
+    detector: NearDuplicateDetector | None,
+) -> None:
+    """Index the sources with the settings, and report the progress and the near-duplicate chunks.
+
+    Args:
+        config: The application settings.
+        session: The open embedding model and its index.
+        sources: The sources of the documents.
+        reindex: Embed every chunk again, including the stored ones.
+        progress: The reporter of the run.
+        detector: The near-duplicate detector, or None when the detection is off.
+    """
+    run_indexing(
+        chunk_size_tokens=config.chunk_size_tokens,
+        chunk_overlap_tokens=config.chunk_overlap_tokens,
+        model_index=session.model_index,
+        embedding_model=session.embedding_model,
+        sources=sources,
+        reindex=reindex,
+        on_document_started=progress.document_started,
+        on_document_processed=progress.document_processed,
+        detector=detector,
+        on_near_duplicate=progress.near_duplicate_detected,
+    )
+
+
+def _index_again_after_removal(
+    config: AppConfig,
+    session: IndexSession,
+    sources: list[DocumentSource],
+    progress: ProgressReporter,
+    detector: NearDuplicateDetector | None,
+    removed: set[str],
+) -> None:
+    """Index again the documents whose skipped chunks matched a removed document, so that they are stored now.
+
+    A moved file matches the chunks of its old path in the run, and the old path is removed only after the run.
+    Without this step, the moved file would be stored only on the next run.
+
+    Args:
+        config: The application settings.
+        session: The open embedding model and its index.
+        sources: The sources of the documents.
+        progress: The reporter of the run.
+        detector: The near-duplicate detector, or None when the detection is off.
+        removed: The IDs of the removed documents.
+    """
+    again = progress.documents_matching(removed)
+    if detector is None or not again:
+        return
+
+    for document_id in removed:
+        detector.retain(document_id, set())
+    progress.forget_near_duplicates(again)
+    print(f"Indexing {_count(len(again), 'file')} again, because the chunks that they matched were removed.")
+    selected: list[DocumentSource] = [SelectedDocumentsSource(source, again) for source in sources]
+    _run_indexing(config, session, selected, False, progress, detector)
 
 
 def run_search(arguments: argparse.Namespace, config: AppConfig, session: IndexSession) -> None:
