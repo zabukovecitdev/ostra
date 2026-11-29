@@ -10,13 +10,9 @@ from ostra.models.signature_record import SignatureRecord
 
 NUM_PERMUTATIONS = 128
 SHINGLE_WORDS = 3
-# Fixed, so that the signatures stored by one run can be compared with the signatures of the next run.
 MINHASH_SEED = 1
 MINHASH_SCHEME = "affine32"
-# datasketch cannot split 128 values into enough bands for a higher LSH threshold. A lower LSH threshold only finds
-# more candidates. find_match keeps the candidates whose estimated similarity reaches the threshold.
 MAX_LSH_THRESHOLD = 0.95
-# The stored form of a signature: 128 unsigned 32-bit values, little-endian, 512 bytes.
 SIGNATURE_DTYPE = np.dtype("<u4")
 
 
@@ -34,6 +30,11 @@ class NearDuplicateDetector:
 
     A signature estimates the Jaccard similarity of the 3-word shingles of two chunks. The LSH index finds the
     candidates without a comparison of every pair. Each known chunk is keyed by its document ID and its digest.
+
+    The seed and the scheme are fixed, so that the signatures stored by one run compare with the signatures of the
+    next run. The LSH index uses a threshold of at most 0.95, because datasketch cannot split 128 values into enough
+    bands for a higher one. A lower LSH threshold only finds more candidates: find_match keeps the candidates whose
+    estimated similarity reaches the threshold.
     """
 
     def __init__(self, threshold: float = DEFAULT_NEAR_DUPLICATE_THRESHOLD):

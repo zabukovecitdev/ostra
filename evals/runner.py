@@ -79,11 +79,13 @@ class EvalSettings:
 
 @dataclass(frozen=True)
 class IndexingResult:
-    """Hold the outcome of the indexing of a run."""
+    """Hold the outcome of the indexing of a run.
+
+    `near_duplicate_chunks` counts the chunks that were skipped as near-duplicates. It is 0 when the detection is off.
+    """
 
     documents: int
     seconds: float
-    # The chunks that were skipped as near-duplicates. 0 when the detection is off.
     near_duplicate_chunks: int
 
 

@@ -19,6 +19,10 @@ class AppConfig(BaseSettings):
     keyword argument (the values of the config file), the default value. For example OSTRA_EMBEDDING_MODEL=bge-m3
     selects that model for one run. A list setting such as OSTRA_DIRECTORIES takes a JSON list. Paths accept a leading ~
     for the home directory.
+
+    `near_duplicate_detection` skips a new chunk that is almost the same as a stored chunk of another document.
+    `near_duplicate_threshold` is the lowest estimated Jaccard similarity of the 3-word shingles that counts as a
+    near-duplicate.
     """
 
     model_config = SettingsConfigDict(env_prefix="OSTRA_", frozen=True, extra="ignore")
@@ -34,9 +38,7 @@ class AppConfig(BaseSettings):
     embedding_model: str = DEFAULT_EMBEDDING_MODEL
     # None means the OLLAMA_BASE_URL environment variable or the local default applies.
     ollama_base_url: str | None = None
-    # Skip a new chunk that is almost the same as a stored chunk of another document.
     near_duplicate_detection: bool = True
-    # The lowest estimated Jaccard similarity of the 3-word shingles that counts as a near-duplicate.
     near_duplicate_threshold: float = DEFAULT_NEAR_DUPLICATE_THRESHOLD
 
     @classmethod
