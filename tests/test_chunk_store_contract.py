@@ -16,17 +16,6 @@ from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
 OTHER_SPEC = make_spec("other-model", 3)
 
 
-def one_hot(position: int, size: int = 4, model_id: str = TEST_SPEC.model_id) -> Vector:
-    """Return a vector with a single 1.0 at the position, so that vectors differ in direction."""
-    values = [0.0] * size
-    values[position] = 1.0
-    return Vector(model_id=model_id, values=tuple(values))
-
-
-def document(document_id: str = "/notes/a.txt", source: str = "filesystem", title: str = "a.txt") -> DocumentRecord:
-    return DocumentRecord(document_id=document_id, source=source, title=title)
-
-
 def chunk(digest: str, text: str = "chunk text", position: int = 0) -> EmbeddedChunk:
     return EmbeddedChunk(digest=digest, text=text, embedding=one_hot(position))
 
@@ -42,6 +31,17 @@ def save(
     index.save_document(
         doc or document(), chunks, current_digests=keep if keep is not None else {c.digest for c in chunks}
     )
+
+
+def document(document_id: str = "/notes/a.txt", source: str = "filesystem", title: str = "a.txt") -> DocumentRecord:
+    return DocumentRecord(document_id=document_id, source=source, title=title)
+
+
+def one_hot(position: int, size: int = 4, model_id: str = TEST_SPEC.model_id) -> Vector:
+    """Return a vector with a single 1.0 at the position, so that vectors differ in direction."""
+    values = [0.0] * size
+    values[position] = 1.0
+    return Vector(model_id=model_id, values=tuple(values))
 
 
 def test_stored_digests__unknown_document__returns_empty_set(index: SqliteModelIndex) -> None:

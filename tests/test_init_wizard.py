@@ -17,43 +17,6 @@ KEEP = object()
 """Answer with the default of the question."""
 
 
-class ScriptedPrompter(Prompter):
-    """Answer the questions from a list, in order, and remember the questions and the rejected answers."""
-
-    def __init__(self, answers: Sequence[object]) -> None:
-        self._answers = list(answers)
-        self.questions: list[str] = []
-        self.errors: list[str] = []
-
-    def select(self, message: str, choices: Sequence[Choice], default: str | None = None) -> str:
-        answer = self._next(message, default)
-        assert answer in [choice.value for choice in choices]
-        return str(answer)
-
-    def text(self, message: str, default: str = "", validate: Validator | None = None) -> str:
-        while True:
-            answer = str(self._next(message, default))
-            error = validate(answer) if validate else None
-            if error is None:
-                return answer
-            self.errors.append(error)
-
-    def path(self, message: str, default: str = "", validate: Validator | None = None) -> str:
-        return self.text(message, default, validate)
-
-    def confirm(self, message: str, default: bool = True) -> bool:
-        return bool(self._next(message, default))
-
-    def _next(self, message: str, default: object) -> object:
-        self.questions.append(message)
-        assert self._answers, f"No answer left for: {message}"
-        answer = self._answers.pop(0)
-        return default if answer is KEEP else answer
-
-    def finished(self) -> bool:
-        return not self._answers
-
-
 def make_services(statuses: Sequence[OllamaStatus] = ()) -> tuple[SetupServices, list]:
     """Build a fake Ollama check and a list that records its calls."""
     calls: list = []
@@ -66,15 +29,52 @@ def make_services(statuses: Sequence[OllamaStatus] = ()) -> tuple[SetupServices,
     return SetupServices(check_ollama=check), calls
 
 
+class ScriptedPrompter(Prompter):
+    """Answer the questions from a list, in order, and remember the questions and the rejected answers."""
+
+    def __init__(self, answers: Sequence[object]) -> None:
+        self._answers = list(answers)
+        self.questions: list[str] = []
+        self.errors: list[str] = []
+
+    def text(self, message: str, default: str = "", validate: Validator | None = None) -> str:
+        while True:
+            answer = str(self._next(message, default))
+            error = validate(answer) if validate else None
+            if error is None:
+                return answer
+            self.errors.append(error)
+
+    def select(self, message: str, choices: Sequence[Choice], default: str | None = None) -> str:
+        answer = self._next(message, default)
+        assert answer in [choice.value for choice in choices]
+        return str(answer)
+
+    def confirm(self, message: str, default: bool = True) -> bool:
+        return bool(self._next(message, default))
+
+    def finished(self) -> bool:
+        return not self._answers
+
+    def path(self, message: str, default: str = "", validate: Validator | None = None) -> str:
+        return self.text(message, default, validate)
+
+    def _next(self, message: str, default: object) -> object:
+        self.questions.append(message)
+        assert self._answers, f"No answer left for: {message}"
+        answer = self._answers.pop(0)
+        return default if answer is KEEP else answer
+
+
+def read(config_path: Path) -> dict:
+    return json.loads(config_path.read_text())
+
+
 @pytest.fixture(autouse=True)
 def no_ostra_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """Remove OSTRA_ variables of the developer's shell, so that they do not change the results."""
     for name in [name for name in os.environ if name.upper().startswith("OSTRA_")]:
         monkeypatch.delenv(name)
-
-
-def read(config_path: Path) -> dict:
-    return json.loads(config_path.read_text())
 
 
 def test_run_setup__default_model_with_one_folder__saves_settings(tmp_path: Path) -> None:

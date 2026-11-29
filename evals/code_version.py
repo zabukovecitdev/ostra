@@ -24,6 +24,23 @@ GIT_TIMEOUT_SECONDS = 10
 
 
 @dataclass(frozen=True)
+class CodeVersion:
+    """Describe the code, the Python and the libraries that ran an eval: the system block of output.json.
+
+    The git fields have the meaning of GitState. The field order is the key order of output.json.
+    """
+
+    ostra_version: str | None = None
+    commit: str | None = None
+    branch: str | None = None
+    uncommitted_changes: bool | None = None
+    uncommitted_changes_hash: str | None = None
+    python: str = ""
+    platform: str = ""
+    packages: dict[str, str | None] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class GitState:
     """Describe the commit, the branch and the uncommitted changes of the code.
 
@@ -42,25 +59,27 @@ class GitState:
     uncommitted_changes_hash: str | None = None
 
 
-@dataclass(frozen=True)
-class CodeVersion:
-    """Describe the code, the Python and the libraries that ran an eval: the system block of output.json.
+def uncommitted_changes_hash(repository: Path) -> str | None:
+    """Hash the changes to the files of RESULT_PATHS that are not committed, including new files.
 
-    The git fields have the meaning of GitState. The field order is the key order of output.json.
+    Args:
+        repository: The folder of the git repository.
+
+    Returns:
+        The SHA-256 hex digest of the diff against the commit and of the name and bytes of each new file, or None
+        when there are no changes.
     """
+    diff = _git(repository, "diff", "--no-ext-diff", "--no-color", "HEAD", "--", *RESULT_PATHS) or ""
+    new_files = _git(repository, "ls-files", "--others", "--exclude-standard", "--", *RESULT_PATHS) or ""
+    if not diff and not new_files:
+        return None
 
-    ostra_version: str | None = None
-    commit: str | None = None
-    branch: str | None = None
-    uncommitted_changes: bool | None = None
-    uncommitted_changes_hash: str | None = None
-    python: str = ""
-    platform: str = ""
-    packages: dict[str, str | None] = field(default_factory=dict)
+    digest = hashlib.sha256(diff.encode("utf-8") + b"\0")
+    for name in sorted(new_files.splitlines()):
+        digest.update(name.encode("utf-8") + b"\0")
+        digest.update((repository / name).read_bytes() + b"\0")
 
-
-NO_GIT = GitState()
-"""The git state when the code is not in a git repository or git is not installed."""
+    return digest.hexdigest()
 
 
 def code_version(repository: Path = REPOSITORY_DIRECTORY) -> CodeVersion:
@@ -108,29 +127,6 @@ def git_state(repository: Path) -> GitState:
     )
 
 
-def uncommitted_changes_hash(repository: Path) -> str | None:
-    """Hash the changes to the files of RESULT_PATHS that are not committed, including new files.
-
-    Args:
-        repository: The folder of the git repository.
-
-    Returns:
-        The SHA-256 hex digest of the diff against the commit and of the name and bytes of each new file, or None
-        when there are no changes.
-    """
-    diff = _git(repository, "diff", "--no-ext-diff", "--no-color", "HEAD", "--", *RESULT_PATHS) or ""
-    new_files = _git(repository, "ls-files", "--others", "--exclude-standard", "--", *RESULT_PATHS) or ""
-    if not diff and not new_files:
-        return None
-
-    digest = hashlib.sha256(diff.encode("utf-8") + b"\0")
-    for name in sorted(new_files.splitlines()):
-        digest.update(name.encode("utf-8") + b"\0")
-        digest.update((repository / name).read_bytes() + b"\0")
-
-    return digest.hexdigest()
-
-
 def describe(version: CodeVersion) -> str:
     """Write the code version of a run as one line for the report.
 
@@ -176,3 +172,7 @@ def _package_version(name: str) -> str | None:
         return version(name)
     except PackageNotFoundError:
         return None
+
+
+NO_GIT = GitState()
+"""The git state when the code is not in a git repository or git is not installed."""

@@ -3,15 +3,15 @@ import pytest
 from ostra.services.ingestion.text_chunker import TextChunker
 
 
-def one_token_per_word(word: str) -> int:
-    """Count each word as one token so that the budgets are easy to follow in the tests."""
-    return 1
-
-
 def chunk(words: list[str], chunk_size_tokens: int, chunk_overlap_tokens: int) -> list[str]:
     """Split the words with a chunker and return the chunk texts."""
     chunker = TextChunker(chunk_size_tokens, chunk_overlap_tokens, count_tokens=one_token_per_word)
     return list(chunker.stream_chunks(iter(words)))
+
+
+def one_token_per_word(word: str) -> int:
+    """Count each word as one token so that the budgets are easy to follow in the tests."""
+    return 1
 
 
 def test_stream_chunks__no_words__yields_nothing() -> None:

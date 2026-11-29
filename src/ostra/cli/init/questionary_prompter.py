@@ -20,6 +20,18 @@ class QuestionaryPrompter(Prompter):
         self._input = input
         self._output = output
 
+    def text(self, message: str, default: str = "", validate: Validator | None = None) -> str:
+        """Ask for a line of text."""
+        question = questionary.text(
+            message, default=default, validate=_adapt(validate), input=self._input, output=self._output
+        )
+        return str(_ask(question))
+
+    def confirm(self, message: str, default: bool = True) -> bool:
+        """Ask a yes or no question."""
+        question = questionary.confirm(message, default=default, input=self._input, output=self._output)
+        return bool(_ask(question))
+
     def select(self, message: str, choices: Sequence[Choice], default: str | None = None) -> str:
         """Let the user pick one choice with the arrow keys and return its value."""
         options = [
@@ -29,24 +41,12 @@ class QuestionaryPrompter(Prompter):
         question = questionary.select(message, choices=options, default=default, input=self._input, output=self._output)
         return str(_ask(question))
 
-    def text(self, message: str, default: str = "", validate: Validator | None = None) -> str:
-        """Ask for a line of text."""
-        question = questionary.text(
-            message, default=default, validate=_adapt(validate), input=self._input, output=self._output
-        )
-        return str(_ask(question))
-
     def path(self, message: str, default: str = "", validate: Validator | None = None) -> str:
         """Ask for a path with tab completion."""
         question = questionary.path(
             message, default=default, validate=_adapt(validate), input=self._input, output=self._output
         )
         return str(_ask(question))
-
-    def confirm(self, message: str, default: bool = True) -> bool:
-        """Ask a yes or no question."""
-        question = questionary.confirm(message, default=default, input=self._input, output=self._output)
-        return bool(_ask(question))
 
 
 def _ask(question: questionary.Question) -> object:

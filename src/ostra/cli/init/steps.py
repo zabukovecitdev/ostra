@@ -114,19 +114,30 @@ def confirm_summary(context: SetupContext) -> None:
         raise SetupCancelled
 
 
-SETUP_STEPS: tuple[SetupStep, ...] = (
-    choose_model,
-    configure_connection,
-    choose_folders,
-    choose_indexing_settings,
-    choose_database,
-    confirm_summary,
-)
-
-
 def _model(draft: SetupDraft) -> EmbeddingModelSpec:
     """Return the spec of the chosen model."""
     return get_model_spec(draft.embedding_model)
+
+
+def _absolute(answer: str) -> Path:
+    """Turn a path answer into an absolute path, with a leading ~ expanded."""
+    return Path(answer).expanduser().absolute()
+
+
+def _add_unique(folders: list[Path], new_folders: Sequence[Path]) -> None:
+    """Add the new folders that the list does not have yet, as absolute paths."""
+    for folder in (_absolute(str(new_folder)) for new_folder in new_folders):
+        if folder not in folders:
+            folders.append(folder)
+
+
+def _range_check(lowest: int, highest: int) -> Callable[[int], str | None]:
+    """Build a validator that accepts the numbers from lowest to highest."""
+
+    def check(value: int) -> str | None:
+        return None if lowest <= value <= highest else f"Enter a number from {lowest} to {highest}."
+
+    return check
 
 
 def _model_description(spec: EmbeddingModelSpec) -> str:
@@ -182,13 +193,6 @@ def _add_folders(context: SetupContext) -> None:
         _add_unique(context.draft.directories, [_absolute(answer)])
 
 
-def _add_unique(folders: list[Path], new_folders: Sequence[Path]) -> None:
-    """Add the new folders that the list does not have yet, as absolute paths."""
-    for folder in (_absolute(str(new_folder)) for new_folder in new_folders):
-        if folder not in folders:
-            folders.append(folder)
-
-
 def _summary(draft: SetupDraft, changes: tuple[str, ...]) -> str:
     """Describe the answers, one setting per line, and the changes that need indexing."""
     chunk_size = draft.chunk_size_tokens or f"model default ({_model(draft).default_chunk_size_tokens})"
@@ -206,11 +210,6 @@ def _summary(draft: SetupDraft, changes: tuple[str, ...]) -> str:
         rows.append(("Needs ostra index", ", ".join(changes)))
 
     return "\nSummary\n" + "\n".join(f"  {name:<20}{value}" for name, value in rows)
-
-
-def _absolute(answer: str) -> Path:
-    """Turn a path answer into an absolute path, with a leading ~ expanded."""
-    return Path(answer).expanduser().absolute()
 
 
 def _check_folder(answer: str) -> str | None:
@@ -242,10 +241,11 @@ def _check_url(answer: str) -> str | None:
     return "Enter an address such as http://localhost:11434."
 
 
-def _range_check(lowest: int, highest: int) -> Callable[[int], str | None]:
-    """Build a validator that accepts the numbers from lowest to highest."""
-
-    def check(value: int) -> str | None:
-        return None if lowest <= value <= highest else f"Enter a number from {lowest} to {highest}."
-
-    return check
+SETUP_STEPS: tuple[SetupStep, ...] = (
+    choose_model,
+    configure_connection,
+    choose_folders,
+    choose_indexing_settings,
+    choose_database,
+    confirm_summary,
+)

@@ -16,19 +16,6 @@ if TYPE_CHECKING:
     from datasketch import MinHash
 
 
-@dataclass(frozen=True)
-class _Chunk:
-    """Hold the first position, the digest, the text and the MinHash signature of a chunk of the processed document.
-
-    The signature is None when near-duplicate detection is off.
-    """
-
-    number: int
-    digest: str
-    text: str
-    signature: MinHash | None = None
-
-
 class IngestionPipeline:
     """Chunk, embed and store documents, and skip the chunks that a previous run already processed.
 
@@ -78,6 +65,23 @@ class IngestionPipeline:
             processed += 1
 
         return processed
+
+    def _embed(self, chunks: list[_Chunk]) -> Iterator[EmbeddedChunk]:
+        """Embed the chunks one at a time, in order.
+
+        Args:
+            chunks: The chunks to embed. A chunk without a signature is stored without one.
+
+        Yields:
+            One embedded chunk at a time.
+        """
+        for chunk in chunks:
+            yield EmbeddedChunk(
+                digest=chunk.digest,
+                text=chunk.text,
+                embedding=self._embedding_provider.embed_document(chunk.text),
+                signature=None if chunk.signature is None else signature_to_bytes(chunk.signature),
+            )
 
     def _process_document(self, document: Document) -> None:
         """Embed and store each chunk whose digest is not stored, then delete the chunks that are gone.
@@ -166,23 +170,6 @@ class IngestionPipeline:
 
         return True
 
-    def _embed(self, chunks: list[_Chunk]) -> Iterator[EmbeddedChunk]:
-        """Embed the chunks one at a time, in order.
-
-        Args:
-            chunks: The chunks to embed. A chunk without a signature is stored without one.
-
-        Yields:
-            One embedded chunk at a time.
-        """
-        for chunk in chunks:
-            yield EmbeddedChunk(
-                digest=chunk.digest,
-                text=chunk.text,
-                embedding=self._embedding_provider.embed_document(chunk.text),
-                signature=None if chunk.signature is None else signature_to_bytes(chunk.signature),
-            )
-
     def _remember(self, document_id: str, current_digests: set[str], kept_chunks: list[_Chunk]) -> None:
         """Make the detector match the stored chunks of a document, so that the next documents compare with them.
 
@@ -198,3 +185,16 @@ class IngestionPipeline:
         for chunk in kept_chunks:
             if chunk.signature is not None:
                 self._detector.add(document_id, chunk.digest, chunk.signature)
+
+
+@dataclass(frozen=True)
+class _Chunk:
+    """Hold the first position, the digest, the text and the MinHash signature of a chunk of the processed document.
+
+    The signature is None when near-duplicate detection is off.
+    """
+
+    number: int
+    digest: str
+    text: str
+    signature: MinHash | None = None

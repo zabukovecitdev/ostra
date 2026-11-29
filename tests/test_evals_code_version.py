@@ -9,12 +9,6 @@ from evals.code_version import CodeVersion, GitState, code_version, describe, gi
 needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 
 
-def git(repository: Path, *arguments: str) -> str:
-    """Run a git command in the repository with a fixed author and return its output."""
-    command = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", *arguments]
-    return subprocess.run(command, cwd=repository, capture_output=True, text=True, check=True).stdout.strip()
-
-
 @pytest.fixture
 def repository(tmp_path: Path) -> Path:
     """Provide a git repository on branch main with one commit of a source file and a run config."""
@@ -26,6 +20,12 @@ def repository(tmp_path: Path) -> Path:
     git(tmp_path, "add", ".")
     git(tmp_path, "commit", "--quiet", "-m", "first")
     return tmp_path
+
+
+def git(repository: Path, *arguments: str) -> str:
+    """Run a git command in the repository with a fixed author and return its output."""
+    command = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", *arguments]
+    return subprocess.run(command, cwd=repository, capture_output=True, text=True, check=True).stdout.strip()
 
 
 @needs_git

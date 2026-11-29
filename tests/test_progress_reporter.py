@@ -11,13 +11,24 @@ from ostra.providers.sources.document_source import DocumentSource
 class CountedSource(DocumentSource):
     """Know how many documents it offers."""
 
+    def stream_documents(self) -> Iterator[Document]:
+        """Offer no documents."""
+        return iter(())
+
     def count_documents(self) -> int | None:
         """Return three."""
         return 3
 
-    def stream_documents(self) -> Iterator[Document]:
-        """Offer no documents."""
-        return iter(())
+
+def near_duplicate(document_id: str, chunk_number: int, text: str = "alpha beta gamma") -> NearDuplicateChunk:
+    """Build a skipped chunk of a document that matches notes/meeting.md."""
+    return NearDuplicateChunk(
+        document_id=document_id,
+        chunk_number=chunk_number,
+        text=text,
+        matched_document_id="notes/meeting.md",
+        similarity=0.914,
+    )
 
 
 class UncountedSource(DocumentSource):
@@ -47,17 +58,6 @@ def test_progress_reporter__documents_processed__advances_the_bar() -> None:
         progress.document_processed("a.txt")
 
         assert progress._bar.n == 1
-
-
-def near_duplicate(document_id: str, chunk_number: int, text: str = "alpha beta gamma") -> NearDuplicateChunk:
-    """Build a skipped chunk of a document that matches notes/meeting.md."""
-    return NearDuplicateChunk(
-        document_id=document_id,
-        chunk_number=chunk_number,
-        text=text,
-        matched_document_id="notes/meeting.md",
-        similarity=0.914,
-    )
 
 
 def test_near_duplicate_detected__two_chunks_of_one_document__prints_document_once_then_each_chunk(

@@ -26,15 +26,6 @@ def test_build_sources__directories_given__ignores_configured_folders(tmp_path: 
     assert source.directories == [tmp_path / "given"]
 
 
-def _record_recursive(monkeypatch: pytest.MonkeyPatch) -> list[bool]:
-    """Replace the file system source with a recorder of its recursive argument."""
-    calls: list[bool] = []
-    monkeypatch.setattr(
-        source_factory, "FileSystemSource", lambda directories, recursive, **_: calls.append(recursive) or object()
-    )
-    return calls
-
-
 def test_build_sources__recursive_not_given__uses_config_setting(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -73,3 +64,12 @@ def test_build_sources__directories_given__source_owns_only_their_files(tmp_path
     (source,) = build_sources(config, directories=[tmp_path / "given"])
 
     assert not source.owns(DocumentRecord(str(tmp_path / "configured" / "a.txt"), "filesystem", "a.txt"))
+
+
+def _record_recursive(monkeypatch: pytest.MonkeyPatch) -> list[bool]:
+    """Replace the file system source with a recorder of its recursive argument."""
+    calls: list[bool] = []
+    monkeypatch.setattr(
+        source_factory, "FileSystemSource", lambda directories, recursive, **_: calls.append(recursive) or object()
+    )
+    return calls

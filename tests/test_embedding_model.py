@@ -8,18 +8,6 @@ from ostra.providers.tokenizers.tokenizer import Tokenizer
 from ostra.services.embedding.embedding_model import EmbeddingModel
 
 
-class FakeProvider(EmbeddingProvider):
-    """Return a vector of zeros and remember the texts that it embeds."""
-
-    def __init__(self, spec: EmbeddingModelSpec) -> None:
-        super().__init__(spec)
-        self.texts: list[str] = []
-
-    def _embed(self, text: str) -> list[float]:
-        self.texts.append(text)
-        return [0.0] * self._spec.dimensions
-
-
 def make_model(
     default_chunk_size_tokens: int = 510, query_prefix: str = "", document_prefix: str = ""
 ) -> EmbeddingModel:
@@ -32,6 +20,18 @@ def make_model(
         document_prefix=document_prefix,
     )
     return EmbeddingModel(spec=spec, provider=FakeProvider(spec), tokenizer=WordTokenizer())
+
+
+class FakeProvider(EmbeddingProvider):
+    """Return a vector of zeros and remember the texts that it embeds."""
+
+    def __init__(self, spec: EmbeddingModelSpec) -> None:
+        super().__init__(spec)
+        self.texts: list[str] = []
+
+    def _embed(self, text: str) -> list[float]:
+        self.texts.append(text)
+        return [0.0] * self._spec.dimensions
 
 
 def test_embedding_provider__instantiated_directly__raises_type_error() -> None:

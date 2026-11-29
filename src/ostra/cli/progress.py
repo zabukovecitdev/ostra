@@ -29,6 +29,26 @@ class ProgressReporter:
         self._last_printed_document: str | None = None
         self.processed_document_ids: set[str] = set()
 
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exception_type: type[BaseException] | None,
+        exception: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    def close(self) -> None:
+        """Close the bar."""
+        self._bar.close()
+
+    @property
+    def near_duplicate_chunks(self) -> int:
+        """Return the number of skipped near-duplicate chunks."""
+        return len(self._near_duplicates)
+
     def document_started(self, document_id: str) -> None:
         """Show the ID of the document that is being processed after the bar.
 
@@ -58,11 +78,6 @@ class ProgressReporter:
 
         tqdm.write(format_near_duplicate(chunk))
         self._near_duplicates.append(chunk)
-
-    @property
-    def near_duplicate_chunks(self) -> int:
-        """Return the number of skipped near-duplicate chunks."""
-        return len(self._near_duplicates)
 
     def documents_matching(self, document_ids: Set[str]) -> set[str]:
         """Return the documents with a skipped chunk that matched one of some documents.
@@ -98,35 +113,6 @@ class ProgressReporter:
             f"Skipped {_count(self.near_duplicate_chunks, 'near-duplicate chunk')} in {_count(documents, 'document')}."
         )
 
-    def close(self) -> None:
-        """Close the bar."""
-        self._bar.close()
-
-    def __enter__(self) -> Self:
-        return self
-
-    def __exit__(
-        self,
-        exception_type: type[BaseException] | None,
-        exception: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        self.close()
-
-
-def _total_documents(sources: list[DocumentSource]) -> int | None:
-    """Add up the document counts of the sources, when every source knows its count.
-
-    Args:
-        sources: The sources that will be indexed.
-
-    Returns:
-        The total, or None when a source cannot know its count before it reads the documents.
-    """
-    counts = [source.count_documents() for source in sources]
-    known = [count for count in counts if count is not None]
-    return sum(known) if len(known) == len(counts) else None
-
 
 def format_near_duplicate(chunk: NearDuplicateChunk) -> str:
     """Describe a skipped near-duplicate chunk on one line, with the start of its text.
@@ -150,3 +136,17 @@ def format_near_duplicate(chunk: NearDuplicateChunk) -> str:
 def _count(number: int, noun: str) -> str:
     """Write a count with its noun, plural when the count is not 1."""
     return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
+
+
+def _total_documents(sources: list[DocumentSource]) -> int | None:
+    """Add up the document counts of the sources, when every source knows its count.
+
+    Args:
+        sources: The sources that will be indexed.
+
+    Returns:
+        The total, or None when a source cannot know its count before it reads the documents.
+    """
+    counts = [source.count_documents() for source in sources]
+    known = [count for count in counts if count is not None]
+    return sum(known) if len(known) == len(counts) else None

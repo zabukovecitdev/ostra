@@ -9,10 +9,10 @@ from ostra.models.app_config import AppConfig
 from ostra.services import index_session
 
 
-@pytest.fixture(autouse=True)
-def fake_embedding_model(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Replace the embedding model that main creates with the fake model."""
-    monkeypatch.setattr(index_session, "build_embedding_model", lambda config, model_id=None: make_fake_model())
+@pytest.fixture
+def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Workspace:
+    """Provide an empty workspace."""
+    return Workspace(tmp_path, monkeypatch, capsys)
 
 
 class Workspace:
@@ -25,17 +25,6 @@ class Workspace:
         self._capsys = capsys
         monkeypatch.setattr(main, "load_config", lambda: self.config)
 
-    def write(self, relative: str) -> Path:
-        """Write a note with a text of its own, so that no two notes are near-duplicates, and create its folder."""
-        path = self.root / relative
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(f"alpha beta note about {relative}")
-        return path
-
-    def configure(self, *folders: str) -> None:
-        """Set the configured folders."""
-        self.config = self.config.model_copy(update={"directories": [self.root / folder for folder in folders]})
-
     def index(self, *arguments: str) -> str:
         """Run ostra index and return what it printed."""
         self._capsys.readouterr()
@@ -47,6 +36,17 @@ class Workspace:
         main.main(["search", "alpha", "--limit", "10", "--no-interactive"])
         return self._capsys.readouterr().out
 
+    def write(self, relative: str) -> Path:
+        """Write a note with a text of its own, so that no two notes are near-duplicates, and create its folder."""
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"alpha beta note about {relative}")
+        return path
+
+    def configure(self, *folders: str) -> None:
+        """Set the configured folders."""
+        self.config = self.config.model_copy(update={"directories": [self.root / folder for folder in folders]})
+
     def stored_files(self) -> list[str]:
         """Return the paths of the files that have chunks in the index, relative to the workspace, with /."""
         with index_session.open_index(self.config) as session:
@@ -55,10 +55,10 @@ class Workspace:
             ]
 
 
-@pytest.fixture
-def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Workspace:
-    """Provide an empty workspace."""
-    return Workspace(tmp_path, monkeypatch, capsys)
+@pytest.fixture(autouse=True)
+def fake_embedding_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Replace the embedding model that main creates with the fake model."""
+    monkeypatch.setattr(index_session, "build_embedding_model", lambda config, model_id=None: make_fake_model())
 
 
 def test_index__file_deleted__search_no_longer_returns_it(workspace: Workspace) -> None:

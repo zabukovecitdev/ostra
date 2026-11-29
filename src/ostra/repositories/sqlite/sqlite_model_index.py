@@ -28,6 +28,30 @@ class SqliteModelIndex(ModelIndex):
         self._chunks_table = chunks_table
         self._vectors_table = vectors_table
 
+    def search(self, query: Vector, limit: int) -> list[ChunkMatch]:
+        """Return the stored chunks that are closest to a query vector.
+
+        Args:
+            query: The embedding vector of the query.
+            limit: The number of chunks to return.
+
+        Returns:
+            The closest chunks, nearest first. Each match has a cosine distance, where 0 means the same direction.
+        """
+        query_values = sqlite_vec.serialize_float32(self._checked(query))
+        rows = self._connection.execute(
+            "SELECT c.document_id, COALESCE(d.source, ''), COALESCE(d.title, c.document_id), c.digest, "
+            f"c.chunk_text, v.distance FROM {self._vectors_table} v "
+            f"JOIN {self._chunks_table} c ON c.chunk_id = v.rowid "
+            "LEFT JOIN documents d ON d.document_id = c.document_id "
+            "WHERE v.embedding MATCH ? AND k = ? ORDER BY v.distance",
+            (query_values, limit),
+        ).fetchall()
+        return [
+            ChunkMatch(document_id=document_id, source=source, title=title, digest=digest, text=text, distance=distance)
+            for document_id, source, title, digest, text, distance in rows
+        ]
+
     def stored_digests(self, document_id: str) -> set[str]:
         """Return the digests of the chunks that are stored for a document.
 
@@ -133,47 +157,6 @@ class SqliteModelIndex(ModelIndex):
 
         self._connection.commit()
 
-    def search(self, query: Vector, limit: int) -> list[ChunkMatch]:
-        """Return the stored chunks that are closest to a query vector.
-
-        Args:
-            query: The embedding vector of the query.
-            limit: The number of chunks to return.
-
-        Returns:
-            The closest chunks, nearest first. Each match has a cosine distance, where 0 means the same direction.
-        """
-        query_values = sqlite_vec.serialize_float32(self._checked(query))
-        rows = self._connection.execute(
-            "SELECT c.document_id, COALESCE(d.source, ''), COALESCE(d.title, c.document_id), c.digest, "
-            f"c.chunk_text, v.distance FROM {self._vectors_table} v "
-            f"JOIN {self._chunks_table} c ON c.chunk_id = v.rowid "
-            "LEFT JOIN documents d ON d.document_id = c.document_id "
-            "WHERE v.embedding MATCH ? AND k = ? ORDER BY v.distance",
-            (query_values, limit),
-        ).fetchall()
-        return [
-            ChunkMatch(document_id=document_id, source=source, title=title, digest=digest, text=text, distance=distance)
-            for document_id, source, title, digest, text, distance in rows
-        ]
-
-    def _indexed_by_any_model(self, document_id: str) -> bool:
-        """Check whether the index of any model has a chunk of a document.
-
-        Args:
-            document_id: The ID of the document.
-
-        Returns:
-            True when at least one chunk table has a chunk of the document.
-        """
-        chunk_tables = [row[0] for row in self._connection.execute("SELECT chunks_table FROM model_indexes")]
-        return any(
-            self._connection.execute(
-                f"SELECT 1 FROM {checked_table_name(table)} WHERE document_id = ? LIMIT 1", (document_id,)
-            ).fetchone()
-            for table in chunk_tables
-        )
-
     def _checked(self, vector: Vector) -> list[float]:
         """Check that a vector belongs to the model of this index and has its size.
 
@@ -193,6 +176,23 @@ class SqliteModelIndex(ModelIndex):
             )
 
         return list(vector.values)
+
+    def _indexed_by_any_model(self, document_id: str) -> bool:
+        """Check whether the index of any model has a chunk of a document.
+
+        Args:
+            document_id: The ID of the document.
+
+        Returns:
+            True when at least one chunk table has a chunk of the document.
+        """
+        chunk_tables = [row[0] for row in self._connection.execute("SELECT chunks_table FROM model_indexes")]
+        return any(
+            self._connection.execute(
+                f"SELECT 1 FROM {checked_table_name(table)} WHERE document_id = ? LIMIT 1", (document_id,)
+            ).fetchone()
+            for table in chunk_tables
+        )
 
     def _save_chunk(self, document_id: str, chunk: EmbeddedChunk) -> None:
         """Insert a chunk and its vector, or replace both when the digest is already stored.

@@ -26,37 +26,6 @@ def index(store: SqliteChunkStore) -> SqliteModelIndex:
     return store.model_index(MXBAI_EMBED_LARGE, create=True)
 
 
-class FakeEmbeddingProvider(EmbeddingProvider):
-    """Return a 1024-value vector that depends on the text length and count the calls."""
-
-    def __init__(self) -> None:
-        super().__init__(MXBAI_EMBED_LARGE)
-        self.calls: list[str] = []
-
-    def _embed(self, text: str) -> list[float]:
-        """Record the text without its document prefix and return a vector for it."""
-        self.calls.append(text.removeprefix(self._spec.document_prefix))
-        return [float(len(text))] + [0.5] * 1023
-
-
-def one_token_per_word(word: str) -> int:
-    """Count each word as one token so that the budgets are easy to follow in the tests."""
-    return 1
-
-
-class FolderIngestion:
-    """Run a pipeline on the files of one folder through the queue, as the application does."""
-
-    def __init__(self, directory: Path, pipeline: IngestionPipeline, provider: FakeEmbeddingProvider) -> None:
-        self._directory = directory
-        self._pipeline = pipeline
-        self.provider = provider
-
-    def process_files(self) -> None:
-        """Read the files of the folder and process them."""
-        run_ingestion(FileSystemSource(directories=[self._directory]), self._pipeline)
-
-
 def make_service(
     index: SqliteModelIndex,
     directory: Path,
@@ -80,9 +49,40 @@ def make_service(
     return FolderIngestion(directory, pipeline, provider)
 
 
+class FakeEmbeddingProvider(EmbeddingProvider):
+    """Return a 1024-value vector that depends on the text length and count the calls."""
+
+    def __init__(self) -> None:
+        super().__init__(MXBAI_EMBED_LARGE)
+        self.calls: list[str] = []
+
+    def _embed(self, text: str) -> list[float]:
+        """Record the text without its document prefix and return a vector for it."""
+        self.calls.append(text.removeprefix(self._spec.document_prefix))
+        return [float(len(text))] + [0.5] * 1023
+
+
+def one_token_per_word(word: str) -> int:
+    """Count each word as one token so that the budgets are easy to follow in the tests."""
+    return 1
+
+
 def stored_chunks(index: SqliteModelIndex, file_path: Path) -> set[str]:
     """Return the stored chunk digests of one file."""
     return index.stored_digests(str(file_path))
+
+
+class FolderIngestion:
+    """Run a pipeline on the files of one folder through the queue, as the application does."""
+
+    def __init__(self, directory: Path, pipeline: IngestionPipeline, provider: FakeEmbeddingProvider) -> None:
+        self._directory = directory
+        self._pipeline = pipeline
+        self.provider = provider
+
+    def process_files(self) -> None:
+        """Read the files of the folder and process them."""
+        run_ingestion(FileSystemSource(directories=[self._directory]), self._pipeline)
 
 
 def test_process_files__new_file__embeds_one_chunk(index: SqliteModelIndex, tmp_path: Path) -> None:

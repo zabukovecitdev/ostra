@@ -14,6 +14,11 @@ def read_texts(source: FileSystemSource) -> list[str]:
     return [document.text for document in source.stream_documents()]
 
 
+def stored(path: Path, source: str = SOURCE_NAME) -> DocumentRecord:
+    """Describe a stored file."""
+    return DocumentRecord(document_id=str(path), source=source, title=path.name)
+
+
 def test_stream_documents__directory_with_files__yields_text_files_in_sorted_order(tmp_path: Path) -> None:
     """Yield the text files of a directory in sorted path order."""
     (tmp_path / "b.txt").write_text("second\n")
@@ -186,11 +191,6 @@ def test_count_documents__pdf_files__are_counted(tmp_path: Path) -> None:
     (tmp_path / "c.docx").write_bytes(b"not supported")
 
     assert FileSystemSource([tmp_path]).count_documents() == 2
-
-
-def stored(path: Path, source: str = SOURCE_NAME) -> DocumentRecord:
-    """Describe a stored file."""
-    return DocumentRecord(document_id=str(path), source=source, title=path.name)
 
 
 def test_owns__file_under_existing_folder__returns_true(tmp_path: Path) -> None:

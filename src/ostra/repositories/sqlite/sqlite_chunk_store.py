@@ -20,24 +20,16 @@ class SqliteChunkStore:
         self._database = database
         self._registry = SqliteModelIndexRegistry(database)
 
-    @classmethod
-    def open(cls, path: Path) -> Self:
-        """Create the database when it is missing, apply the migrations and return the store.
+    def __enter__(self) -> Self:
+        return self
 
-        Args:
-            path: Location of the database file.
-
-        Returns:
-            A store that is ready for use.
-        """
-        database = SqliteDatabase(path)
-        database.ensure_database()
-        SqliteMigrator(database).migrate()
-        return cls(database)
-
-    def connect(self) -> sqlite3.Connection:
-        """Return the open connection of the database."""
-        return self._database.connect()
+    def __exit__(
+        self,
+        exception_type: type[BaseException] | None,
+        exception: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.close()
 
     def close(self) -> None:
         """Close the connection of the database."""
@@ -59,13 +51,21 @@ class SqliteChunkStore:
         """
         return self._registry.model_index(spec, create)
 
-    def __enter__(self) -> Self:
-        return self
+    def connect(self) -> sqlite3.Connection:
+        """Return the open connection of the database."""
+        return self._database.connect()
 
-    def __exit__(
-        self,
-        exception_type: type[BaseException] | None,
-        exception: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        self.close()
+    @classmethod
+    def open(cls, path: Path) -> Self:
+        """Create the database when it is missing, apply the migrations and return the store.
+
+        Args:
+            path: Location of the database file.
+
+        Returns:
+            A store that is ready for use.
+        """
+        database = SqliteDatabase(path)
+        database.ensure_database()
+        SqliteMigrator(database).migrate()
+        return cls(database)

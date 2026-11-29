@@ -21,6 +21,12 @@ def chunk(document_id: str, distance: float, text: str = "text") -> ChunkMatch:
     )
 
 
+def make_service(matches: list[ChunkMatch]) -> tuple[ChunkSearchService, FixedIndex]:
+    """Build a search service over fixed chunks."""
+    index = FixedIndex(matches)
+    return ChunkSearchService(embedding_provider=ConstantEmbeddingProvider(SPEC), model_index=index), index
+
+
 class FixedIndex(ChunkSearchIndex):
     """Return the given chunks for every query and remember the requested limits."""
 
@@ -31,12 +37,6 @@ class FixedIndex(ChunkSearchIndex):
     def search(self, query: Vector, limit: int) -> list[ChunkMatch]:
         self.limits.append(limit)
         return self._matches[:limit]
-
-
-def make_service(matches: list[ChunkMatch]) -> tuple[ChunkSearchService, FixedIndex]:
-    """Build a search service over fixed chunks."""
-    index = FixedIndex(matches)
-    return ChunkSearchService(embedding_provider=ConstantEmbeddingProvider(SPEC), model_index=index), index
 
 
 def test_group_by_file__several_chunks_of_one_file__keeps_nearest_and_counts_them() -> None:

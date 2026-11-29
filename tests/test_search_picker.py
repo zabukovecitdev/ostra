@@ -20,6 +20,9 @@ class PickingPrompter(Prompter):
         self.choices: list[list[Choice]] = []
         self.defaults: list[str | None] = []
 
+    def text(self, message: str, default: str = "", validate: Validator | None = None) -> str:
+        raise AssertionError("The picker asks no text.")
+
     def select(self, message: str, choices: Sequence[Choice], default: str | None = None) -> str:
         assert message == PICK_MESSAGE
         self.choices.append(list(choices))
@@ -30,14 +33,11 @@ class PickingPrompter(Prompter):
         assert answer in [choice.value for choice in choices]
         return str(answer)
 
-    def text(self, message: str, default: str = "", validate: Validator | None = None) -> str:
-        raise AssertionError("The picker asks no text.")
+    def confirm(self, message: str, default: bool = True) -> bool:
+        raise AssertionError("The picker asks no confirmation.")
 
     def path(self, message: str, default: str = "", validate: Validator | None = None) -> str:
         raise AssertionError("The picker asks no path.")
-
-    def confirm(self, message: str, default: bool = True) -> bool:
-        raise AssertionError("The picker asks no confirmation.")
 
 
 def file_match(document_id: str, distance: float = 0.13, match_count: int = 1, text: str = "alpha") -> FileMatch:

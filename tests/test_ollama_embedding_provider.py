@@ -14,6 +14,17 @@ from ostra.providers.embeddings.ollama_embedding_provider import OllamaEmbedding
 SPEC = make_spec("test-model", 3, query_prefix="query: ", document_prefix="doc: ")
 
 
+@pytest.fixture
+def fake_server() -> Iterator[HTTPServer]:
+    """Run a local HTTP server that imitates the Ollama embed endpoint."""
+    server = HTTPServer(("127.0.0.1", 0), FakeOllamaHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
 class FakeOllamaHandler(BaseHTTPRequestHandler):
     """Answer embed requests with a fixed response and remember the last request body."""
 
@@ -33,17 +44,6 @@ class FakeOllamaHandler(BaseHTTPRequestHandler):
 
     def log_message(self, format: str, *args: object) -> None:
         """Keep the test output free of request logs."""
-
-
-@pytest.fixture
-def fake_server() -> Iterator[HTTPServer]:
-    """Run a local HTTP server that imitates the Ollama embed endpoint."""
-    server = HTTPServer(("127.0.0.1", 0), FakeOllamaHandler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    yield server
-    server.shutdown()
-    server.server_close()
 
 
 def make_provider(server: HTTPServer) -> OllamaEmbeddingProvider:

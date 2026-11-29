@@ -16,6 +16,19 @@ from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
 from ostra.services.embedding.embedding_model import EmbeddingModel
 
 
+@pytest.fixture
+def index(store: SqliteChunkStore) -> SqliteModelIndex:
+    """Provide the index of the small test model."""
+    return store.model_index(TEST_SPEC, create=True)
+
+
+@pytest.fixture
+def store(database_path: Path) -> Iterator[SqliteChunkStore]:
+    """Provide an open store and close it after the test."""
+    with SqliteChunkStore.open(database_path) as opened:
+        yield opened
+
+
 def make_spec(
     model_id: str,
     dimensions: int,
@@ -40,14 +53,6 @@ def make_spec(
     )
 
 
-class WordTokenizer(Tokenizer):
-    """Count each word as one token."""
-
-    def count_tokens(self, text: str) -> int:
-        """Return the number of words in the text."""
-        return len(text.split())
-
-
 class ConstantEmbeddingProvider(EmbeddingProvider):
     """Return the same vector for every text, with the dimensions of the model."""
 
@@ -56,12 +61,12 @@ class ConstantEmbeddingProvider(EmbeddingProvider):
         return [0.5] * self._spec.dimensions
 
 
-def make_fake_model(spec: EmbeddingModelSpec = MXBAI_EMBED_LARGE) -> EmbeddingModel:
-    """Stand in for the Ollama model, so that a test calls no server and downloads no tokenizer."""
-    return EmbeddingModel(spec=spec, provider=ConstantEmbeddingProvider(spec), tokenizer=WordTokenizer())
+class WordTokenizer(Tokenizer):
+    """Count each word as one token."""
 
-
-TEST_SPEC = make_spec("test-model", 4)
+    def count_tokens(self, text: str) -> int:
+        """Return the number of words in the text."""
+        return len(text.split())
 
 
 @pytest.fixture
@@ -70,17 +75,9 @@ def database_path(tmp_path: Path) -> Path:
     return tmp_path / "ostra.db"
 
 
-@pytest.fixture
-def store(database_path: Path) -> Iterator[SqliteChunkStore]:
-    """Provide an open store and close it after the test."""
-    with SqliteChunkStore.open(database_path) as opened:
-        yield opened
-
-
-@pytest.fixture
-def index(store: SqliteChunkStore) -> SqliteModelIndex:
-    """Provide the index of the small test model."""
-    return store.model_index(TEST_SPEC, create=True)
+def make_fake_model(spec: EmbeddingModelSpec = MXBAI_EMBED_LARGE) -> EmbeddingModel:
+    """Stand in for the Ollama model, so that a test calls no server and downloads no tokenizer."""
+    return EmbeddingModel(spec=spec, provider=ConstantEmbeddingProvider(spec), tokenizer=WordTokenizer())
 
 
 def build_legacy_database(database_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -107,3 +104,6 @@ def build_legacy_database(database_path: Path, tmp_path: Path, monkeypatch: pyte
     connection.commit()
     database.close()
     monkeypatch.undo()
+
+
+TEST_SPEC = make_spec("test-model", 4)

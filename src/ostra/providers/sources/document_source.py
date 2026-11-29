@@ -8,6 +8,16 @@ from ostra.models.document_record import DocumentRecord
 class DocumentSource(ABC):
     """Define the interface that every source of documents implements."""
 
+    @abstractmethod
+    def stream_documents(self) -> Iterator[Document]:
+        """Yield each document of the source, one at a time.
+
+        A source must not use the database. It runs in its own thread.
+
+        Yields:
+            One document with its full text.
+        """
+
     def count_documents(self) -> int | None:
         """Return how many documents the source offers, so that a progress bar can show the total.
 
@@ -29,13 +39,3 @@ class DocumentSource(ABC):
             True when the source would have offered the document if it still existed.
         """
         return False
-
-    @abstractmethod
-    def stream_documents(self) -> Iterator[Document]:
-        """Yield each document of the source, one at a time.
-
-        A source must not use the database. It runs in its own thread.
-
-        Yields:
-            One document with its full text.
-        """

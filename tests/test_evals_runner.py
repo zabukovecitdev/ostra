@@ -27,18 +27,7 @@ KEYWORD_SPEC = make_spec("keyword-model", len(KEYWORDS))
 FIXED_SYSTEM = CodeVersion(commit="abc123", branch="main", uncommitted_changes=False)
 
 
-class KeywordEmbeddingProvider(EmbeddingProvider):
-    """Embed a text as the counts of a few keywords, so that a question finds the file that names its keyword."""
-
-    def _embed(self, text: str) -> list[float]:
-        """Return the count of each keyword, plus a small constant so that no vector is zero."""
-        words = text.lower().split()
-        return [words.count(keyword) + 0.01 for keyword in KEYWORDS]
-
-
-def build_keyword_model(config: AppConfig) -> EmbeddingModel:
-    """Stand in for the Ollama model."""
-    return EmbeddingModel(spec=KEYWORD_SPEC, provider=KeywordEmbeddingProvider(KEYWORD_SPEC), tokenizer=WordTokenizer())
+STARTED = datetime(2026, 11, 26, 23, 12, 45, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -67,6 +56,20 @@ def run_directory(tmp_path: Path) -> Path:
     config = {"dataset": "tiny", "chunk_size_tokens": 20, "chunk_overlap_tokens": 0, "search_limit": 1}
     (run / "config.json").write_text(json.dumps(config))
     return run
+
+
+def build_keyword_model(config: AppConfig) -> EmbeddingModel:
+    """Stand in for the Ollama model."""
+    return EmbeddingModel(spec=KEYWORD_SPEC, provider=KeywordEmbeddingProvider(KEYWORD_SPEC), tokenizer=WordTokenizer())
+
+
+class KeywordEmbeddingProvider(EmbeddingProvider):
+    """Embed a text as the counts of a few keywords, so that a question finds the file that names its keyword."""
+
+    def _embed(self, text: str) -> list[float]:
+        """Return the count of each keyword, plus a small constant so that no vector is zero."""
+        words = text.lower().split()
+        return [words.count(keyword) + 0.01 for keyword in KEYWORDS]
 
 
 def test_run_evals_writes_the_rank_of_each_expected_document(run_directory: Path, datasets_directory: Path) -> None:
@@ -183,9 +186,6 @@ def test_summarize_counts_hits_and_reciprocal_ranks() -> None:
     assert summary["hit_at_5"] == 0.75
     assert summary["mrr"] == pytest.approx((1 + 0.5 + 0 + 0.25) / 4, abs=1e-4)
     assert summary["not_found"] == 1
-
-
-STARTED = datetime(2026, 11, 26, 23, 12, 45, tzinfo=UTC)
 
 
 def test_run_evals_keeps_each_result_in_its_own_file(run_directory: Path, datasets_directory: Path) -> None:

@@ -8,22 +8,6 @@ from ostra.models.signature_record import SignatureRecord
 from ostra.models.vector import Vector
 
 
-class ChunkSearchIndex(ABC):
-    """Define what the search needs from the index of an embedding model."""
-
-    @abstractmethod
-    def search(self, query: Vector, limit: int) -> list[ChunkMatch]:
-        """Return the stored chunks that are closest to a query vector.
-
-        Args:
-            query: The embedding vector of the query.
-            limit: The number of chunks to return.
-
-        Returns:
-            The closest chunks, nearest first. Each match has a cosine distance, where 0 means the same direction.
-        """
-
-
 class ChunkWriteIndex(ABC):
     """Define what the ingestion needs from the index of an embedding model."""
 
@@ -48,6 +32,22 @@ class ChunkWriteIndex(ABC):
             document: The ID, source and title of the document.
             new_chunks: The chunks to save, with their embeddings and their signatures.
             current_digests: The digests of all chunks that the document has now.
+        """
+
+
+class ChunkSearchIndex(ABC):
+    """Define what the search needs from the index of an embedding model."""
+
+    @abstractmethod
+    def search(self, query: Vector, limit: int) -> list[ChunkMatch]:
+        """Return the stored chunks that are closest to a query vector.
+
+        Args:
+            query: The embedding vector of the query.
+            limit: The number of chunks to return.
+
+        Returns:
+            The closest chunks, nearest first. Each match has a cosine distance, where 0 means the same direction.
         """
 
 

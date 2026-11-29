@@ -86,27 +86,6 @@ class SetupDraft:
         )
 
 
-def index_changes(before: SetupDraft, after: SetupDraft) -> tuple[str, ...]:
-    """Name the settings that changed and need a run of ostra index to apply.
-
-    Args:
-        before: The settings when the setup started.
-        after: The answers.
-
-    Returns:
-        The names of the changed settings, in a fixed order. The order of the folders does not count.
-    """
-    return tuple(
-        name for key, name in INDEX_SETTING_NAMES.items() if _comparable(before, key) != _comparable(after, key)
-    )
-
-
-def _comparable(draft: SetupDraft, key: str) -> object:
-    """Return a setting in a form that compares equal when only the order of the folders differs."""
-    value = getattr(draft, key)
-    return frozenset(value) if isinstance(value, list) else value
-
-
 @dataclass(frozen=True)
 class SetupServices:
     """The outside systems that the setup talks to. Tests replace them."""
@@ -138,3 +117,24 @@ class SetupContext:
     def index_changes(self) -> tuple[str, ...]:
         """Name the answers so far that need a run of ostra index."""
         return index_changes(self.starting or self.draft, self.draft)
+
+
+def index_changes(before: SetupDraft, after: SetupDraft) -> tuple[str, ...]:
+    """Name the settings that changed and need a run of ostra index to apply.
+
+    Args:
+        before: The settings when the setup started.
+        after: The answers.
+
+    Returns:
+        The names of the changed settings, in a fixed order. The order of the folders does not count.
+    """
+    return tuple(
+        name for key, name in INDEX_SETTING_NAMES.items() if _comparable(before, key) != _comparable(after, key)
+    )
+
+
+def _comparable(draft: SetupDraft, key: str) -> object:
+    """Return a setting in a form that compares equal when only the order of the folders differs."""
+    value = getattr(draft, key)
+    return frozenset(value) if isinstance(value, list) else value

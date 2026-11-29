@@ -15,6 +15,12 @@ WORDS = [f"word{number}" for number in range(300)]
 ORIGINAL = " ".join(WORDS)
 
 
+def estimated_similarity(first: str, second: str) -> float:
+    """Return the similarity that the MinHash signatures of the detector estimate."""
+    detector = NearDuplicateDetector()
+    return detector.signature(first).jaccard(detector.signature(second))
+
+
 def edited(changed_words: int) -> str:
     """Return the original text with a number of words changed, at equal distances from each other."""
     words = list(WORDS)
@@ -30,18 +36,6 @@ def exact_similarity(first: str, second: str) -> float:
     """Return the exact Jaccard similarity of the 3-word shingles of two texts, in lower case."""
     first_shingles, second_shingles = _shingles(first), _shingles(second)
     return len(first_shingles & second_shingles) / len(first_shingles | second_shingles)
-
-
-def _shingles(text: str) -> set[str]:
-    """Return the 3-word shingles of a text, in lower case."""
-    words = text.lower().split()
-    return {" ".join(words[start : start + 3]) for start in range(len(words) - 2)}
-
-
-def estimated_similarity(first: str, second: str) -> float:
-    """Return the similarity that the MinHash signatures of the detector estimate."""
-    detector = NearDuplicateDetector()
-    return detector.signature(first).jaccard(detector.signature(second))
 
 
 def tolerance(similarity: float) -> float:
@@ -141,3 +135,9 @@ def test_find_match__estimate_reaches_threshold__finds_every_pair() -> None:
 
     assert len(copies) > 200
     assert found == [original for original, _ in copies]
+
+
+def _shingles(text: str) -> set[str]:
+    """Return the 3-word shingles of a text, in lower case."""
+    words = text.lower().split()
+    return {" ".join(words[start : start + 3]) for start in range(len(words) - 2)}

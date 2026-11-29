@@ -18,6 +18,24 @@ from ostra.constants import NO_DIRECTORIES_MESSAGE
 from ostra.models.app_config import AppConfig, FileConfig
 from ostra.services import index_session
 
+NOTE = " ".join(f"word{number}" for number in range(200))
+
+
+class AnswerPrompter:
+    """Answer the index question with a fixed answer, or press Ctrl-C."""
+
+    interactive = True
+
+    def __init__(self, answer: bool | None) -> None:
+        self._answer = answer
+        self.questions: list[str] = []
+
+    def confirm(self, message: str, default: bool = True) -> bool:
+        self.questions.append(message)
+        if self._answer is None:
+            raise SetupCancelled
+        return self._answer
+
 
 @pytest.fixture(autouse=True)
 def fake_embedding_model(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -135,19 +153,6 @@ def test_main__no_command__prints_help_and_does_not_load_config(
     assert "COMMAND" in capsys.readouterr().out
 
 
-def _index_text(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> Path:
-    """Index one text file into a SQLite database and return the path of the file."""
-    notes = tmp_path / "notes"
-    notes.mkdir()
-    file_path = notes / "a.txt"
-    file_path.write_text(text)
-    monkeypatch.setattr(
-        main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[notes])
-    )
-    main.main(["index"])
-    return file_path
-
-
 def test_main__search__prints_only_results_without_database_status(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
@@ -237,13 +242,6 @@ def test_main__search_json_flag__prints_list_with_full_text(
     assert chunks[0]["file_path"] == str(file_path)
     assert chunks[0]["similarity"] == pytest.approx(1.0)
     assert len(chunks[0]["text"]) > MAX_SHORT_TEXT_CHARACTERS
-
-
-def _pick_quit(monkeypatch: pytest.MonkeyPatch) -> PickingPrompter:
-    """Answer the file list of the search with Quit, and return the prompter to inspect its questions."""
-    prompter = PickingPrompter([QUIT])
-    monkeypatch.setattr(commands, "QuestionaryPrompter", lambda: prompter)
-    return prompter
 
 
 def test_main__search_interactive_flag__lists_files_to_open(
@@ -373,44 +371,6 @@ def test_main__init_defaults__writes_config_and_does_not_index(
     assert "Run ostra index to apply the changes (folders)." in capsys.readouterr().out
 
 
-class AnswerPrompter:
-    """Answer the index question with a fixed answer, or press Ctrl-C."""
-
-    interactive = True
-
-    def __init__(self, answer: bool | None) -> None:
-        self._answer = answer
-        self.questions: list[str] = []
-
-    def confirm(self, message: str, default: bool = True) -> bool:
-        self.questions.append(message)
-        if self._answer is None:
-            raise SetupCancelled
-        return self._answer
-
-
-def _run_init_with_folder(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, answer: bool | None, changes: tuple[str, ...] = ("folders",)
-) -> AnswerPrompter:
-    """Run ostra init with a setup that saves one folder and reports the changes, and answer the index question."""
-    config_path = tmp_path / "config.json"
-    notes = tmp_path / "notes"
-    notes.mkdir()
-    (notes / "a.txt").write_text("alpha beta\n")
-    config_path.write_text(json.dumps({"directories": [str(notes)], "database_path": str(tmp_path / "file.db")}))
-    monkeypatch.setattr(commands.sys.stdin, "isatty", lambda: True)
-    prompter = AnswerPrompter(answer)
-    monkeypatch.setattr(commands, "QuestionaryPrompter", lambda: prompter)
-    monkeypatch.setattr(commands, "default_config_path", lambda: config_path)
-    monkeypatch.setattr(
-        commands,
-        "run_setup",
-        lambda prompter, path, directories: SetupResult(FileConfig.model_validate_json(path.read_text()), changes),
-    )
-    main.main(["init"])
-    return prompter
-
-
 def test_main__init_ctrl_c_at_index_question__returns_quietly(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Return without a traceback when the user presses Ctrl-C after the settings are saved."""
     _run_init_with_folder(monkeypatch, tmp_path, answer=None)
@@ -526,9 +486,6 @@ def test_main__pdf_in_folder__indexed_and_found_by_search(
     assert "alpha beta" in output
 
 
-NOTE = " ".join(f"word{number}" for number in range(200))
-
-
 def test_main__index_folder_with_near_duplicate__prints_chunk_and_summary(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
@@ -565,3 +522,45 @@ def test_main__index_near_duplicate_detection_off__stores_the_copy_and_prints_no
     assert capsys.readouterr().out == "Database ready.\n"
     with index_session.open_index(config) as session:
         assert session.model_index.stored_digests(str(notes / "b.txt"))
+
+
+def _index_text(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> Path:
+    """Index one text file into a SQLite database and return the path of the file."""
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    file_path = notes / "a.txt"
+    file_path.write_text(text)
+    monkeypatch.setattr(
+        main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[notes])
+    )
+    main.main(["index"])
+    return file_path
+
+
+def _run_init_with_folder(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, answer: bool | None, changes: tuple[str, ...] = ("folders",)
+) -> AnswerPrompter:
+    """Run ostra init with a setup that saves one folder and reports the changes, and answer the index question."""
+    config_path = tmp_path / "config.json"
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    (notes / "a.txt").write_text("alpha beta\n")
+    config_path.write_text(json.dumps({"directories": [str(notes)], "database_path": str(tmp_path / "file.db")}))
+    monkeypatch.setattr(commands.sys.stdin, "isatty", lambda: True)
+    prompter = AnswerPrompter(answer)
+    monkeypatch.setattr(commands, "QuestionaryPrompter", lambda: prompter)
+    monkeypatch.setattr(commands, "default_config_path", lambda: config_path)
+    monkeypatch.setattr(
+        commands,
+        "run_setup",
+        lambda prompter, path, directories: SetupResult(FileConfig.model_validate_json(path.read_text()), changes),
+    )
+    main.main(["init"])
+    return prompter
+
+
+def _pick_quit(monkeypatch: pytest.MonkeyPatch) -> PickingPrompter:
+    """Answer the file list of the search with Quit, and return the prompter to inspect its questions."""
+    prompter = PickingPrompter([QUIT])
+    monkeypatch.setattr(commands, "QuestionaryPrompter", lambda: prompter)
+    return prompter

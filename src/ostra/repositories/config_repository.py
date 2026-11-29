@@ -59,6 +59,22 @@ def load_config(config_path: Path | None = None) -> AppConfig:
         raise ValueError(f"Config file has invalid settings. Path={config_path}\n{error}") from error
 
 
+def save_config(config: AppConfig, config_path: Path | None = None) -> None:
+    """Write the application settings to the JSON config file with owner-only permissions.
+
+    Replace the existing file. Create the parent directory when it is missing. Leave out the unset optional keys, so
+    that a model change takes the chunk size of the new model.
+
+    Args:
+        config: The settings to write.
+        config_path: Location of the JSON config file. Defaults to the path from default_config_path.
+    """
+    if config_path is None:
+        config_path = default_config_path()
+
+    _write_config_file(config_path, config.model_dump_json(indent=2, exclude_none=True))
+
+
 def read_config_file(config_path: Path) -> AppConfig | None:
     """Read the settings of the config file alone, without the OSTRA_ environment variables.
 
@@ -105,22 +121,6 @@ def _read_config_text(config_path: Path) -> str:
         raise ValueError(f"Config file must contain a JSON object. Path={config_path}")
 
     return text
-
-
-def save_config(config: AppConfig, config_path: Path | None = None) -> None:
-    """Write the application settings to the JSON config file with owner-only permissions.
-
-    Replace the existing file. Create the parent directory when it is missing. Leave out the unset optional keys, so
-    that a model change takes the chunk size of the new model.
-
-    Args:
-        config: The settings to write.
-        config_path: Location of the JSON config file. Defaults to the path from default_config_path.
-    """
-    if config_path is None:
-        config_path = default_config_path()
-
-    _write_config_file(config_path, config.model_dump_json(indent=2, exclude_none=True))
 
 
 def _write_default_config(config_path: Path) -> None:

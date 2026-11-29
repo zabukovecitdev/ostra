@@ -12,19 +12,6 @@ from ostra.services.ingestion.text_chunker import TextChunker
 from ostra.utils.hashing import hash_text
 
 
-class CountingProvider(ConstantEmbeddingProvider):
-    """Return a fixed vector and record each embedded text."""
-
-    def __init__(self) -> None:
-        super().__init__(TEST_SPEC)
-        self.calls: list[str] = []
-
-    def _embed(self, text: str) -> list[float]:
-        """Record the text without its document prefix."""
-        self.calls.append(text.removeprefix(self._spec.document_prefix))
-        return super()._embed(text)
-
-
 class Run:
     """Run the pipeline once, as ostra index does: load the detector from the index, then process documents."""
 
@@ -50,6 +37,19 @@ class Run:
             [Document("notes", document_id, document_id, text) for document_id, text in documents]
         )
         return self
+
+
+class CountingProvider(ConstantEmbeddingProvider):
+    """Return a fixed vector and record each embedded text."""
+
+    def __init__(self) -> None:
+        super().__init__(TEST_SPEC)
+        self.calls: list[str] = []
+
+    def _embed(self, text: str) -> list[float]:
+        """Record the text without its document prefix."""
+        self.calls.append(text.removeprefix(self._spec.document_prefix))
+        return super()._embed(text)
 
 
 def test_process_documents__exact_copy_in_other_document__is_not_embedded_or_stored(index: SqliteModelIndex) -> None:
@@ -189,17 +189,6 @@ def test_build_detector__chunk_without_signature__computes_and_stores_it(index: 
     assert [len(record.signature or b"") for record in index.signature_records()] == [512]
 
 
-def _chunks_table(store: SqliteChunkStore) -> str:
-    """Return the name of the chunk table of the test model."""
-    query = "SELECT chunks_table FROM model_indexes WHERE model_id = ?"
-    return store.connect().execute(query, (TEST_SPEC.model_id,)).fetchone()[0]
-
-
-def _columns(store: SqliteChunkStore, table: str) -> set[str]:
-    """Return the column names of a table."""
-    return {row[1] for row in store.connect().execute(f"PRAGMA table_info({table})")}
-
-
 def test_model_index__chunk_table_without_signature_column__adds_the_column(store: SqliteChunkStore) -> None:
     """Add the signature column to a chunk table from an earlier version, and keep its chunks."""
     index = store.model_index(TEST_SPEC, create=True)
@@ -223,3 +212,14 @@ def test_model_index__read_only_open__does_not_add_the_column(store: SqliteChunk
     store.model_index(TEST_SPEC, create=False)
 
     assert "signature" not in _columns(store, table)
+
+
+def _chunks_table(store: SqliteChunkStore) -> str:
+    """Return the name of the chunk table of the test model."""
+    query = "SELECT chunks_table FROM model_indexes WHERE model_id = ?"
+    return store.connect().execute(query, (TEST_SPEC.model_id,)).fetchone()[0]
+
+
+def _columns(store: SqliteChunkStore, table: str) -> set[str]:
+    """Return the column names of a table."""
+    return {row[1] for row in store.connect().execute(f"PRAGMA table_info({table})")}
