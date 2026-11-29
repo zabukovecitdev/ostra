@@ -179,3 +179,17 @@ The documents are the passages of 15 English Wikipedia articles as published in 
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); the authors are the Wikipedia contributors of
 each article. The paragraphs of each article are joined into one file. The questions were written for this eval,
 based on SQuAD questions, and reworded so that each one makes sense without the article in front of you.
+
+## Dataset wiki-v2
+
+The 15 documents and 30 questions of wiki-v1, plus `ipcc_edited.txt`: a lightly edited copy of `ipcc.txt`. It tests
+near-duplicate detection.
+
+The copy has 13 small editorial changes spread over the article, such as a fixed typo ("Depute Secretary" to "Deputy
+Secretary"), American spelling, a changed date format and reworded phrases. 31 of about 2,970 words differ. Each of
+its 9 chunks has an estimated similarity of 0.90 to 0.98 with a chunk of `ipcc.txt`, so `ostra index` skips all of
+them. The name sorts after `ipcc.txt`, so the original is read first and stays in the index. The copy is licensed
+under CC BY-SA 4.0, as the original.
+
+Two runs use it with the same settings, and differ only in `near_duplicate_detection`: `v4-potion-wiki-v2` (off) and
+`v5-potion-wiki-v2-near-duplicates` (on).
