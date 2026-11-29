@@ -6,8 +6,8 @@ from ostra.cli.result_opener import open_result
 from ostra.cli.search_output import shorten_text, similarity
 from ostra.models.file_match import FileMatch
 
-# The value of the Quit choice. No file has an empty path.
 QUIT = ""
+"""The value of the Quit choice. No file has an empty path."""
 PICK_MESSAGE = "Pick a file to open (Ctrl-C to quit)"
 
 

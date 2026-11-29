@@ -13,12 +13,12 @@ from ostra.services.setup.ollama_check import pull_command
 
 SetupStep = Callable[[SetupContext], None]
 
-# What the registry does not say about each model: its languages and whether it needs setup.
 MODEL_NOTES = {
     "potion-multilingual-128m": "100+ languages, no setup needed",
     "mxbai-embed-large": "English",
     "bge-m3": "100+ languages",
 }
+"""What the registry does not say about each model: its languages and whether it needs setup."""
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 RETRY = "retry"
@@ -137,13 +137,15 @@ def _model_description(spec: EmbeddingModelSpec) -> str:
 
 
 def _ask_ollama_address(context: SetupContext) -> None:
-    """Ask for the address of the Ollama server and warn when the server is on another machine."""
+    """Ask for the address of the Ollama server and warn when the server is on another machine.
+
+    Save the built-in local address as no address, so that OLLAMA_BASE_URL can still choose a server later. Save any
+    other address, also one from OLLAMA_BASE_URL, so that a shell without the variable uses it too.
+    """
     draft = context.draft
     answer = context.prompter.text(
         "Ollama server address:", default=draft.ollama_base_url or OllamaSettings().base_url, validate=_check_url
     )
-    # Save the built-in local address as no address, so that OLLAMA_BASE_URL can still choose a server later. Save
-    # any other address, also one from OLLAMA_BASE_URL, so that a shell without the variable uses it too.
     draft.ollama_base_url = None if answer == DEFAULT_OLLAMA_BASE_URL else answer
     if urlparse(answer).hostname not in LOCAL_HOSTS:
         print("The text of your files will be sent to this server to be embedded.")

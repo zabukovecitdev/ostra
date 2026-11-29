@@ -2,8 +2,8 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-# A validator returns an error message for an answer it rejects, or None for an answer it accepts.
 Validator = Callable[[str], str | None]
+"""A validator returns an error message for an answer it rejects, or None for an answer it accepts."""
 IntegerValidator = Callable[[int], str | None]
 
 
@@ -27,8 +27,8 @@ class Prompter(ABC):
     Each method raises SetupCancelled when the user stops the setup, for example with Ctrl-C.
     """
 
-    # False when no person answers, so that a step does not wait for a decision that never comes.
     interactive = True
+    """False when no person answers, so that a step does not wait for a decision that never comes."""
 
     @abstractmethod
     def select(self, message: str, choices: Sequence[Choice], default: str | None = None) -> str:

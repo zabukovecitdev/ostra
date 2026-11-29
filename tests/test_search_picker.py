@@ -8,7 +8,8 @@ from ostra.cli.search_output import MAX_SHORT_TEXT_CHARACTERS
 from ostra.cli.search_picker import PICK_MESSAGE, QUIT, display_path, pick_and_open
 from ostra.models.file_match import FileMatch
 
-CANCEL = object()  # Answer like Ctrl-C.
+CANCEL = object()
+"""Answer like Ctrl-C."""
 
 
 class PickingPrompter(Prompter):

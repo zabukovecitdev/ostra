@@ -45,14 +45,14 @@ TASKS_FILE = "tasks.json"
 DATA_DIRECTORY = "data"
 DATABASE_FILE = "ostra.db"
 OUTPUT_FILE = "output.json"
-# The folder in a run folder that keeps the results of every run, each in its own file.
 RESULTS_DIRECTORY = "results"
-# The length of the commit hash in the name of a result file.
+"""The folder in a run folder that keeps the results of every run, each in its own file."""
 RESULT_COMMIT_LENGTH = 12
-# The number of chunks each search returns. The expected document must be among them to get a rank.
+"""The length of the commit hash in the name of a result file."""
 DEFAULT_SEARCH_LIMIT = 50
-# The ranks that the summary counts hits for, such as hit@1 and hit@3.
+"""The number of chunks each search returns. The expected document must be among them to get a rank."""
 HIT_RANKS = (1, 3, 5)
+"""The ranks that the summary counts hits for, such as hit@1 and hit@3."""
 
 ModelBuilder = Callable[[AppConfig], EmbeddingModel]
 CodeVersionReader = Callable[[], CodeVersion]

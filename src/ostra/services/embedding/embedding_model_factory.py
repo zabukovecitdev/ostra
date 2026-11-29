@@ -67,7 +67,6 @@ def _build_fastembed_provider(spec: EmbeddingModelSpec, config: AppConfig) -> Em
     return FastEmbedEmbeddingProvider(spec, MODEL_CACHE_DIRECTORY)
 
 
-# A new provider is one new builder here and one new name in EmbeddingProviderName.
 PROVIDER_BUILDERS: Mapping[EmbeddingProviderName, Callable[[EmbeddingModelSpec, AppConfig], EmbeddingProvider]] = (
     MappingProxyType(
         {
@@ -76,6 +75,7 @@ PROVIDER_BUILDERS: Mapping[EmbeddingProviderName, Callable[[EmbeddingModelSpec, 
         }
     )
 )
+"""A new provider is one new builder here and one new name in EmbeddingProviderName."""
 
 
 def build_embedding_model(config: AppConfig, model_id: str | None = None) -> EmbeddingModel:

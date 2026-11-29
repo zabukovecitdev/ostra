@@ -10,11 +10,13 @@ class EmbeddingModelSpec:
 
     The model ID is the identity that the stored index keeps. A change that alters the vectors needs a new
     model ID.
+
+    Attributes:
+        provider_model: The name of the model at its provider, such as the Ollama tag or the Hugging Face repository.
     """
 
     model_id: str
     provider: EmbeddingProviderName
-    # The name of the model at its provider, such as the Ollama tag or the Hugging Face repository.
     provider_model: str
     dimensions: int
     max_tokens: int

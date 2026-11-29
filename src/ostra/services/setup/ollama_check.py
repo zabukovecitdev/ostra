@@ -24,11 +24,11 @@ def check_ollama(base_url: str, provider_model: str) -> OllamaStatus:
         provider_model: The Ollama name of the model, for example bge-m3:latest.
 
     Returns:
-        Whether the server answered, whether it has the model, and the error when it did not answer.
+        Whether the server answered, whether it has the model, and the error when it did not answer. A server that is
+        not Ollama, whose answer is not an Ollama model list, counts as not answering.
     """
     try:
         response = Client(host=base_url, timeout=CONNECT_TIMEOUT_SECONDS).list()
-    # ValueError covers an answer that is not an Ollama model list, from a server that is not Ollama.
     except (ConnectionError, httpx.HTTPError, ResponseError, ValueError) as error:
         return OllamaStatus(reachable=False, error=str(error))
 

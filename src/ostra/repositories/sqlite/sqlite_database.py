@@ -11,8 +11,8 @@ from ostra.utils.owner_only import ensure_owner_only_directory, open_owner_only_
 
 logger = logging.getLogger(__name__)
 
-# A connection waits this long for a lock that another connection holds before it fails.
 BUSY_TIMEOUT_SECONDS = 30
+"""A connection waits this long for a lock that another connection holds before it fails."""
 
 
 class SqliteDatabase:

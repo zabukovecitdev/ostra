@@ -6,9 +6,10 @@ from ostra.cli.init.prompter import Prompter
 from ostra.models.app_config import AppConfig, FileConfig
 from ostra.services.setup.ollama_check import OllamaStatus, check_ollama
 
-# The settings that decide what the index holds, with the name the user sees. A change to one of them needs a run
-# of ostra index. The Ollama address is not one of them: another server with the same model makes the same vectors.
 MODEL_CHANGE = "model"
+"""The settings that decide what the index holds, with the name the user sees. A change to one of them needs a run of
+ostra index. The Ollama address is not one of them: another server with the same model makes the same vectors.
+"""
 INDEX_SETTING_NAMES = {
     "embedding_model": MODEL_CHANGE,
     "directories": "folders",
@@ -115,15 +116,23 @@ class SetupServices:
 
 @dataclass
 class SetupContext:
-    """What each setup step needs: the prompter, the answers so far and the outside systems."""
+    """What each setup step needs: the prompter, the answers so far and the outside systems.
+
+    Attributes:
+        prompter: Asks the questions.
+        draft: The answers so far.
+        config_path: The config file that the setup writes.
+        services: The outside systems.
+        given_directories: Folders from the --directory option. They are added after the user decides about the
+            configured folders.
+        starting: The settings when the setup started, to tell which answers change the index.
+    """
 
     prompter: Prompter
     draft: SetupDraft
     config_path: Path
     services: SetupServices = field(default_factory=SetupServices)
-    # Folders from the --directory option. They are added after the user decides about the configured folders.
     given_directories: list[Path] = field(default_factory=list)
-    # The settings when the setup started, to tell which answers change the index.
     starting: SetupDraft | None = None
 
     def index_changes(self) -> tuple[str, ...]:

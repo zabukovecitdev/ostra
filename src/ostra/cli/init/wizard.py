@@ -14,10 +14,14 @@ ENVIRONMENT_PREFIX = "OSTRA_"
 
 @dataclass(frozen=True)
 class SetupResult:
-    """The saved settings and what the user must do so that the index follows them."""
+    """The saved settings and what the user must do so that the index follows them.
+
+    Attributes:
+        config: The saved settings.
+        index_changes: The names of the changed settings that need a run of ostra index, such as model or chunk size.
+    """
 
     config: AppConfig
-    # The names of the changed settings that need a run of ostra index, such as model or chunk size.
     index_changes: tuple[str, ...]
 
     @property

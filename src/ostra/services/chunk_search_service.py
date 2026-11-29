@@ -3,11 +3,11 @@ from ostra.models.file_match import FileMatch
 from ostra.providers.embeddings.embedding_provider import EmbeddingProvider
 from ostra.repositories.model_index import ChunkSearchIndex
 
-# A file search reads more chunks than files, because one file can have several close chunks.
 CHUNKS_PER_FILE = 5
+"""A file search reads more chunks than files, because one file can have several close chunks."""
 MIN_FILE_SEARCH_CHUNKS = 50
-# sqlite-vec accepts at most 4096 neighbours in one query.
 MAX_FILE_SEARCH_CHUNKS = 4096
+"""sqlite-vec accepts at most 4096 neighbours in one query."""
 
 
 class ChunkSearchService:

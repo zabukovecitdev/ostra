@@ -13,7 +13,8 @@ from ostra.constants import DEFAULT_CHUNK_OVERLAP_TOKENS
 from ostra.models.app_config import FileConfig
 from ostra.services.setup.ollama_check import OllamaStatus
 
-KEEP = object()  # Answer with the default of the question.
+KEEP = object()
+"""Answer with the default of the question."""
 
 
 class ScriptedPrompter(Prompter):
@@ -375,12 +376,14 @@ def test_run_setup__relative_configured_folder_given_again__lists_it_once(
 def test_run_setup__lowercase_environment_variable__warns(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Warn about a lowercase ostra_ variable too, because it overrides the setting as well."""
+    """Warn about a lowercase ostra_ variable too, because it overrides the setting as well.
+
+    Windows stores environment variable names in upper case, so the warning names OSTRA_RECURSIVE there.
+    """
     monkeypatch.setenv("ostra_recursive", "true")
 
     run_setup(DefaultsPrompter(), tmp_path / "config.json", make_services()[0])
 
-    # Windows stores environment variable names in upper case, so the warning names OSTRA_RECURSIVE there.
     assert "ostra_recursive" in capsys.readouterr().out.lower()
 
 

@@ -10,8 +10,8 @@ from ostra.constants import APP_NAME
 from ostra.models.app_config import AppConfig, FileConfig
 from ostra.utils.owner_only import ensure_owner_only_directory, open_owner_only_file
 
-# Earlier versions kept the config file here. An existing file at this path stays in use.
 LEGACY_CONFIG_PATH = Path.home() / "ostra" / "config.json"
+"""Earlier versions kept the config file here. An existing file at this path stays in use."""
 DEFAULT_CONFIG_PATH = user_config_path(APP_NAME) / "config.json"
 
 logger = logging.getLogger(__name__)
