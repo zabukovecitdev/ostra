@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterator
 
 from ostra.models.document import Document
+from ostra.models.document_record import DocumentRecord
 
 
 class DocumentSource(ABC):
@@ -14,6 +15,20 @@ class DocumentSource(ABC):
             The number of documents, or None when the source cannot know it before it reads them.
         """
         return None
+
+    def owns(self, document: DocumentRecord) -> bool:
+        """Decide whether the source is responsible for a stored document.
+
+        After a complete run, a stored document that the source owns but did not offer is gone, and its chunks are
+        removed. The default owns no document, so a source that does not override it never causes a removal.
+
+        Args:
+            document: The ID, source and title of a stored document.
+
+        Returns:
+            True when the source would have offered the document if it still existed.
+        """
+        return False
 
     @abstractmethod
     def stream_documents(self) -> Iterator[Document]:

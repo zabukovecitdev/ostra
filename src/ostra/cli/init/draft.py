@@ -21,7 +21,11 @@ INDEX_SETTING_NAMES = {
 
 @dataclass
 class SetupDraft:
-    """The answers of the setup so far. Each step reads and changes it."""
+    """The answers of the setup so far. Each step reads and changes it.
+
+    The setup does not ask about the near-duplicate settings. The draft keeps them, so that saving the answers does
+    not reset them.
+    """
 
     embedding_model: str
     ollama_base_url: str | None
@@ -30,6 +34,8 @@ class SetupDraft:
     database_path: Path
     chunk_size_tokens: int | None
     chunk_overlap_tokens: int
+    near_duplicate_detection: bool
+    near_duplicate_threshold: float
 
     @classmethod
     def from_config(cls, config: AppConfig) -> SetupDraft:
@@ -52,6 +58,8 @@ class SetupDraft:
             database_path=config.database_path,
             chunk_size_tokens=config.chunk_size_tokens,
             chunk_overlap_tokens=config.chunk_overlap_tokens,
+            near_duplicate_detection=config.near_duplicate_detection,
+            near_duplicate_threshold=config.near_duplicate_threshold,
         )
 
     def copy(self) -> SetupDraft:
@@ -73,6 +81,8 @@ class SetupDraft:
                 "database_path": self.database_path,
                 "chunk_size_tokens": self.chunk_size_tokens,
                 "chunk_overlap_tokens": self.chunk_overlap_tokens,
+                "near_duplicate_detection": self.near_duplicate_detection,
+                "near_duplicate_threshold": self.near_duplicate_threshold,
             }
         )
 

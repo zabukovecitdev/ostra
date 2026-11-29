@@ -289,3 +289,49 @@ def test_model_index__query_prefix_changed__does_not_raise(store: SqliteChunkSto
     store.model_index(TEST_SPEC, create=True)
 
     store.model_index(replace(TEST_SPEC, query_prefix="query: "), create=True)
+
+
+def test_stored_documents__two_documents__returns_both_with_source_and_title(index: SqliteModelIndex):
+    """List each document that has chunks, once, in document ID order."""
+    save(index, [chunk("chunk-b1"), chunk("chunk-b2", position=1)], document("/notes/b.txt", title="b.txt"))
+    save(index, [chunk("chunk-a")], document("/notes/a.txt", title="a.txt"))
+
+    assert index.stored_documents() == [document("/notes/a.txt"), document("/notes/b.txt", title="b.txt")]
+
+
+def test_delete_documents__one_document__deletes_its_chunks_and_vectors_only(index: SqliteModelIndex):
+    """Delete the chunks and vectors of one document, so that search no longer returns them."""
+    save(index, [chunk("chunk-a", "from a", 1)], document("/notes/a.txt"))
+    save(index, [chunk("chunk-b", "from b", 2)], document("/notes/b.txt", title="b.txt"))
+
+    index.delete_documents(["/notes/a.txt"])
+
+    assert index.stored_digests("/notes/a.txt") == set()
+    assert [m.document_id for m in index.search(one_hot(1), limit=5)] == ["/notes/b.txt"]
+    assert index.stored_documents() == [document("/notes/b.txt", title="b.txt")]
+
+
+def test_delete_documents__other_model_has_the_document__keeps_it_in_the_other_model(store: SqliteChunkStore):
+    """Delete a document from the index of one model only, and keep its title for the other model."""
+    first = store.model_index(TEST_SPEC, create=True)
+    second = store.model_index(OTHER_SPEC, create=True)
+    save(first, [chunk("chunk-1")], document(title="A title"))
+    second.save_document(
+        document(title="A title"),
+        [EmbeddedChunk("chunk-2", "from second", one_hot(1, size=3, model_id=OTHER_SPEC.model_id))],
+        current_digests={"chunk-2"},
+    )
+
+    first.delete_documents(["/notes/a.txt"])
+
+    assert first.stored_documents() == []
+    assert second.stored_documents() == [document(title="A title")]
+
+
+def test_delete_documents__no_model_has_the_document__deletes_its_document_row(store: SqliteChunkStore, index):
+    """Delete the row of the document when no index has chunks of it."""
+    save(index, [chunk("chunk-a")])
+
+    index.delete_documents(["/notes/a.txt"])
+
+    assert store.connect().execute("SELECT COUNT(*) FROM documents").fetchone() == (0,)

@@ -28,11 +28,13 @@ from pathlib import Path
 from evals.code_version import code_version, describe
 from ostra.models.app_config import AppConfig
 from ostra.models.chunk_match import ChunkMatch
+from ostra.models.near_duplicate_chunk import NearDuplicateChunk
+from ostra.repositories.model_index import ModelIndex
 from ostra.repositories.sqlite.sqlite_chunk_store import SqliteChunkStore
 from ostra.services.chunk_search_service import ChunkSearchService
 from ostra.services.embedding.embedding_model import EmbeddingModel
 from ostra.services.embedding.embedding_model_factory import build_embedding_model
-from ostra.services.ingestion.indexing_service import run_indexing
+from ostra.services.ingestion.indexing_service import build_detector, run_indexing
 from ostra.services.ingestion.source_factory import build_sources
 
 EVALS_DIRECTORY = Path(__file__).parent
@@ -73,6 +75,18 @@ class EvalSettings:
     search_limit: int
     dataset_name: str
     dataset_directory: Path
+
+
+@dataclass(frozen=True)
+class IndexingResult:
+    """Hold the outcome of the indexing of a run.
+
+    `near_duplicate_chunks` counts the chunks that were skipped as near-duplicates. It is 0 when the detection is off.
+    """
+
+    documents: int
+    seconds: float
+    near_duplicate_chunks: int
 
 
 @dataclass(frozen=True)
@@ -302,15 +316,7 @@ def run_evals(
 
     with SqliteChunkStore.open(database_path) as store:
         model_index = store.model_index(embedding_model.spec, create=True)
-        index_started = time.perf_counter()
-        documents = run_indexing(
-            chunk_size_tokens=config.chunk_size_tokens,
-            chunk_overlap_tokens=config.chunk_overlap_tokens,
-            model_index=model_index,
-            embedding_model=embedding_model,
-            sources=build_sources(config),
-        )
-        index_seconds = time.perf_counter() - index_started
+        indexing = index_dataset(config, model_index, embedding_model)
         service = ChunkSearchService(embedding_provider=embedding_model.provider, model_index=model_index)
         results = [run_task(service, task, settings.search_limit) for task in tasks]
 
@@ -321,7 +327,7 @@ def run_evals(
         "dataset": {
             "name": settings.dataset_name,
             "fingerprint": dataset_fingerprint(settings.dataset_directory),
-            "documents": documents,
+            "documents": indexing.documents,
             "tasks": len(tasks),
         },
         "config": {
@@ -329,13 +335,47 @@ def run_evals(
             "chunk_size_tokens": embedding_model.chunk_size_tokens(config.chunk_size_tokens),
             "chunk_overlap_tokens": config.chunk_overlap_tokens,
             "search_limit": settings.search_limit,
+            "near_duplicate_detection": config.near_duplicate_detection,
         },
-        "indexing": {"seconds": round(index_seconds, 3)},
+        "indexing": {
+            "seconds": round(indexing.seconds, 3),
+            "near_duplicate_chunks": indexing.near_duplicate_chunks,
+        },
         "summary": summarize(results),
         "tasks": [asdict(result) for result in results],
     }
     write_output(run_directory, output, result_file_name(started, system))
     return output
+
+
+def index_dataset(config: AppConfig, model_index: ModelIndex, embedding_model: EmbeddingModel) -> IndexingResult:
+    """Index the documents of the dataset and measure the time, with near-duplicate detection when it is on.
+
+    The time includes the load of the near-duplicate detector, because ostra index loads it too.
+
+    Args:
+        config: The settings of the run.
+        model_index: The index of the run database.
+        embedding_model: The embedding model.
+
+    Returns:
+        The number of documents, the seconds and the number of skipped near-duplicate chunks.
+    """
+    skipped: list[NearDuplicateChunk] = []
+    started = time.perf_counter()
+    detection = config.near_duplicate_detection
+    detector = build_detector(model_index, config.near_duplicate_threshold) if detection else None
+    documents = run_indexing(
+        chunk_size_tokens=config.chunk_size_tokens,
+        chunk_overlap_tokens=config.chunk_overlap_tokens,
+        model_index=model_index,
+        embedding_model=embedding_model,
+        sources=build_sources(config),
+        detector=detector,
+        on_near_duplicate=skipped.append,
+    )
+    seconds = time.perf_counter() - started
+    return IndexingResult(documents=documents, seconds=seconds, near_duplicate_chunks=len(skipped))
 
 
 def result_file_name(started: datetime, system: dict) -> str:

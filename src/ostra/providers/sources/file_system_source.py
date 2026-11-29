@@ -3,6 +3,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from ostra.models.document import Document
+from ostra.models.document_record import DocumentRecord
 from ostra.providers.sources.document_source import DocumentSource
 from ostra.providers.sources.file_readers import FILE_READERS
 
@@ -17,9 +18,19 @@ class FileSystemSource(DocumentSource):
     The document ID of a file is its path.
     """
 
-    def __init__(self, directories: list[Path], recursive: bool = False):
+    def __init__(self, directories: list[Path], recursive: bool = False, owns_all_files: bool = False):
+        """Set the folders to read.
+
+        Args:
+            directories: The folders to read.
+            recursive: Read the files in the subfolders too.
+            owns_all_files: Own every stored file, also the files outside the folders. Set it when the folders are
+                the configured folders, so that the files of a folder removed from the settings are removed.
+                Leave it off when the folders are given for one run, so that the files of other folders stay.
+        """
         self._directories = directories
         self._recursive = recursive
+        self._owns_all_files = owns_all_files
 
     @property
     def directories(self) -> list[Path]:
@@ -40,6 +51,29 @@ class FileSystemSource(DocumentSource):
             for file_path in self._list_paths(directory)
             if _is_supported_file(file_path)
         )
+
+    def owns(self, document: DocumentRecord) -> bool:
+        """Decide whether the source is responsible for a stored file.
+
+        A file under a folder of the source that does not exist is never owned. The folder can be on a drive that
+        is not connected, and its files must not be removed because of that.
+
+        Args:
+            document: The ID, source and title of a stored document.
+
+        Returns:
+            True for a file under an existing folder of the source. True for any other file when the source owns
+            all files. False for a document of another source.
+        """
+        if document.source != SOURCE_NAME:
+            return False
+
+        path = Path(document.document_id).absolute()
+        for directory in self._directories:
+            if path.is_relative_to(directory.absolute()):
+                return directory.is_dir()
+
+        return self._owns_all_files
 
     def stream_documents(self) -> Iterator[Document]:
         """Yield each supported file of the folders as one document.

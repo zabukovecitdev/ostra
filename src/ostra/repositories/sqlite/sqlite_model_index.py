@@ -6,14 +6,17 @@ import sqlite_vec
 from ostra.models.chunk_match import ChunkMatch
 from ostra.models.document_record import DocumentRecord
 from ostra.models.embedded_chunk import EmbeddedChunk
+from ostra.models.signature_record import SignatureRecord
 from ostra.models.vector import Vector
 from ostra.repositories.model_index import ModelIndex
+from ostra.repositories.sqlite.table_name import checked_table_name
 
 
 class SqliteModelIndex(ModelIndex):
     """Keep the chunks of one embedding model in a chunk table and a vec0 vector table.
 
-    The vector table uses the chunk ID of the chunk table as its row ID.
+    The vector table uses the chunk ID of the chunk table as its row ID. The MinHash signature of a chunk is a
+    column of the chunk table, so it is deleted together with the chunk.
     """
 
     def __init__(
@@ -65,6 +68,71 @@ class SqliteModelIndex(ModelIndex):
 
         self._delete_stale_chunks(document.document_id, current_digests)
 
+    def signature_records(self) -> list[SignatureRecord]:
+        """Return the MinHash signature of each stored chunk.
+
+        Returns:
+            One record for each stored chunk. A chunk without a signature gives its text instead, when it has one.
+        """
+        rows = self._connection.execute(
+            "SELECT document_id, digest, signature, CASE WHEN signature IS NULL THEN chunk_text END "
+            f"FROM {self._chunks_table} ORDER BY chunk_id"
+        ).fetchall()
+        return [
+            SignatureRecord(document_id=document_id, digest=digest, signature=signature, text=text)
+            for document_id, digest, signature, text in rows
+        ]
+
+    def save_signatures(self, records: Iterable[SignatureRecord]) -> None:
+        """Store the signatures of stored chunks in one transaction.
+
+        Args:
+            records: The records with the signatures to store. A record for a chunk that is not stored is ignored.
+        """
+        self._connection.executemany(
+            f"UPDATE {self._chunks_table} SET signature = ? WHERE document_id = ? AND digest = ?",
+            [(record.signature, record.document_id, record.digest) for record in records],
+        )
+        self._connection.commit()
+
+    def stored_documents(self) -> list[DocumentRecord]:
+        """Return the documents that have at least one chunk in the index.
+
+        A document without a row in the documents table gets its ID as its title and an empty source.
+
+        Returns:
+            The ID, source and title of each document, in document ID order.
+        """
+        rows = self._connection.execute(
+            "SELECT c.document_id, COALESCE(d.source, ''), COALESCE(d.title, c.document_id) "
+            f"FROM (SELECT DISTINCT document_id FROM {self._chunks_table}) c "
+            "LEFT JOIN documents d ON d.document_id = c.document_id ORDER BY c.document_id"
+        ).fetchall()
+        return [
+            DocumentRecord(document_id=document_id, source=source, title=title) for document_id, source, title in rows
+        ]
+
+    def delete_documents(self, document_ids: Iterable[str]) -> None:
+        """Delete the chunks and vectors of documents from the index, in one transaction.
+
+        The row of a document in the documents table is deleted too, when no index of another model has chunks
+        of the document.
+
+        Args:
+            document_ids: The IDs of the documents to delete.
+        """
+        for document_id in document_ids:
+            self._connection.execute(
+                f"DELETE FROM {self._vectors_table} WHERE rowid IN "
+                f"(SELECT chunk_id FROM {self._chunks_table} WHERE document_id = ?)",
+                (document_id,),
+            )
+            self._connection.execute(f"DELETE FROM {self._chunks_table} WHERE document_id = ?", (document_id,))
+            if not self._indexed_by_any_model(document_id):
+                self._connection.execute("DELETE FROM documents WHERE document_id = ?", (document_id,))
+
+        self._connection.commit()
+
     def search(self, query: Vector, limit: int) -> list[ChunkMatch]:
         """Return the stored chunks that are closest to a query vector.
 
@@ -88,6 +156,23 @@ class SqliteModelIndex(ModelIndex):
             ChunkMatch(document_id=document_id, source=source, title=title, digest=digest, text=text, distance=distance)
             for document_id, source, title, digest, text, distance in rows
         ]
+
+    def _indexed_by_any_model(self, document_id: str) -> bool:
+        """Check whether the index of any model has a chunk of a document.
+
+        Args:
+            document_id: The ID of the document.
+
+        Returns:
+            True when at least one chunk table has a chunk of the document.
+        """
+        chunk_tables = [row[0] for row in self._connection.execute("SELECT chunks_table FROM model_indexes")]
+        return any(
+            self._connection.execute(
+                f"SELECT 1 FROM {checked_table_name(table)} WHERE document_id = ? LIMIT 1", (document_id,)
+            ).fetchone()
+            for table in chunk_tables
+        )
 
     def _checked(self, vector: Vector) -> list[float]:
         """Check that a vector belongs to the model of this index and has its size.
@@ -119,10 +204,10 @@ class SqliteModelIndex(ModelIndex):
         embedding = sqlite_vec.serialize_float32(self._checked(chunk.embedding))
         connection = self._connection
         connection.execute(
-            f"INSERT INTO {self._chunks_table} (document_id, digest, chunk_text) VALUES (?, ?, ?) "
+            f"INSERT INTO {self._chunks_table} (document_id, digest, chunk_text, signature) VALUES (?, ?, ?, ?) "
             "ON CONFLICT (document_id, digest) DO UPDATE SET "
-            "processed_at = CURRENT_TIMESTAMP, chunk_text = excluded.chunk_text",
-            (document_id, chunk.digest, chunk.text),
+            "processed_at = CURRENT_TIMESTAMP, chunk_text = excluded.chunk_text, signature = excluded.signature",
+            (document_id, chunk.digest, chunk.text, chunk.signature),
         )
         chunk_id = connection.execute(
             f"SELECT chunk_id FROM {self._chunks_table} WHERE document_id = ? AND digest = ?",

@@ -5,11 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from ostra.cli.init.draft import SetupServices
+from ostra.cli.init.draft import SetupDraft, SetupServices
 from ostra.cli.init.prompter import Choice, DefaultsPrompter, Prompter, Validator
 from ostra.cli.init.steps import CHANGE_ADDRESS, CONTINUE, RETRY
 from ostra.cli.init.wizard import run_setup
 from ostra.constants import DEFAULT_CHUNK_OVERLAP_TOKENS
+from ostra.models.app_config import AppConfig
 from ostra.services.setup.ollama_check import OllamaStatus
 
 KEEP = object()  # Answer with the default of the question.
@@ -386,3 +387,12 @@ def test_run_setup__address_from_environment_kept__saves_it(tmp_path: Path, monk
     run_setup(prompter, tmp_path / "config.json", services)
 
     assert read(tmp_path / "config.json")["ollama_base_url"] == "http://gpu:11434"
+
+
+def test_setup_draft__near_duplicate_settings__are_kept_when_saved():
+    """Keep the near-duplicate settings that the setup does not ask about."""
+    config = AppConfig.from_file_values({"near_duplicate_detection": False, "near_duplicate_threshold": 0.9})
+
+    saved = SetupDraft.from_config(config).to_config()
+
+    assert (saved.near_duplicate_detection, saved.near_duplicate_threshold) == (False, 0.9)

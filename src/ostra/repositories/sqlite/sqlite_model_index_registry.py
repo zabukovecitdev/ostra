@@ -1,4 +1,3 @@
-import re
 import sqlite3
 
 from ostra.errors.model_index_mismatch_error import ModelIndexMismatchError
@@ -6,6 +5,7 @@ from ostra.errors.model_not_indexed_error import ModelNotIndexedError
 from ostra.models.embedding_model_spec import EmbeddingModelSpec
 from ostra.repositories.sqlite.sqlite_database import SqliteDatabase
 from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
+from ostra.repositories.sqlite.table_name import checked_table_name
 
 
 class SqliteModelIndexRegistry:
@@ -18,7 +18,8 @@ class SqliteModelIndexRegistry:
         """Return the index of an embedding model, and create it first when asked.
 
         A new index gets its own chunk table and its own vector table, sized for the model. Only a call with
-        `create` set can change the schema. The index of the first model has no fingerprint until a call with
+        `create` set can change the schema. It also adds the signature column to a chunk table from an earlier
+        version. The index of the first model has no fingerprint until a call with
         `create` set stores it.
 
         Args:
@@ -50,12 +51,15 @@ class SqliteModelIndexRegistry:
             )
             connection.commit()
 
+        if create:
+            _add_signature_column(connection, checked_table_name(chunks_table))
+
         return SqliteModelIndex(
             connection,
             model_id=spec.model_id,
             dimensions=spec.dimensions,
-            chunks_table=_table_name(chunks_table),
-            vectors_table=_table_name(vectors_table),
+            chunks_table=checked_table_name(chunks_table),
+            vectors_table=checked_table_name(vectors_table),
         )
 
     def _find_index(self, connection: sqlite3.Connection, model_id: str) -> tuple | None:
@@ -88,7 +92,7 @@ class SqliteModelIndexRegistry:
         for model_id, chunks_table in connection.execute(
             "SELECT model_id, chunks_table FROM model_indexes ORDER BY model_index_id"
         ).fetchall():
-            if connection.execute(f"SELECT 1 FROM {_table_name(chunks_table)} LIMIT 1").fetchone():
+            if connection.execute(f"SELECT 1 FROM {checked_table_name(chunks_table)} LIMIT 1").fetchone():
                 model_ids.append(model_id)
 
         return model_ids
@@ -126,7 +130,7 @@ class SqliteModelIndexRegistry:
             connection.execute(
                 f"CREATE TABLE {chunks_table} ("
                 "chunk_id INTEGER PRIMARY KEY, document_id TEXT NOT NULL, digest TEXT NOT NULL, chunk_text TEXT, "
-                "processed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE (document_id, digest))"
+                "processed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, signature BLOB, UNIQUE (document_id, digest))"
             )
             connection.execute(
                 f"CREATE VIRTUAL TABLE {vectors_table} USING "
@@ -140,19 +144,19 @@ class SqliteModelIndexRegistry:
         return self._find_index(connection, spec.model_id)  # type: ignore[return-value]
 
 
-def _table_name(name: str) -> str:
-    """Check that a table name from the registry is a plain identifier, so that it is safe in SQL text.
+def _add_signature_column(connection: sqlite3.Connection, chunks_table: str) -> None:
+    """Add the MinHash signature column to a chunk table that does not have it.
+
+    The chunk tables of the indexes are created at run time, so a migration file cannot change them. The chunks
+    that were stored before get their signature on the next ostra index.
 
     Args:
-        name: The table name read from the database.
-
-    Returns:
-        The same name.
-
-    Raises:
-        ValueError: When the name is not a plain identifier.
+        connection: An open connection.
+        chunks_table: The checked name of the chunk table.
     """
-    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
-        raise ValueError(f"Table name is not a plain identifier. Name={name}")
+    columns = {row[1] for row in connection.execute(f"PRAGMA table_info({chunks_table})")}
+    if "signature" in columns:
+        return
 
-    return name
+    connection.execute(f"ALTER TABLE {chunks_table} ADD COLUMN signature BLOB")
+    connection.commit()
