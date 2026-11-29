@@ -1,3 +1,6 @@
+import subprocess
+import sys
+
 import pytest
 
 from ostra.models.signature_record import SignatureRecord
@@ -159,3 +162,12 @@ def test_init__threshold_out_of_range__raises_value_error(threshold: float):
     """Accept only a threshold above 0 and at most 1."""
     with pytest.raises(ValueError, match="Threshold"):
         NearDuplicateDetector(threshold=threshold)
+
+
+def test_import__cli_and_pipeline__do_not_load_datasketch():
+    """Load datasketch only when a detector is made, because it loads scipy and slows down every command."""
+    code = "import sys, ostra.cli.main, ostra.services.ingestion.ingestion_pipeline; print('datasketch' in sys.modules)"
+
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+
+    assert result.stdout.strip() == "False"

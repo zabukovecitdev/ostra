@@ -1,12 +1,15 @@
 from collections import defaultdict
 from collections.abc import Iterable, Set
 from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
 
 import numpy as np
-from datasketch import MinHash, MinHashLSH
 
 from ostra.constants import DEFAULT_NEAR_DUPLICATE_THRESHOLD
 from ostra.models.signature_record import SignatureRecord
+
+if TYPE_CHECKING:
+    from datasketch import MinHash
 
 NUM_PERMUTATIONS = 128
 SHINGLE_WORDS = 3
@@ -35,6 +38,9 @@ class NearDuplicateDetector:
     next run. The LSH index uses a threshold of at most 0.95, because datasketch cannot split 128 values into enough
     bands for a higher one. A lower LSH threshold only finds more candidates: find_match keeps the candidates whose
     estimated similarity reaches the threshold.
+
+    datasketch is imported when a detector or a signature is made, not when this module is imported. It loads scipy,
+    which takes time, so ostra search and ostra index with the detection off do not load it.
     """
 
     def __init__(self, threshold: float = DEFAULT_NEAR_DUPLICATE_THRESHOLD):
@@ -48,6 +54,8 @@ class NearDuplicateDetector:
         """
         if not 0 < threshold <= 1:
             raise ValueError(f"Threshold must be above 0 and at most 1. Threshold={threshold}")
+
+        from datasketch import MinHashLSH
 
         self._threshold = threshold
         self._lsh = MinHashLSH(threshold=min(threshold, MAX_LSH_THRESHOLD), num_perm=NUM_PERMUTATIONS)
@@ -185,6 +193,8 @@ def signature_from_bytes(data: bytes) -> MinHash | None:
     if len(data) != NUM_PERMUTATIONS * SIGNATURE_DTYPE.itemsize:
         return None
 
+    from datasketch import MinHash
+
     return MinHash(
         num_perm=NUM_PERMUTATIONS,
         seed=MINHASH_SEED,
@@ -195,6 +205,8 @@ def signature_from_bytes(data: bytes) -> MinHash | None:
 
 def _empty_signature() -> MinHash:
     """Return a signature with no shingles, with the fixed seed and scheme."""
+    from datasketch import MinHash
+
     return MinHash(num_perm=NUM_PERMUTATIONS, seed=MINHASH_SEED, scheme=MINHASH_SCHEME)
 
 

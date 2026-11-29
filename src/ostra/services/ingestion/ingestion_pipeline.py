@@ -1,7 +1,6 @@
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
-
-from datasketch import MinHash
+from typing import TYPE_CHECKING
 
 from ostra.models.document import Document
 from ostra.models.document_record import DocumentRecord
@@ -12,6 +11,9 @@ from ostra.repositories.model_index import ChunkWriteIndex
 from ostra.services.ingestion.near_duplicate_detector import NearDuplicateDetector, signature_to_bytes
 from ostra.services.ingestion.text_chunker import TextChunker
 from ostra.utils.hashing import hash_text
+
+if TYPE_CHECKING:
+    from datasketch import MinHash
 
 
 @dataclass(frozen=True)
