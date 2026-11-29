@@ -25,7 +25,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from evals.code_version import code_version, describe
+from evals.code_version import CodeVersion, code_version, describe
 from ostra.models.app_config import AppConfig
 from ostra.models.chunk_match import ChunkMatch
 from ostra.models.near_duplicate_chunk import NearDuplicateChunk
@@ -55,7 +55,7 @@ DEFAULT_SEARCH_LIMIT = 50
 HIT_RANKS = (1, 3, 5)
 
 ModelBuilder = Callable[[AppConfig], EmbeddingModel]
-CodeVersionReader = Callable[[], dict]
+CodeVersionReader = Callable[[], CodeVersion]
 
 
 @dataclass(frozen=True)
@@ -289,12 +289,62 @@ def _hit_rate(ranks: list[int | None], cutoff: int) -> float:
     return round(sum(1 for rank in ranks if rank is not None and rank <= cutoff) / len(ranks), 4)
 
 
+@dataclass(frozen=True)
+class DatasetSummary:
+    """Describe the dataset of a run: the dataset block of output.json."""
+
+    name: str
+    fingerprint: str
+    documents: int
+    tasks: int
+
+
+@dataclass(frozen=True)
+class RunConfig:
+    """Hold the settings that a run used: the config block of output.json."""
+
+    embedding_model: str
+    chunk_size_tokens: int
+    chunk_overlap_tokens: int
+    search_limit: int
+    near_duplicate_detection: bool
+
+
+@dataclass(frozen=True)
+class IndexingSummary:
+    """Hold the indexing time and the skipped near-duplicate chunks: the indexing block of output.json."""
+
+    seconds: float
+    near_duplicate_chunks: int
+
+
+@dataclass(frozen=True)
+class RunOutput:
+    """Hold the result of one run, which output.json and the file in results/ store.
+
+    The field order is the key order of output.json.
+    """
+
+    run: str
+    started_at: str
+    system: CodeVersion
+    dataset: DatasetSummary
+    config: RunConfig
+    indexing: IndexingSummary
+    summary: dict[str, int | float]
+    tasks: list[TaskResult]
+
+    def to_json(self) -> str:
+        """Return the result as the indented JSON text of output.json, ending with a newline."""
+        return json.dumps(asdict(self), indent=2, ensure_ascii=False) + "\n"
+
+
 def run_evals(
     run_directory: Path,
     build_model: ModelBuilder = build_embedding_model,
     datasets_directory: Path = DATASETS_DIRECTORY,
     read_code_version: CodeVersionReader = code_version,
-) -> dict:
+) -> RunOutput:
     """Index the dataset of a run into a new database in the run folder, run every task and write output.json.
 
     Args:
@@ -304,7 +354,7 @@ def run_evals(
         read_code_version: Describes the code that runs, before the run writes any file. Tests pass a fixed one.
 
     Returns:
-        The content of output.json.
+        The result of the run, as written to output.json.
     """
     settings = load_settings(run_directory, datasets_directory)
     tasks = load_tasks(settings.dataset_directory)
@@ -320,30 +370,30 @@ def run_evals(
         service = ChunkSearchService(embedding_provider=embedding_model.provider, model_index=model_index)
         results = [run_task(service, task, settings.search_limit) for task in tasks]
 
-    output = {
-        "run": run_directory.name,
-        "started_at": started.isoformat(),
-        "system": system,
-        "dataset": {
-            "name": settings.dataset_name,
-            "fingerprint": dataset_fingerprint(settings.dataset_directory),
-            "documents": indexing.documents,
-            "tasks": len(tasks),
-        },
-        "config": {
-            "embedding_model": embedding_model.spec.model_id,
-            "chunk_size_tokens": embedding_model.chunk_size_tokens(config.chunk_size_tokens),
-            "chunk_overlap_tokens": config.chunk_overlap_tokens,
-            "search_limit": settings.search_limit,
-            "near_duplicate_detection": config.near_duplicate_detection,
-        },
-        "indexing": {
-            "seconds": round(indexing.seconds, 3),
-            "near_duplicate_chunks": indexing.near_duplicate_chunks,
-        },
-        "summary": summarize(results),
-        "tasks": [asdict(result) for result in results],
-    }
+    output = RunOutput(
+        run=run_directory.name,
+        started_at=started.isoformat(),
+        system=system,
+        dataset=DatasetSummary(
+            name=settings.dataset_name,
+            fingerprint=dataset_fingerprint(settings.dataset_directory),
+            documents=indexing.documents,
+            tasks=len(tasks),
+        ),
+        config=RunConfig(
+            embedding_model=embedding_model.spec.model_id,
+            chunk_size_tokens=embedding_model.chunk_size_tokens(config.chunk_size_tokens),
+            chunk_overlap_tokens=config.chunk_overlap_tokens,
+            search_limit=settings.search_limit,
+            near_duplicate_detection=config.near_duplicate_detection,
+        ),
+        indexing=IndexingSummary(
+            seconds=round(indexing.seconds, 3),
+            near_duplicate_chunks=indexing.near_duplicate_chunks,
+        ),
+        summary=summarize(results),
+        tasks=results,
+    )
     write_output(run_directory, output, result_file_name(started, system))
     return output
 
@@ -378,35 +428,34 @@ def index_dataset(config: AppConfig, model_index: ModelIndex, embedding_model: E
     return IndexingResult(documents=documents, seconds=seconds, near_duplicate_chunks=len(skipped))
 
 
-def result_file_name(started: datetime, system: dict) -> str:
+def result_file_name(started: datetime, version: CodeVersion) -> str:
     """Name the file that keeps the result of one run: the start time, the commit and a mark for uncommitted changes.
 
     Args:
         started: When the run started, in UTC.
-        system: The system block of output.json.
+        version: The code version of the run.
 
     Returns:
         A name such as 20261126T231245Z-b7d489ac643b.json, with -uncommitted before the extension when files that
         affect the results had uncommitted changes, or 20261126T231245Z-unknown.json when the commit is not known.
     """
-    commit = system.get("commit")
-    version = commit[:RESULT_COMMIT_LENGTH] if commit else "unknown"
-    mark = "-uncommitted" if system.get("uncommitted_changes") else ""
-    return f"{started.strftime('%Y%m%dT%H%M%SZ')}-{version}{mark}.json"
+    commit = version.commit[:RESULT_COMMIT_LENGTH] if version.commit else "unknown"
+    mark = "-uncommitted" if version.uncommitted_changes else ""
+    return f"{started.strftime('%Y%m%dT%H%M%SZ')}-{commit}{mark}.json"
 
 
-def write_output(run_directory: Path, output: dict, file_name: str) -> Path:
+def write_output(run_directory: Path, output: RunOutput, file_name: str) -> Path:
     """Write the result of a run twice: as output.json, which the next run replaces, and in results/ for good.
 
     Args:
         run_directory: The run folder.
-        output: The content of output.json.
+        output: The result of the run.
         file_name: The name of the file in the results folder.
 
     Returns:
         The location of the file in the results folder.
     """
-    text = json.dumps(output, indent=2, ensure_ascii=False) + "\n"
+    text = output.to_json()
     (run_directory / OUTPUT_FILE).write_text(text, encoding="utf-8")
     result_path = run_directory / RESULTS_DIRECTORY / file_name
     result_path.parent.mkdir(exist_ok=True)
@@ -414,19 +463,19 @@ def write_output(run_directory: Path, output: dict, file_name: str) -> Path:
     return result_path
 
 
-def print_report(output: dict) -> None:
+def print_report(output: RunOutput) -> None:
     """Print one line for each task and the summary of a run.
 
     Args:
-        output: The content of output.json.
+        output: The result of the run.
     """
-    for task in output["tasks"]:
-        rank = task["expected_rank"] or "-"
-        mark = "ok  " if task["expected_rank"] == 1 else "MISS"
-        print(f"{mark} rank={rank!s:>2} {task['seconds']:.3f}s  first={task['first_result']}  {task['question']}")
+    for task in output.tasks:
+        rank = task.expected_rank or "-"
+        mark = "ok  " if task.expected_rank == 1 else "MISS"
+        print(f"{mark} rank={rank!s:>2} {task.seconds:.3f}s  first={task.first_result}  {task.question}")
 
-    print(describe(output.get("system", {})))
-    print(json.dumps(output["summary"], indent=2))
+    print(describe(output.system))
+    print(json.dumps(output.summary, indent=2))
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -445,7 +494,7 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(str(error))
 
     print_report(output)
-    file_name = result_file_name(datetime.fromisoformat(output["started_at"]), output["system"])
+    file_name = result_file_name(datetime.fromisoformat(output.started_at), output.system)
     print(f"Wrote {run_directory / OUTPUT_FILE} and {run_directory / RESULTS_DIRECTORY / file_name}")
 
 

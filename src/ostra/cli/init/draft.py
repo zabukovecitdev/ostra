@@ -3,7 +3,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from ostra.cli.init.prompter import Prompter
-from ostra.models.app_config import AppConfig
+from ostra.models.app_config import AppConfig, FileConfig
 from ostra.services.setup.ollama_check import OllamaStatus, check_ollama
 
 # The settings that decide what the index holds, with the name the user sees. A change to one of them needs a run
@@ -72,18 +72,16 @@ class SetupDraft:
         Returns:
             The settings to save.
         """
-        return AppConfig.from_file_values(
-            {
-                "embedding_model": self.embedding_model,
-                "ollama_base_url": self.ollama_base_url,
-                "directories": self.directories,
-                "recursive": self.recursive,
-                "database_path": self.database_path,
-                "chunk_size_tokens": self.chunk_size_tokens,
-                "chunk_overlap_tokens": self.chunk_overlap_tokens,
-                "near_duplicate_detection": self.near_duplicate_detection,
-                "near_duplicate_threshold": self.near_duplicate_threshold,
-            }
+        return FileConfig(
+            embedding_model=self.embedding_model,
+            ollama_base_url=self.ollama_base_url,
+            directories=self.directories,
+            recursive=self.recursive,
+            database_path=self.database_path,
+            chunk_size_tokens=self.chunk_size_tokens,
+            chunk_overlap_tokens=self.chunk_overlap_tokens,
+            near_duplicate_detection=self.near_duplicate_detection,
+            near_duplicate_threshold=self.near_duplicate_threshold,
         )
 
 

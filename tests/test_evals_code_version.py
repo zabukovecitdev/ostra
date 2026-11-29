@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from evals.code_version import code_version, describe, git_state
+from evals.code_version import CodeVersion, GitState, code_version, describe, git_state
 
 needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 
@@ -32,12 +32,12 @@ def repository(tmp_path: Path) -> Path:
 def test_git_state_of_a_clean_checkout(repository: Path) -> None:
     state = git_state(repository)
 
-    assert state == {
-        "commit": git(repository, "rev-parse", "HEAD"),
-        "branch": "main",
-        "uncommitted_changes": False,
-        "uncommitted_changes_hash": None,
-    }
+    assert state == GitState(
+        commit=git(repository, "rev-parse", "HEAD"),
+        branch="main",
+        uncommitted_changes=False,
+        uncommitted_changes_hash=None,
+    )
 
 
 @needs_git
@@ -47,23 +47,23 @@ def test_git_state_reports_a_changed_source_file(repository: Path) -> None:
     (repository / "src" / "search.py").write_text("LIMIT = 20\n")
     second = git_state(repository)
 
-    assert first["uncommitted_changes"] is True
-    assert first["uncommitted_changes_hash"] is not None
-    assert second["uncommitted_changes_hash"] != first["uncommitted_changes_hash"]
+    assert first.uncommitted_changes is True
+    assert first.uncommitted_changes_hash is not None
+    assert second.uncommitted_changes_hash != first.uncommitted_changes_hash
 
 
 @needs_git
 def test_git_state_gives_the_same_hash_for_the_same_changes(repository: Path) -> None:
     (repository / "src" / "search.py").write_text("LIMIT = 10\n")
 
-    assert git_state(repository)["uncommitted_changes_hash"] == git_state(repository)["uncommitted_changes_hash"]
+    assert git_state(repository).uncommitted_changes_hash == git_state(repository).uncommitted_changes_hash
 
 
 @needs_git
 def test_git_state_reports_a_new_source_file(repository: Path) -> None:
     (repository / "src" / "rerank.py").write_text("WEIGHT = 1\n")
 
-    assert git_state(repository)["uncommitted_changes"] is True
+    assert git_state(repository).uncommitted_changes is True
 
 
 @needs_git
@@ -73,54 +73,54 @@ def test_git_state_ignores_changes_to_run_folders(repository: Path) -> None:
 
     state = git_state(repository)
 
-    assert state["uncommitted_changes"] is False
-    assert state["uncommitted_changes_hash"] is None
+    assert state.uncommitted_changes is False
+    assert state.uncommitted_changes_hash is None
 
 
 @needs_git
 def test_git_state_names_a_detached_checkout_head(repository: Path) -> None:
     git(repository, "checkout", "--quiet", "--detach")
 
-    assert git_state(repository)["branch"] == "HEAD"
+    assert git_state(repository).branch == "HEAD"
 
 
 @needs_git
 def test_git_state_outside_a_repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
 
-    assert set(git_state(tmp_path).values()) == {None}
+    assert git_state(tmp_path) == GitState()
 
 
 def test_git_state_without_git(repository: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PATH", "")
 
-    assert set(git_state(repository).values()) == {None}
+    assert git_state(repository) == GitState()
 
 
 def test_code_version_lists_the_versions_of_ostra_python_and_the_libraries(tmp_path: Path) -> None:
     system = code_version(tmp_path)
 
-    assert system["ostra_version"]
-    assert system["python"]
-    assert system["packages"]["sqlite-vec"]
+    assert system.ostra_version
+    assert system.python
+    assert system.packages["sqlite-vec"]
 
 
 def test_describe_a_clean_checkout() -> None:
-    system = {"commit": "f57e2af1c3d4e5f6", "branch": "main", "uncommitted_changes": False}
+    system = CodeVersion(commit="f57e2af1c3d4e5f6", branch="main", uncommitted_changes=False)
 
     assert describe(system) == "Code: f57e2af1c3d4 on main"
 
 
 def test_describe_uncommitted_changes() -> None:
-    system = {
-        "commit": "f57e2af1c3d4e5f6",
-        "branch": "main",
-        "uncommitted_changes": True,
-        "uncommitted_changes_hash": "3a9c0b1d2e3f4a5b6c",
-    }
+    system = CodeVersion(
+        commit="f57e2af1c3d4e5f6",
+        branch="main",
+        uncommitted_changes=True,
+        uncommitted_changes_hash="3a9c0b1d2e3f4a5b6c",
+    )
 
     assert describe(system) == "Code: f57e2af1c3d4 on main, uncommitted changes 3a9c0b1d2e3f"
 
 
 def test_describe_without_git() -> None:
-    assert describe({"commit": None}).startswith("Code: unknown commit")
+    assert describe(CodeVersion()).startswith("Code: unknown commit")

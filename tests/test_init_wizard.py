@@ -10,7 +10,7 @@ from ostra.cli.init.prompter import Choice, DefaultsPrompter, Prompter, Validato
 from ostra.cli.init.steps import CHANGE_ADDRESS, CONTINUE, RETRY
 from ostra.cli.init.wizard import run_setup
 from ostra.constants import DEFAULT_CHUNK_OVERLAP_TOKENS
-from ostra.models.app_config import AppConfig
+from ostra.models.app_config import FileConfig
 from ostra.services.setup.ollama_check import OllamaStatus
 
 KEEP = object()  # Answer with the default of the question.
@@ -397,7 +397,7 @@ def test_run_setup__address_from_environment_kept__saves_it(tmp_path: Path, monk
 
 def test_setup_draft__near_duplicate_settings__are_kept_when_saved() -> None:
     """Keep the near-duplicate settings that the setup does not ask about."""
-    config = AppConfig.from_file_values({"near_duplicate_detection": False, "near_duplicate_threshold": 0.9})
+    config = FileConfig(near_duplicate_detection=False, near_duplicate_threshold=0.9)
 
     saved = SetupDraft.from_config(config).to_config()
 

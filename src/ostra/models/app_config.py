@@ -1,5 +1,4 @@
 from pathlib import Path
-from typing import Any
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
@@ -53,20 +52,6 @@ class AppConfig(BaseSettings):
         """Let an environment variable override the values that the config file passes as keyword arguments."""
         return env_settings, init_settings
 
-    @classmethod
-    def from_file_values(cls, values: dict[str, Any]) -> AppConfig:
-        """Validate the values of a config file without the OSTRA_ environment variables.
-
-        The setup uses it, so that a temporary environment variable is not written into the config file.
-
-        Args:
-            values: The keys and values of the config file.
-
-        Returns:
-            The settings. A missing key takes its default value.
-        """
-        return _FileValuesConfig(**values)
-
     @field_validator("database_path")
     @classmethod
     def _expand_database_path(cls, database_path: Path) -> Path:
@@ -107,8 +92,13 @@ class AppConfig(BaseSettings):
         return embedding_model
 
 
-class _FileValuesConfig(AppConfig):
-    """Read the settings from the keyword arguments only, without the environment variables."""
+class FileConfig(AppConfig):
+    """Hold the settings exactly as the config file stores them, without the OSTRA_ environment variables.
+
+    Build it from keyword arguments, or from the text of a config file with model_validate_json. A missing setting
+    takes its default value. The setup and the default config file use it, so that a temporary environment variable
+    is not written into the config file.
+    """
 
     @classmethod
     def settings_customise_sources(

@@ -7,7 +7,7 @@ from platformdirs import user_config_path
 from pydantic import ValidationError
 
 from ostra.constants import APP_NAME
-from ostra.models.app_config import AppConfig
+from ostra.models.app_config import AppConfig, FileConfig
 from ostra.utils.owner_only import ensure_owner_only_directory, open_owner_only_file
 
 # Earlier versions kept the config file here. An existing file at this path stays in use.
@@ -52,9 +52,9 @@ def load_config(config_path: Path | None = None) -> AppConfig:
         logger.info("Config file not found. Creating it. Path=%s", config_path)
         _write_default_config(config_path)
 
-    file_values = _read_file_values(config_path)
+    text = _read_config_text(config_path)
     try:
-        return AppConfig(**file_values)
+        return AppConfig(**json.loads(text))
     except ValidationError as error:
         raise ValueError(f"Config file has invalid settings. Path={config_path}\n{error}") from error
 
@@ -76,40 +76,42 @@ def read_config_file(config_path: Path) -> AppConfig | None:
     if not config_path.exists():
         return None
 
-    file_values = _read_file_values(config_path)
+    text = _read_config_text(config_path)
     try:
-        return AppConfig.from_file_values(file_values)
+        return FileConfig.model_validate_json(text)
     except ValidationError as error:
         raise ValueError(f"Config file has invalid settings. Path={config_path}\n{error}") from error
 
 
-def _read_file_values(config_path: Path) -> dict:
-    """Read the JSON object of the config file.
+def _read_config_text(config_path: Path) -> str:
+    """Read the text of the config file and check that it holds a JSON object.
 
     Args:
         config_path: Location of the JSON config file.
 
     Returns:
-        The keys and values of the file.
+        The text of the file.
 
     Raises:
         ValueError: When the file does not contain a valid JSON object.
     """
+    text = config_path.read_text()
     try:
-        file_values = json.loads(config_path.read_text())
+        file_values = json.loads(text)
     except json.JSONDecodeError as error:
         raise ValueError(f"Config file is not valid JSON. Path={config_path}") from error
 
     if not isinstance(file_values, dict):
         raise ValueError(f"Config file must contain a JSON object. Path={config_path}")
 
-    return file_values
+    return text
 
 
 def save_config(config: AppConfig, config_path: Path | None = None) -> None:
     """Write the application settings to the JSON config file with owner-only permissions.
 
-    Replace the existing file. Create the parent directory when it is missing.
+    Replace the existing file. Create the parent directory when it is missing. Leave out the unset optional keys, so
+    that a model change takes the chunk size of the new model.
 
     Args:
         config: The settings to write.
@@ -118,32 +120,31 @@ def save_config(config: AppConfig, config_path: Path | None = None) -> None:
     if config_path is None:
         config_path = default_config_path()
 
-    # Leave out the unset optional keys, so that a model change takes its own chunk size.
-    values = config.model_dump(mode="json", exclude_none=True)
-    _write_config_file(config_path, values)
+    _write_config_file(config_path, config.model_dump_json(indent=2, exclude_none=True))
 
 
 def _write_default_config(config_path: Path) -> None:
     """Write the default settings to a new config file with owner-only permissions.
 
+    The defaults come from FileConfig, which skips the environment variables, so that they are not written into the
+    file.
+
     Args:
         config_path: Location of the JSON config file to create.
     """
-    # model_construct skips the environment variables, so that they are not written into the file.
-    save_config(AppConfig.model_construct(), config_path)
+    save_config(FileConfig(), config_path)
 
 
-def _write_config_file(config_path: Path, values: dict) -> None:
-    """Write values as JSON to the config file with owner-only permissions.
+def _write_config_file(config_path: Path, text: str) -> None:
+    """Write the JSON text to the config file with owner-only permissions.
 
     Create the parent directory when it is missing. Set owner-only permissions on the directory and the file.
 
     Args:
         config_path: Location of the JSON config file.
-        values: The JSON object to write.
+        text: The JSON text to write.
     """
     ensure_owner_only_directory(config_path.parent)
     file_descriptor = open_owner_only_file(config_path, truncate=True)
     with os.fdopen(file_descriptor, "w") as config_file:
-        json.dump(values, config_file, indent=2)
-        config_file.write("\n")
+        config_file.write(f"{text}\n")

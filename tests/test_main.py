@@ -15,7 +15,7 @@ from ostra.cli.parser import build_parser
 from ostra.cli.search_output import MAX_SHORT_TEXT_CHARACTERS
 from ostra.cli.search_picker import QUIT
 from ostra.constants import NO_DIRECTORIES_MESSAGE
-from ostra.models.app_config import AppConfig
+from ostra.models.app_config import AppConfig, FileConfig
 from ostra.services import index_session
 
 
@@ -405,9 +405,7 @@ def _run_init_with_folder(
     monkeypatch.setattr(
         commands,
         "run_setup",
-        lambda prompter, path, directories: SetupResult(
-            AppConfig.from_file_values(json.loads(path.read_text())), changes
-        ),
+        lambda prompter, path, directories: SetupResult(FileConfig.model_validate_json(path.read_text()), changes),
     )
     main.main(["init"])
     return prompter
