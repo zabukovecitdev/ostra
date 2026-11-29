@@ -17,7 +17,7 @@ class ProgressReporter:
     chunk is printed to stdout above the bar, under the ID of its document.
     """
 
-    def __init__(self, sources: list[DocumentSource], disable: bool | None = None):
+    def __init__(self, sources: list[DocumentSource], disable: bool | None = None) -> None:
         """Start the bar with the total count of documents, when every source knows it.
 
         Args:

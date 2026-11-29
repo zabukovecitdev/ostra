@@ -8,7 +8,7 @@ from ostra.providers.embeddings.embedding_provider import EmbeddingProvider
 class OllamaEmbeddingProvider(EmbeddingProvider):
     """Create embeddings with a model that runs on an Ollama server."""
 
-    def __init__(self, spec: EmbeddingModelSpec, settings: OllamaSettings):
+    def __init__(self, spec: EmbeddingModelSpec, settings: OllamaSettings) -> None:
         super().__init__(spec)
         self._client = Client(host=settings.base_url)
 

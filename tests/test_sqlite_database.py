@@ -12,7 +12,7 @@ LOGGER_NAME = "ostra.repositories.sqlite.sqlite_database"
 POSIX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission modes do not apply on Windows")
 
 
-def test_ensure_database__database_missing__creates_file_in_missing_directory(tmp_path: Path):
+def test_ensure_database__database_missing__creates_file_in_missing_directory(tmp_path: Path) -> None:
     """Create the database file and its missing parent directories."""
     database_path = tmp_path / "outer" / "nested" / "ostra.db"
     store = SqliteDatabase(database_path)
@@ -22,7 +22,7 @@ def test_ensure_database__database_missing__creates_file_in_missing_directory(tm
     assert database_path.is_file()
 
 
-def test_ensure_database__directory_exists__creates_file_without_error(tmp_path: Path):
+def test_ensure_database__directory_exists__creates_file_without_error(tmp_path: Path) -> None:
     """Create the database file in an existing directory."""
     database_path = tmp_path / "ostra.db"
     store = SqliteDatabase(database_path)
@@ -32,7 +32,7 @@ def test_ensure_database__directory_exists__creates_file_without_error(tmp_path:
     assert database_path.is_file()
 
 
-def test_ensure_database__database_exists__keeps_file_unchanged(tmp_path: Path):
+def test_ensure_database__database_exists__keeps_file_unchanged(tmp_path: Path) -> None:
     """Keep the content of an existing database file unchanged."""
     database_path = tmp_path / "ostra.db"
     database_path.write_bytes(b"existing content")
@@ -43,7 +43,9 @@ def test_ensure_database__database_exists__keeps_file_unchanged(tmp_path: Path):
     assert database_path.read_bytes() == b"existing content"
 
 
-def test_ensure_database__database_exists__does_not_log_creation(tmp_path: Path, caplog: pytest.LogCaptureFixture):
+def test_ensure_database__database_exists__does_not_log_creation(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     """Log nothing when the database file already exists."""
     database_path = tmp_path / "ostra.db"
     database_path.write_bytes(b"")
@@ -55,7 +57,7 @@ def test_ensure_database__database_exists__does_not_log_creation(tmp_path: Path,
     assert caplog.records == []
 
 
-def test_ensure_database__database_missing__loads_sqlite_vec_extension(tmp_path: Path):
+def test_ensure_database__database_missing__loads_sqlite_vec_extension(tmp_path: Path) -> None:
     """Load the sqlite-vec extension into the new database."""
     store = SqliteDatabase(tmp_path / "ostra.db")
     store.ensure_database()
@@ -66,7 +68,9 @@ def test_ensure_database__database_missing__loads_sqlite_vec_extension(tmp_path:
     assert vec_version == f"v{sqlite_vec.__version__}"
 
 
-def test_ensure_database__database_missing__logs_creation_with_path(tmp_path: Path, caplog: pytest.LogCaptureFixture):
+def test_ensure_database__database_missing__logs_creation_with_path(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     """Log the creation steps with the database path and the sqlite-vec version."""
     database_path = tmp_path / "ostra.db"
     store = SqliteDatabase(database_path)
@@ -83,7 +87,7 @@ def test_ensure_database__database_missing__logs_creation_with_path(tmp_path: Pa
 
 
 @POSIX_ONLY
-def test_ensure_database__database_missing__creates_owner_only_directory_and_file(tmp_path: Path):
+def test_ensure_database__database_missing__creates_owner_only_directory_and_file(tmp_path: Path) -> None:
     """Create the directory with mode 700 and the database file with mode 600."""
     database_path = tmp_path / "outer" / "ostra.db"
     store = SqliteDatabase(database_path)
@@ -95,7 +99,7 @@ def test_ensure_database__database_missing__creates_owner_only_directory_and_fil
 
 
 @POSIX_ONLY
-def test_ensure_database__database_exists_with_open_permissions__restricts_to_owner(tmp_path: Path):
+def test_ensure_database__database_exists_with_open_permissions__restricts_to_owner(tmp_path: Path) -> None:
     """Set mode 600 on an existing database file with open permissions."""
     database_path = tmp_path / "ostra.db"
     database_path.write_bytes(b"")
@@ -107,7 +111,7 @@ def test_ensure_database__database_exists_with_open_permissions__restricts_to_ow
     assert database_path.stat().st_mode & 0o777 == 0o600
 
 
-def test_connect__connection_returned__has_extension_loading_disabled(tmp_path: Path):
+def test_connect__connection_returned__has_extension_loading_disabled(tmp_path: Path) -> None:
     """Return a connection that cannot load further extensions."""
     store = SqliteDatabase(tmp_path / "ostra.db")
     connection = store.connect()
@@ -118,7 +122,7 @@ def test_connect__connection_returned__has_extension_loading_disabled(tmp_path: 
     store.close()
 
 
-def test_connect__connection_open__returns_same_connection(tmp_path: Path):
+def test_connect__connection_open__returns_same_connection(tmp_path: Path) -> None:
     """Return the open connection on repeated calls to connect."""
     store = SqliteDatabase(tmp_path / "ostra.db")
 
@@ -129,7 +133,7 @@ def test_connect__connection_open__returns_same_connection(tmp_path: Path):
     store.close()
 
 
-def test_close__connection_open__closes_connection(tmp_path: Path):
+def test_close__connection_open__closes_connection(tmp_path: Path) -> None:
     """Close the open connection so that later queries fail."""
     store = SqliteDatabase(tmp_path / "ostra.db")
     connection = store.connect()
@@ -140,7 +144,7 @@ def test_close__connection_open__closes_connection(tmp_path: Path):
         connection.execute("SELECT 1")
 
 
-def test_close__no_connection_open__does_not_raise(tmp_path: Path):
+def test_close__no_connection_open__does_not_raise(tmp_path: Path) -> None:
     """Do nothing when close is called without an open connection."""
     store = SqliteDatabase(tmp_path / "ostra.db")
 
@@ -150,7 +154,7 @@ def test_close__no_connection_open__does_not_raise(tmp_path: Path):
     store.close()
 
 
-def test_connect__database_opened__uses_write_ahead_logging(tmp_path: Path):
+def test_connect__database_opened__uses_write_ahead_logging(tmp_path: Path) -> None:
     """Turn on WAL mode so a reader does not block on a writer."""
     store = SqliteDatabase(tmp_path / "ostra.db")
 

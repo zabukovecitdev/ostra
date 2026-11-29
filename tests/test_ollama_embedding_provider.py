@@ -20,7 +20,7 @@ class FakeOllamaHandler(BaseHTTPRequestHandler):
     response_body: dict = {}
     last_request: dict = {}
 
-    def do_POST(self):
+    def do_POST(self) -> None:
         """Read the JSON request and reply with the configured response body."""
         length = int(self.headers["Content-Length"])
         type(self).last_request = json.loads(self.rfile.read(length))
@@ -31,7 +31,7 @@ class FakeOllamaHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def log_message(self, format, *args):
+    def log_message(self, format: str, *args: object) -> None:
         """Keep the test output free of request logs."""
 
 
@@ -52,12 +52,12 @@ def make_provider(server: HTTPServer) -> OllamaEmbeddingProvider:
     return OllamaEmbeddingProvider(SPEC, OllamaSettings(base_url=f"http://{host}:{port}"))
 
 
-def test_ollama_embedding_provider__is_an_embedding_provider():
+def test_ollama_embedding_provider__is_an_embedding_provider() -> None:
     """Implement the embedding provider interface."""
     assert issubclass(OllamaEmbeddingProvider, EmbeddingProvider)
 
 
-def test_embed_document__server_returns_vector__returns_vector_with_model_id(fake_server: HTTPServer):
+def test_embed_document__server_returns_vector__returns_vector_with_model_id(fake_server: HTTPServer) -> None:
     """Return the embedding from the server response, stamped with the model ID."""
     FakeOllamaHandler.response_body = {"embeddings": [[0.1, 0.2, 0.3]]}
 
@@ -66,7 +66,7 @@ def test_embed_document__server_returns_vector__returns_vector_with_model_id(fak
     assert vector == Vector(model_id="test-model", values=(0.1, 0.2, 0.3))
 
 
-def test_embed_document__text_sent__posts_model_prefixed_input_and_no_truncation(fake_server: HTTPServer):
+def test_embed_document__text_sent__posts_model_prefixed_input_and_no_truncation(fake_server: HTTPServer) -> None:
     """Send the Ollama model name, the text with the document prefix, and the order not to cut the text."""
     FakeOllamaHandler.response_body = {"embeddings": [[0.1, 0.2, 0.3]]}
 
@@ -75,7 +75,7 @@ def test_embed_document__text_sent__posts_model_prefixed_input_and_no_truncation
     assert FakeOllamaHandler.last_request == {"model": "test-model:latest", "input": "doc: hello", "truncate": False}
 
 
-def test_embed_query__text_sent__posts_input_with_query_prefix(fake_server: HTTPServer):
+def test_embed_query__text_sent__posts_input_with_query_prefix(fake_server: HTTPServer) -> None:
     """Put the query prefix, and not the document prefix, in front of a query."""
     FakeOllamaHandler.response_body = {"embeddings": [[0.1, 0.2, 0.3]]}
 
@@ -84,7 +84,7 @@ def test_embed_query__text_sent__posts_input_with_query_prefix(fake_server: HTTP
     assert FakeOllamaHandler.last_request["input"] == "query: hello"
 
 
-def test_embed_document__no_embedding_in_response__raises_value_error(fake_server: HTTPServer):
+def test_embed_document__no_embedding_in_response__raises_value_error(fake_server: HTTPServer) -> None:
     """Raise ValueError when the server response contains no embedding."""
     FakeOllamaHandler.response_body = {"embeddings": []}
 
@@ -92,7 +92,7 @@ def test_embed_document__no_embedding_in_response__raises_value_error(fake_serve
         make_provider(fake_server).embed_document("hello")
 
 
-def test_embed_document__vector_has_wrong_size__raises_value_error(fake_server: HTTPServer):
+def test_embed_document__vector_has_wrong_size__raises_value_error(fake_server: HTTPServer) -> None:
     """Raise ValueError when the model returns another number of values than its spec says."""
     FakeOllamaHandler.response_body = {"embeddings": [[0.1, 0.2]]}
 
@@ -100,14 +100,14 @@ def test_embed_document__vector_has_wrong_size__raises_value_error(fake_server: 
         make_provider(fake_server).embed_document("hello")
 
 
-def test_ollama_settings__defaults__point_to_local_server(monkeypatch: pytest.MonkeyPatch):
+def test_ollama_settings__defaults__point_to_local_server(monkeypatch: pytest.MonkeyPatch) -> None:
     """Use the local Ollama server by default."""
     monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
 
     assert OllamaSettings().base_url == "http://localhost:11434"
 
 
-def test_ollama_settings__environment_set__overrides_server_address(monkeypatch: pytest.MonkeyPatch):
+def test_ollama_settings__environment_set__overrides_server_address(monkeypatch: pytest.MonkeyPatch) -> None:
     """Read the server address from the OLLAMA_BASE_URL environment variable."""
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://10.0.0.5:11434")
 

@@ -13,7 +13,7 @@ MAX_FILE_SEARCH_CHUNKS = 4096
 class ChunkSearchService:
     """Find the stored chunks that are closest in meaning to a query text."""
 
-    def __init__(self, embedding_provider: EmbeddingProvider, model_index: ChunkSearchIndex):
+    def __init__(self, embedding_provider: EmbeddingProvider, model_index: ChunkSearchIndex) -> None:
         self._embedding_provider = embedding_provider
         self._model_index = model_index
 

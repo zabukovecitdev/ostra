@@ -16,19 +16,28 @@ from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
 from ostra.services.embedding.embedding_model import EmbeddingModel
 
 
-def make_spec(model_id: str, dimensions: int, **overrides) -> EmbeddingModelSpec:
+def make_spec(
+    model_id: str,
+    dimensions: int,
+    provider: EmbeddingProviderName = EmbeddingProviderName.OLLAMA,
+    provider_model: str | None = None,
+    default_chunk_size_tokens: int = 510,
+    query_prefix: str = "",
+    document_prefix: str = "",
+) -> EmbeddingModelSpec:
     """Build a model spec for a test. A small vector keeps the tests light."""
-    values = {
-        "model_id": model_id,
-        "provider": EmbeddingProviderName.OLLAMA,
-        "provider_model": f"{model_id}:latest",
-        "dimensions": dimensions,
-        "max_tokens": 512,
-        "special_tokens": 2,
-        "default_chunk_size_tokens": 510,
-        "tokenizer_file": "mxbai-embed-large-v1/tokenizer.json",
-    }
-    return EmbeddingModelSpec(**(values | overrides))
+    return EmbeddingModelSpec(
+        model_id=model_id,
+        provider=provider,
+        provider_model=provider_model or f"{model_id}:latest",
+        dimensions=dimensions,
+        max_tokens=512,
+        special_tokens=2,
+        default_chunk_size_tokens=default_chunk_size_tokens,
+        tokenizer_file="mxbai-embed-large-v1/tokenizer.json",
+        query_prefix=query_prefix,
+        document_prefix=document_prefix,
+    )
 
 
 class WordTokenizer(Tokenizer):

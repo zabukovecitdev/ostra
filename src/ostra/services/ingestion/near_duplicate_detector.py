@@ -46,7 +46,7 @@ class NearDuplicateDetector:
     which takes time, so ostra search and ostra index with the detection off do not load it.
     """
 
-    def __init__(self, threshold: float = DEFAULT_NEAR_DUPLICATE_THRESHOLD):
+    def __init__(self, threshold: float = DEFAULT_NEAR_DUPLICATE_THRESHOLD) -> None:
         """Start with no known chunks.
 
         Args:

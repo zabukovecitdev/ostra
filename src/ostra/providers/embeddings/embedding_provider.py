@@ -11,7 +11,7 @@ class EmbeddingProvider(ABC):
     the model ID. A provider only sends the text to its service.
     """
 
-    def __init__(self, spec: EmbeddingModelSpec):
+    def __init__(self, spec: EmbeddingModelSpec) -> None:
         self._spec = spec
 
     def embed_query(self, text: str) -> Vector:

@@ -13,7 +13,7 @@ class FakeClient:
     error: Exception | None = None
     hosts: list[str] = []
 
-    def __init__(self, host: str, timeout: float):
+    def __init__(self, host: str, timeout: float) -> None:
         FakeClient.hosts.append(host)
 
     def list(self) -> ListResponse:
@@ -23,13 +23,13 @@ class FakeClient:
 
 
 @pytest.fixture(autouse=True)
-def fake_client(monkeypatch: pytest.MonkeyPatch):
+def fake_client(monkeypatch: pytest.MonkeyPatch) -> None:
     """Replace the Ollama client, so that no test calls a server."""
     FakeClient.models, FakeClient.error, FakeClient.hosts = [], None, []
     monkeypatch.setattr(ollama_check, "Client", FakeClient)
 
 
-def test_check_ollama__model_pulled__reports_present():
+def test_check_ollama__model_pulled__reports_present() -> None:
     """Report the model as present when the server lists it."""
     FakeClient.models = ["bge-m3:latest", "llama3:8b"]
 
@@ -37,14 +37,14 @@ def test_check_ollama__model_pulled__reports_present():
     assert FakeClient.hosts == ["http://server:11434"]
 
 
-def test_check_ollama__listed_without_tag__matches_latest():
+def test_check_ollama__listed_without_tag__matches_latest() -> None:
     """Treat a name without a tag as the latest tag."""
     FakeClient.models = ["bge-m3"]
 
     assert check_ollama("http://server:11434", "bge-m3:latest").model_present
 
 
-def test_check_ollama__other_tag_only__reports_missing():
+def test_check_ollama__other_tag_only__reports_missing() -> None:
     """Report the model as missing when the server has another tag only."""
     FakeClient.models = ["bge-m3:567m"]
 
@@ -57,7 +57,7 @@ def test_check_ollama__other_tag_only__reports_missing():
     "error",
     [ConnectionError("refused"), httpx.ConnectTimeout("timed out"), ValueError("not an Ollama answer")],
 )
-def test_check_ollama__server_down__reports_unreachable(error: Exception):
+def test_check_ollama__server_down__reports_unreachable(error: Exception) -> None:
     """Report the server as unreachable with the error text."""
     FakeClient.error = error
 
@@ -67,6 +67,6 @@ def test_check_ollama__server_down__reports_unreachable(error: Exception):
     assert status.error
 
 
-def test_pull_command__latest_tag__leaves_tag_out():
+def test_pull_command__latest_tag__leaves_tag_out() -> None:
     """Print the short model name for the latest tag."""
     assert pull_command("mxbai-embed-large:latest") == "ollama pull mxbai-embed-large"

@@ -29,7 +29,7 @@ def repository(tmp_path: Path) -> Path:
 
 
 @needs_git
-def test_git_state_of_a_clean_checkout(repository: Path):
+def test_git_state_of_a_clean_checkout(repository: Path) -> None:
     state = git_state(repository)
 
     assert state == {
@@ -41,7 +41,7 @@ def test_git_state_of_a_clean_checkout(repository: Path):
 
 
 @needs_git
-def test_git_state_reports_a_changed_source_file(repository: Path):
+def test_git_state_reports_a_changed_source_file(repository: Path) -> None:
     (repository / "src" / "search.py").write_text("LIMIT = 10\n")
     first = git_state(repository)
     (repository / "src" / "search.py").write_text("LIMIT = 20\n")
@@ -53,21 +53,21 @@ def test_git_state_reports_a_changed_source_file(repository: Path):
 
 
 @needs_git
-def test_git_state_gives_the_same_hash_for_the_same_changes(repository: Path):
+def test_git_state_gives_the_same_hash_for_the_same_changes(repository: Path) -> None:
     (repository / "src" / "search.py").write_text("LIMIT = 10\n")
 
     assert git_state(repository)["uncommitted_changes_hash"] == git_state(repository)["uncommitted_changes_hash"]
 
 
 @needs_git
-def test_git_state_reports_a_new_source_file(repository: Path):
+def test_git_state_reports_a_new_source_file(repository: Path) -> None:
     (repository / "src" / "rerank.py").write_text("WEIGHT = 1\n")
 
     assert git_state(repository)["uncommitted_changes"] is True
 
 
 @needs_git
-def test_git_state_ignores_changes_to_run_folders(repository: Path):
+def test_git_state_ignores_changes_to_run_folders(repository: Path) -> None:
     (repository / "evals" / "runs" / "r1" / "config.json").write_text('{"search_limit": 10}\n')
     (repository / "evals" / "runs" / "r1" / "output.json").write_text("{}\n")
 
@@ -78,26 +78,26 @@ def test_git_state_ignores_changes_to_run_folders(repository: Path):
 
 
 @needs_git
-def test_git_state_names_a_detached_checkout_head(repository: Path):
+def test_git_state_names_a_detached_checkout_head(repository: Path) -> None:
     git(repository, "checkout", "--quiet", "--detach")
 
     assert git_state(repository)["branch"] == "HEAD"
 
 
 @needs_git
-def test_git_state_outside_a_repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_git_state_outside_a_repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
 
     assert set(git_state(tmp_path).values()) == {None}
 
 
-def test_git_state_without_git(repository: Path, monkeypatch: pytest.MonkeyPatch):
+def test_git_state_without_git(repository: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PATH", "")
 
     assert set(git_state(repository).values()) == {None}
 
 
-def test_code_version_lists_the_versions_of_ostra_python_and_the_libraries(tmp_path: Path):
+def test_code_version_lists_the_versions_of_ostra_python_and_the_libraries(tmp_path: Path) -> None:
     system = code_version(tmp_path)
 
     assert system["ostra_version"]
@@ -105,13 +105,13 @@ def test_code_version_lists_the_versions_of_ostra_python_and_the_libraries(tmp_p
     assert system["packages"]["sqlite-vec"]
 
 
-def test_describe_a_clean_checkout():
+def test_describe_a_clean_checkout() -> None:
     system = {"commit": "f57e2af1c3d4e5f6", "branch": "main", "uncommitted_changes": False}
 
     assert describe(system) == "Code: f57e2af1c3d4 on main"
 
 
-def test_describe_uncommitted_changes():
+def test_describe_uncommitted_changes() -> None:
     system = {
         "commit": "f57e2af1c3d4e5f6",
         "branch": "main",
@@ -122,5 +122,5 @@ def test_describe_uncommitted_changes():
     assert describe(system) == "Code: f57e2af1c3d4 on main, uncommitted changes 3a9c0b1d2e3f"
 
 
-def test_describe_without_git():
+def test_describe_without_git() -> None:
     assert describe({"commit": None}).startswith("Code: unknown commit")

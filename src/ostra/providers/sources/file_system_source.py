@@ -18,7 +18,7 @@ class FileSystemSource(DocumentSource):
     The document ID of a file is its path.
     """
 
-    def __init__(self, directories: list[Path], recursive: bool = False, owns_all_files: bool = False):
+    def __init__(self, directories: list[Path], recursive: bool = False, owns_all_files: bool = False) -> None:
         """Set the folders to read.
 
         Args:

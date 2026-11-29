@@ -54,7 +54,7 @@ def tolerance(similarity: float) -> float:
 
 
 @pytest.mark.parametrize("changed_words", [0, 1, 3, 5, 8, 12, 20, 40, 80])
-def test_signature__copy_with_changed_words__estimate_is_near_the_exact_similarity(changed_words: int):
+def test_signature__copy_with_changed_words__estimate_is_near_the_exact_similarity(changed_words: int) -> None:
     """Estimate the Jaccard similarity of the shingles within three standard errors, over the full range."""
     copy = edited(changed_words)
     exact = exact_similarity(ORIGINAL, copy)
@@ -62,7 +62,7 @@ def test_signature__copy_with_changed_words__estimate_is_near_the_exact_similari
     assert estimated_similarity(ORIGINAL, copy) == pytest.approx(exact, abs=tolerance(exact))
 
 
-def test_edited__changed_words__cover_the_range_of_similarity():
+def test_edited__changed_words__cover_the_range_of_similarity() -> None:
     """Check that the test pairs go from a copy to almost no shared shingles, across the threshold of 0.85."""
     similarities = [exact_similarity(ORIGINAL, edited(changed_words)) for changed_words in (0, 8, 80)]
 
@@ -72,7 +72,7 @@ def test_edited__changed_words__cover_the_range_of_similarity():
 
 
 @pytest.mark.parametrize("changed_words", [1, 2, 3])
-def test_find_match__exact_similarity_well_above_threshold__finds_the_match(changed_words: int):
+def test_find_match__exact_similarity_well_above_threshold__finds_the_match(changed_words: int) -> None:
     """Find a copy whose exact similarity is above 0.94, well above the default threshold of 0.85."""
     detector = NearDuplicateDetector()
     detector.add("original.txt", "digest", detector.signature(ORIGINAL))
@@ -86,7 +86,7 @@ def test_find_match__exact_similarity_well_above_threshold__finds_the_match(chan
 
 
 @pytest.mark.parametrize("changed_words", [20, 40, 80])
-def test_find_match__exact_similarity_well_below_threshold__finds_nothing(changed_words: int):
+def test_find_match__exact_similarity_well_below_threshold__finds_nothing(changed_words: int) -> None:
     """Find nothing for a copy whose exact similarity is below 0.7, well below the default threshold of 0.85."""
     detector = NearDuplicateDetector()
     detector.add("original.txt", "digest", detector.signature(ORIGINAL))
@@ -96,14 +96,14 @@ def test_find_match__exact_similarity_well_below_threshold__finds_nothing(change
     assert detector.find_match("copy.txt", detector.signature(copy)) is None
 
 
-def test_signature__other_case_and_spacing__gives_similarity_one():
+def test_signature__other_case_and_spacing__gives_similarity_one() -> None:
     """Ignore upper case and the spaces and line breaks between words."""
     reformatted = "\n".join(word.upper() for word in WORDS)
 
     assert estimated_similarity(ORIGINAL, reformatted) == 1.0
 
 
-def test_signature__same_words_in_reverse_order__gives_low_similarity():
+def test_signature__same_words_in_reverse_order__gives_low_similarity() -> None:
     """Compare word order through the shingles, so the same words in another order are not a near-duplicate."""
     reversed_text = " ".join(reversed(WORDS))
 
@@ -111,14 +111,14 @@ def test_signature__same_words_in_reverse_order__gives_low_similarity():
     assert estimated_similarity(ORIGINAL, reversed_text) < 0.1
 
 
-def test_signature__two_texts__similarity_is_symmetric():
+def test_signature__two_texts__similarity_is_symmetric() -> None:
     """Give the same similarity in both directions."""
     copy = edited(12)
 
     assert estimated_similarity(ORIGINAL, copy) == estimated_similarity(copy, ORIGINAL)
 
 
-def test_find_match__estimate_reaches_threshold__finds_every_pair():
+def test_find_match__estimate_reaches_threshold__finds_every_pair() -> None:
     """Find every pair whose estimated similarity reaches 0.85, also the pairs close to the threshold.
 
     Each pair is a text of 300 words and a copy with 5 to 9 words changed at random, an exact similarity of about

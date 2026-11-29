@@ -18,7 +18,7 @@ BUSY_TIMEOUT_SECONDS = 30
 class SqliteDatabase:
     """Own the SQLite database file and its connection, with the sqlite-vec extension loaded."""
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path) -> None:
         self._path = path
         self._connection: sqlite3.Connection | None = None
 

@@ -18,13 +18,13 @@ class ThreeDocuments(DocumentSource):
         return True
 
 
-def test_stream_documents__two_selected__yields_only_them_in_source_order():
+def test_stream_documents__two_selected__yields_only_them_in_source_order() -> None:
     """Offer the selected documents only, in the order of the source."""
     source = SelectedDocumentsSource(ThreeDocuments(), {"c", "a"})
 
     assert [document.document_id for document in source.stream_documents()] == ["a", "c"]
 
 
-def test_owns__any_document__returns_false():
+def test_owns__any_document__returns_false() -> None:
     """Own no document, so that a run of the selection never removes a document."""
     assert not SelectedDocumentsSource(ThreeDocuments(), {"a"}).owns(DocumentRecord("b", "list", "b"))

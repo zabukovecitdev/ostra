@@ -21,7 +21,7 @@ class SqliteModelIndex(ModelIndex):
 
     def __init__(
         self, connection: sqlite3.Connection, model_id: str, dimensions: int, chunks_table: str, vectors_table: str
-    ):
+    ) -> None:
         self._connection = connection
         self._model_id = model_id
         self._dimensions = dimensions

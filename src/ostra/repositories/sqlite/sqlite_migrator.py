@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 class SqliteMigrator:
     """Apply the SQL migrations of the database schema, each one once."""
 
-    def __init__(self, database: SqliteDatabase):
+    def __init__(self, database: SqliteDatabase) -> None:
         self._database = database
 
     def migrate(self) -> None:

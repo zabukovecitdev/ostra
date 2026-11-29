@@ -11,7 +11,7 @@ from ostra.repositories.sqlite.table_name import checked_table_name
 class SqliteModelIndexRegistry:
     """Find, create and open the index of each embedding model in the database."""
 
-    def __init__(self, database: SqliteDatabase):
+    def __init__(self, database: SqliteDatabase) -> None:
         self._database = database
 
     def model_index(self, spec: EmbeddingModelSpec, create: bool) -> SqliteModelIndex:

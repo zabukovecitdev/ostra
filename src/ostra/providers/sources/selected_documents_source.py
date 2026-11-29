@@ -10,7 +10,7 @@ class SelectedDocumentsSource(DocumentSource):
     It owns no document, so a run of it never causes a removal.
     """
 
-    def __init__(self, source: DocumentSource, document_ids: Set[str]):
+    def __init__(self, source: DocumentSource, document_ids: Set[str]) -> None:
         """Select the documents.
 
         Args:

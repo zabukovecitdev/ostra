@@ -16,7 +16,7 @@ class SqliteChunkStore:
     The store puts the database file, the migrations and the model registry together. Each one is its own class.
     """
 
-    def __init__(self, database: SqliteDatabase):
+    def __init__(self, database: SqliteDatabase) -> None:
         self._database = database
         self._registry = SqliteModelIndexRegistry(database)
 

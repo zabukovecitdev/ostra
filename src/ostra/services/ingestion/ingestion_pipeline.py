@@ -42,7 +42,7 @@ class IngestionPipeline:
         on_document_started: Callable[[str], None] | None = None,
         detector: NearDuplicateDetector | None = None,
         on_near_duplicate: Callable[[NearDuplicateChunk], None] | None = None,
-    ):
+    ) -> None:
         self._model_index = model_index
         self._chunker = chunker
         self._embedding_provider = embedding_provider

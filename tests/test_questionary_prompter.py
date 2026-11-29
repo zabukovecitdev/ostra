@@ -20,7 +20,7 @@ def pipe() -> Iterator[PipeInput]:
         yield pipe_input
 
 
-def test_select__arrow_down_and_enter__returns_second_value(pipe: PipeInput):
+def test_select__arrow_down_and_enter__returns_second_value(pipe: PipeInput) -> None:
     """Return the value of the choice that the user moved to."""
     pipe.send_text(DOWN + ENTER)
     prompter = QuestionaryPrompter(input=pipe, output=DummyOutput())
@@ -30,14 +30,14 @@ def test_select__arrow_down_and_enter__returns_second_value(pipe: PipeInput):
     assert answer == "two"
 
 
-def test_text__enter__returns_default(pipe: PipeInput):
+def test_text__enter__returns_default(pipe: PipeInput) -> None:
     """Return the default when the user presses Enter."""
     pipe.send_text(ENTER)
 
     assert QuestionaryPrompter(input=pipe, output=DummyOutput()).text("Address?", default="http://x") == "http://x"
 
 
-def test_integer__invalid_then_valid__returns_number(pipe: PipeInput):
+def test_integer__invalid_then_valid__returns_number(pipe: PipeInput) -> None:
     """Keep asking until the answer passes the validation."""
     pipe.send_text(BACKSPACE + "abc" + ENTER + BACKSPACE * 3 + "500" + ENTER + BACKSPACE * 3 + "42" + ENTER)
     prompter = QuestionaryPrompter(input=pipe, output=DummyOutput())
@@ -47,7 +47,7 @@ def test_integer__invalid_then_valid__returns_number(pipe: PipeInput):
     assert answer == 42
 
 
-def test_confirm__ctrl_c__raises_cancelled(pipe: PipeInput):
+def test_confirm__ctrl_c__raises_cancelled(pipe: PipeInput) -> None:
     """Raise SetupCancelled when the user presses Ctrl-C."""
     pipe.send_text(CTRL_C)
 

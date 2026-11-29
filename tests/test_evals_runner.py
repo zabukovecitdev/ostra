@@ -67,7 +67,7 @@ def run_directory(tmp_path: Path) -> Path:
     return run
 
 
-def test_run_evals_writes_the_rank_of_each_expected_document(run_directory: Path, datasets_directory: Path):
+def test_run_evals_writes_the_rank_of_each_expected_document(run_directory: Path, datasets_directory: Path) -> None:
     output = run_evals(
         run_directory,
         build_model=build_keyword_model,
@@ -92,7 +92,7 @@ def test_run_evals_writes_the_rank_of_each_expected_document(run_directory: Path
     assert not (datasets_directory / "tiny" / "ostra.db").exists()
 
 
-def test_run_evals_starts_from_an_empty_database_each_time(run_directory: Path, datasets_directory: Path):
+def test_run_evals_starts_from_an_empty_database_each_time(run_directory: Path, datasets_directory: Path) -> None:
     run_evals(run_directory, build_model=build_keyword_model, datasets_directory=datasets_directory)
     (datasets_directory / "tiny" / "data" / "stars.txt").unlink()
 
@@ -101,7 +101,7 @@ def test_run_evals_starts_from_an_empty_database_each_time(run_directory: Path, 
     assert "stars.txt" not in {name for task in output["tasks"] for name in task["top_documents"]}
 
 
-def test_dataset_fingerprint_changes_when_a_document_changes(datasets_directory: Path):
+def test_dataset_fingerprint_changes_when_a_document_changes(datasets_directory: Path) -> None:
     dataset = datasets_directory / "tiny"
     before = dataset_fingerprint(dataset)
 
@@ -110,7 +110,7 @@ def test_dataset_fingerprint_changes_when_a_document_changes(datasets_directory:
     assert dataset_fingerprint(dataset) != before
 
 
-def test_dataset_fingerprint_changes_when_a_task_changes(datasets_directory: Path):
+def test_dataset_fingerprint_changes_when_a_task_changes(datasets_directory: Path) -> None:
     dataset = datasets_directory / "tiny"
     before = dataset_fingerprint(dataset)
 
@@ -119,7 +119,7 @@ def test_dataset_fingerprint_changes_when_a_task_changes(datasets_directory: Pat
     assert dataset_fingerprint(dataset) != before
 
 
-def test_setup_replaces_an_old_database(tmp_path: Path):
+def test_setup_replaces_an_old_database(tmp_path: Path) -> None:
     (tmp_path / "ostra.db").write_text("not a database")
 
     database_path = setup(tmp_path)
@@ -130,7 +130,7 @@ def test_setup_replaces_an_old_database(tmp_path: Path):
 
 def test_load_settings_keeps_the_database_in_the_run_folder(
     run_directory: Path, datasets_directory: Path, monkeypatch: pytest.MonkeyPatch
-):
+) -> None:
     monkeypatch.setenv("OSTRA_DATABASE_PATH", str(run_directory / "elsewhere.db"))
 
     settings = load_settings(run_directory, datasets_directory)
@@ -140,36 +140,36 @@ def test_load_settings_keeps_the_database_in_the_run_folder(
     assert settings.dataset_directory == datasets_directory / "tiny"
 
 
-def test_load_settings_uses_the_default_search_limit(tmp_path: Path, datasets_directory: Path):
+def test_load_settings_uses_the_default_search_limit(tmp_path: Path, datasets_directory: Path) -> None:
     (tmp_path / "config.json").write_text(json.dumps({"dataset": "tiny"}))
 
     assert load_settings(tmp_path, datasets_directory).search_limit == 50
 
 
-def test_load_settings_requires_a_dataset(tmp_path: Path, datasets_directory: Path):
+def test_load_settings_requires_a_dataset(tmp_path: Path, datasets_directory: Path) -> None:
     (tmp_path / "config.json").write_text("{}")
 
     with pytest.raises(ValueError, match="must name a dataset"):
         load_settings(tmp_path, datasets_directory)
 
 
-def test_load_settings_rejects_an_unknown_dataset(tmp_path: Path, datasets_directory: Path):
+def test_load_settings_rejects_an_unknown_dataset(tmp_path: Path, datasets_directory: Path) -> None:
     (tmp_path / "config.json").write_text(json.dumps({"dataset": "missing"}))
 
     with pytest.raises(ValueError, match="Dataset with a tasks.json not found"):
         load_settings(tmp_path, datasets_directory)
 
 
-def test_resolve_run_directory_rejects_a_folder_without_config(tmp_path: Path):
+def test_resolve_run_directory_rejects_a_folder_without_config(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         resolve_run_directory(str(tmp_path))
 
 
-def test_resolve_run_directory_finds_the_baseline_run():
+def test_resolve_run_directory_finds_the_baseline_run() -> None:
     assert resolve_run_directory("v1-baseline").name == "v1-baseline"
 
 
-def test_summarize_counts_hits_and_reciprocal_ranks():
+def test_summarize_counts_hits_and_reciprocal_ranks() -> None:
     def result(rank: int | None) -> TaskResult:
         task = EvalTask(id=1, question="q", expected="a.txt")
         return TaskResult(task.id, task.question, task.expected, 0.1, "a.txt", 0.2, rank, [])
@@ -186,7 +186,7 @@ def test_summarize_counts_hits_and_reciprocal_ranks():
 STARTED = datetime(2026, 11, 26, 23, 12, 45, tzinfo=UTC)
 
 
-def test_run_evals_keeps_each_result_in_its_own_file(run_directory: Path, datasets_directory: Path):
+def test_run_evals_keeps_each_result_in_its_own_file(run_directory: Path, datasets_directory: Path) -> None:
     def run_on(commit: str) -> dict:
         system = {"commit": commit, "uncommitted_changes": False}
         return run_evals(
@@ -204,19 +204,19 @@ def test_run_evals_keeps_each_result_in_its_own_file(run_directory: Path, datase
     assert json.loads((run_directory / "output.json").read_text()) == second
 
 
-def test_result_file_name_has_the_start_time_and_the_commit():
+def test_result_file_name_has_the_start_time_and_the_commit() -> None:
     system = {"commit": "b7d489ac643be82a63e8f89feb0d82b6dfd5a7d3", "uncommitted_changes": False}
 
     assert result_file_name(STARTED, system) == "20261126T231245Z-b7d489ac643b.json"
 
 
-def test_result_file_name_marks_uncommitted_changes():
+def test_result_file_name_marks_uncommitted_changes() -> None:
     system = {"commit": "b7d489ac643be82a63e8f89feb0d82b6dfd5a7d3", "uncommitted_changes": True}
 
     assert result_file_name(STARTED, system) == "20261126T231245Z-b7d489ac643b-uncommitted.json"
 
 
-def test_result_file_name_without_a_commit():
+def test_result_file_name_without_a_commit() -> None:
     system = {"commit": None, "uncommitted_changes": None}
 
     assert result_file_name(STARTED, system) == "20261126T231245Z-unknown.json"
@@ -225,7 +225,7 @@ def test_result_file_name_without_a_commit():
 @pytest.mark.parametrize(("detection", "skipped"), [(True, 1), (False, 0)])
 def test_run_evals_records_the_near_duplicate_detection_and_the_skipped_chunks(
     run_directory: Path, datasets_directory: Path, detection: bool, skipped: int
-):
+) -> None:
     """Skip a copy of a document when the detection is on, and record the setting and the count."""
     data = datasets_directory / "tiny" / "data"
     (data / "bees-copy.txt").write_text((data / "bees.txt").read_text())
