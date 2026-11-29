@@ -69,8 +69,8 @@ def test_find_match__two_candidates__returns_the_most_similar():
     assert match.document_id == "exact.txt"
 
 
-def test_find_match__threshold_above_lsh_limit__still_finds_an_exact_copy():
-    """Accept a threshold that datasketch cannot use for its LSH, and filter the candidates by similarity."""
+def test_find_match__threshold_above_lsh_threshold__filters_candidates_by_similarity():
+    """Accept a threshold above the LSH threshold, and keep only the candidates that reach it."""
     detector = NearDuplicateDetector(threshold=1.0)
     detector.add("a.txt", "digest-a", detector.signature(TEXT))
 

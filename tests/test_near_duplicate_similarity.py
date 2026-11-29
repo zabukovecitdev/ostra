@@ -5,6 +5,7 @@ text, shares fewer shingles with the original as k grows. That gives pairs over 
 """
 
 import math
+import random
 
 import pytest
 
@@ -115,3 +116,28 @@ def test_signature__two_texts__similarity_is_symmetric():
     copy = edited(12)
 
     assert estimated_similarity(ORIGINAL, copy) == estimated_similarity(copy, ORIGINAL)
+
+
+def test_find_match__estimate_reaches_threshold__finds_every_pair():
+    """Find every pair whose estimated similarity reaches 0.85, also the pairs close to the threshold.
+
+    Each pair is a text of 300 words and a copy with 5 to 9 words changed at random, an exact similarity of about
+    0.83 to 0.90. With an LSH threshold of 0.85, LSH found only about 76 % of the pairs whose estimate reached 0.85.
+    """
+    rng = random.Random(7)
+    detector = NearDuplicateDetector()
+    copies = []
+    for number in range(300):
+        words = [f"w{number}_{position}" for position in range(300)]
+        copy = list(words)
+        for position in rng.sample(range(300), rng.randint(5, 9)):
+            copy[position] = f"changed{number}_{position}"
+        original_signature, copy_signature = detector.signature(" ".join(words)), detector.signature(" ".join(copy))
+        if original_signature.jaccard(copy_signature) >= 0.85:
+            detector.add(f"original{number}", "digest", original_signature)
+            copies.append((f"original{number}", copy_signature))
+
+    found = [getattr(detector.find_match("copy.txt", signature), "document_id", None) for _, signature in copies]
+
+    assert len(copies) > 200
+    assert found == [original for original, _ in copies]

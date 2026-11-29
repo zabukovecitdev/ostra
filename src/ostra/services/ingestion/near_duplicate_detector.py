@@ -15,7 +15,7 @@ NUM_PERMUTATIONS = 128
 SHINGLE_WORDS = 3
 MINHASH_SEED = 1
 MINHASH_SCHEME = "affine32"
-MAX_LSH_THRESHOLD = 0.95
+LSH_THRESHOLD = 0.7
 SIGNATURE_DTYPE = np.dtype("<u4")
 
 
@@ -35,9 +35,12 @@ class NearDuplicateDetector:
     candidates without a comparison of every pair. Each known chunk is keyed by its document ID and its digest.
 
     The seed and the scheme are fixed, so that the signatures stored by one run compare with the signatures of the
-    next run. The LSH index uses a threshold of at most 0.95, because datasketch cannot split 128 values into enough
-    bands for a higher one. A lower LSH threshold only finds more candidates: find_match keeps the candidates whose
-    estimated similarity reaches the threshold.
+    next run.
+
+    The LSH index uses a threshold of 0.7, or the threshold of the detector when it is lower. LSH finds a pair only
+    with a probability that grows with its similarity. At a threshold of 0.85, it found only about half of the pairs
+    with a similarity of 0.85. At 0.7, it finds about 97 % of them. A lower LSH threshold only adds candidates:
+    find_match keeps the candidates whose estimated similarity reaches the threshold of the detector.
 
     datasketch is imported when a detector or a signature is made, not when this module is imported. It loads scipy,
     which takes time, so ostra search and ostra index with the detection off do not load it.
@@ -58,7 +61,7 @@ class NearDuplicateDetector:
         from datasketch import MinHashLSH
 
         self._threshold = threshold
-        self._lsh = MinHashLSH(threshold=min(threshold, MAX_LSH_THRESHOLD), num_perm=NUM_PERMUTATIONS)
+        self._lsh = MinHashLSH(threshold=min(threshold, LSH_THRESHOLD), num_perm=NUM_PERMUTATIONS)
         self._signatures: dict[tuple[str, str], MinHash] = {}
         self._digests_by_document: dict[str, set[str]] = defaultdict(set)
 
