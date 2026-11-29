@@ -193,3 +193,13 @@ under CC BY-SA 4.0, as the original.
 
 Two runs use it with the same settings, and differ only in `near_duplicate_detection`: `v4-potion-wiki-v2` (off) and
 `v5-potion-wiki-v2-near-duplicates` (on).
+
+Results of 5 runs each, on one machine:
+
+| Run | Detection | Skipped chunks | hit@1 | hit@3 | MRR | Indexing (median) |
+|---|---|---|---|---|---|---|
+| `v4-potion-wiki-v2` | off | 0 | 0.7333 | 0.9667 | 0.8437 | 4.0 s |
+| `v5-potion-wiki-v2-near-duplicates` | on | 9 | 0.7667 | 0.9667 | 0.8611 | 4.3 s |
+
+With the detection off, `ipcc_edited.txt` is the first result of task 26, and `ipcc.txt` drops to rank 2. With the
+detection on, the copy is not in the index, and the scores are the same as the scores of wiki-v1.
