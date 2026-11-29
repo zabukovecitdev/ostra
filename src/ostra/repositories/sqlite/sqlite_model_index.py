@@ -6,6 +6,7 @@ import sqlite_vec
 from ostra.models.chunk_match import ChunkMatch
 from ostra.models.document_record import DocumentRecord
 from ostra.models.embedded_chunk import EmbeddedChunk
+from ostra.models.signature_record import SignatureRecord
 from ostra.models.vector import Vector
 from ostra.repositories.model_index import ModelIndex
 
@@ -13,7 +14,8 @@ from ostra.repositories.model_index import ModelIndex
 class SqliteModelIndex(ModelIndex):
     """Keep the chunks of one embedding model in a chunk table and a vec0 vector table.
 
-    The vector table uses the chunk ID of the chunk table as its row ID.
+    The vector table uses the chunk ID of the chunk table as its row ID. The MinHash signature of a chunk is a
+    column of the chunk table, so it is deleted together with the chunk.
     """
 
     def __init__(
@@ -64,6 +66,33 @@ class SqliteModelIndex(ModelIndex):
             self._save_chunk(document.document_id, chunk)
 
         self._delete_stale_chunks(document.document_id, current_digests)
+
+    def signature_records(self) -> list[SignatureRecord]:
+        """Return the MinHash signature of each stored chunk.
+
+        Returns:
+            One record for each stored chunk. A chunk without a signature gives its text instead, when it has one.
+        """
+        rows = self._connection.execute(
+            "SELECT document_id, digest, signature, CASE WHEN signature IS NULL THEN chunk_text END "
+            f"FROM {self._chunks_table} ORDER BY chunk_id"
+        ).fetchall()
+        return [
+            SignatureRecord(document_id=document_id, digest=digest, signature=signature, text=text)
+            for document_id, digest, signature, text in rows
+        ]
+
+    def save_signatures(self, records: Iterable[SignatureRecord]) -> None:
+        """Store the signatures of stored chunks in one transaction.
+
+        Args:
+            records: The records with the signatures to store. A record for a chunk that is not stored is ignored.
+        """
+        self._connection.executemany(
+            f"UPDATE {self._chunks_table} SET signature = ? WHERE document_id = ? AND digest = ?",
+            [(record.signature, record.document_id, record.digest) for record in records],
+        )
+        self._connection.commit()
 
     def search(self, query: Vector, limit: int) -> list[ChunkMatch]:
         """Return the stored chunks that are closest to a query vector.
@@ -119,10 +148,10 @@ class SqliteModelIndex(ModelIndex):
         embedding = sqlite_vec.serialize_float32(self._checked(chunk.embedding))
         connection = self._connection
         connection.execute(
-            f"INSERT INTO {self._chunks_table} (document_id, digest, chunk_text) VALUES (?, ?, ?) "
+            f"INSERT INTO {self._chunks_table} (document_id, digest, chunk_text, signature) VALUES (?, ?, ?, ?) "
             "ON CONFLICT (document_id, digest) DO UPDATE SET "
-            "processed_at = CURRENT_TIMESTAMP, chunk_text = excluded.chunk_text",
-            (document_id, chunk.digest, chunk.text),
+            "processed_at = CURRENT_TIMESTAMP, chunk_text = excluded.chunk_text, signature = excluded.signature",
+            (document_id, chunk.digest, chunk.text, chunk.signature),
         )
         chunk_id = connection.execute(
             f"SELECT chunk_id FROM {self._chunks_table} WHERE document_id = ? AND digest = ?",

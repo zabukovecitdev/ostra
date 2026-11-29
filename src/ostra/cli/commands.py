@@ -18,7 +18,7 @@ from ostra.providers.sources.document_source import DocumentSource
 from ostra.repositories.config_repository import default_config_path, load_config
 from ostra.services.chunk_search_service import ChunkSearchService
 from ostra.services.index_session import IndexSession, open_index
-from ostra.services.ingestion.indexing_service import run_indexing
+from ostra.services.ingestion.indexing_service import build_detector, run_indexing
 from ostra.services.ingestion.source_factory import build_sources
 
 
@@ -121,7 +121,7 @@ def _index_saved_settings(config_path: Path) -> None:
 def _index_with_progress(
     config: AppConfig, session: IndexSession, sources: list[DocumentSource], reindex: bool = False
 ) -> None:
-    """Embed and store the chunks of the sources and show a progress bar.
+    """Embed and store the chunks of the sources, show a progress bar and report the near-duplicate chunks.
 
     Args:
         config: The application settings.
@@ -129,6 +129,8 @@ def _index_with_progress(
         sources: The sources of the documents.
         reindex: Embed every chunk again, including the stored ones.
     """
+    detection = config.near_duplicate_detection
+    detector = build_detector(session.model_index, config.near_duplicate_threshold) if detection else None
     with ProgressReporter(sources) as progress:
         run_indexing(
             chunk_size_tokens=config.chunk_size_tokens,
@@ -139,7 +141,12 @@ def _index_with_progress(
             reindex=reindex,
             on_document_started=progress.document_started,
             on_document_processed=progress.document_processed,
+            detector=detector,
+            on_near_duplicate=progress.near_duplicate_detected,
         )
+
+    if detection:
+        print(progress.near_duplicate_summary())
 
 
 def run_search(arguments: argparse.Namespace, config: AppConfig, session: IndexSession) -> None:

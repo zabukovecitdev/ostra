@@ -502,3 +502,44 @@ def test_main__init_missing_directory__exits_with_status_2_and_saves_nothing(
     assert raised.value.code == 2
     assert "typo" in capsys.readouterr().err
     assert not config_path.exists()
+
+
+NOTE = " ".join(f"word{number}" for number in range(200))
+
+
+def test_main__index_folder_with_near_duplicate__prints_chunk_and_summary(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+):
+    """Print each skipped near-duplicate chunk under its file, and the count at the end of the run."""
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    (notes / "a.txt").write_text(NOTE)
+    (notes / "b.txt").write_text(NOTE.replace("word100 ", "changed100 "))
+    monkeypatch.setattr(
+        main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[notes])
+    )
+
+    main.main(["index"])
+
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[1] == str(notes / "b.txt")
+    assert lines[2].startswith(f"  ~ chunk 1 matches {notes / 'a.txt'} (similarity 0.9")
+    assert lines[-1] == "Skipped 1 near-duplicate chunk in 1 document."
+
+
+def test_main__index_near_duplicate_detection_off__stores_the_copy_and_prints_no_summary(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+):
+    """Store both files and print nothing about near-duplicates when the detection is off."""
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    (notes / "a.txt").write_text(NOTE)
+    (notes / "b.txt").write_text(NOTE)
+    config = AppConfig(database_path=tmp_path / "ostra.db", directories=[notes], near_duplicate_detection=False)
+    monkeypatch.setattr(main, "load_config", lambda: config)
+
+    main.main(["index"])
+
+    assert capsys.readouterr().out == "Database ready.\n"
+    with index_session.open_index(config) as session:
+        assert session.model_index.stored_digests(str(notes / "b.txt"))
