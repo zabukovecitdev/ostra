@@ -18,7 +18,8 @@ class SqliteModelIndexRegistry:
         """Return the index of an embedding model, and create it first when asked.
 
         A new index gets its own chunk table and its own vector table, sized for the model. Only a call with
-        `create` set can change the schema. The index of the first model has no fingerprint until a call with
+        `create` set can change the schema. It also adds the signature column to a chunk table from an earlier
+        version. The index of the first model has no fingerprint until a call with
         `create` set stores it.
 
         Args:
@@ -49,6 +50,9 @@ class SqliteModelIndexRegistry:
                 "UPDATE model_indexes SET fingerprint = ? WHERE model_id = ?", (spec.fingerprint, spec.model_id)
             )
             connection.commit()
+
+        if create:
+            _add_signature_column(connection, checked_table_name(chunks_table))
 
         return SqliteModelIndex(
             connection,
@@ -126,7 +130,7 @@ class SqliteModelIndexRegistry:
             connection.execute(
                 f"CREATE TABLE {chunks_table} ("
                 "chunk_id INTEGER PRIMARY KEY, document_id TEXT NOT NULL, digest TEXT NOT NULL, chunk_text TEXT, "
-                "processed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE (document_id, digest))"
+                "processed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, signature BLOB, UNIQUE (document_id, digest))"
             )
             connection.execute(
                 f"CREATE VIRTUAL TABLE {vectors_table} USING "
@@ -138,3 +142,21 @@ class SqliteModelIndexRegistry:
             raise
 
         return self._find_index(connection, spec.model_id)  # type: ignore[return-value]
+
+
+def _add_signature_column(connection: sqlite3.Connection, chunks_table: str) -> None:
+    """Add the MinHash signature column to a chunk table that does not have it.
+
+    The chunk tables of the indexes are created at run time, so a migration file cannot change them. The chunks
+    that were stored before get their signature on the next ostra index.
+
+    Args:
+        connection: An open connection.
+        chunks_table: The checked name of the chunk table.
+    """
+    columns = {row[1] for row in connection.execute(f"PRAGMA table_info({chunks_table})")}
+    if "signature" in columns:
+        return
+
+    connection.execute(f"ALTER TABLE {chunks_table} ADD COLUMN signature BLOB")
+    connection.commit()

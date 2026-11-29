@@ -63,6 +63,8 @@ Change one thing per run, so you know what moved the score.
 | `chunk_overlap_tokens` | Tokens shared by two neighbor chunks | 50 |
 | `search_limit` | Chunks returned by each search. The expected file must be among them to get a rank | 50 |
 | `ollama_base_url` | Address of the Ollama server, for the Ollama models | `OLLAMA_BASE_URL`, or `http://localhost:11434` |
+| `near_duplicate_detection` | Skip a new chunk that is almost the same as a stored chunk of another document, as `ostra index` does. `output.json` records the setting and the number of skipped chunks | `true` |
+| `near_duplicate_threshold` | The lowest estimated similarity that counts as a near-duplicate | 0.85 |
 
 A run always uses its own `ostra.db` and its dataset's `data/`, so it never touches your own index, even when
 `OSTRA_` environment variables are set.
@@ -177,3 +179,27 @@ The documents are the passages of 15 English Wikipedia articles as published in 
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); the authors are the Wikipedia contributors of
 each article. The paragraphs of each article are joined into one file. The questions were written for this eval,
 based on SQuAD questions, and reworded so that each one makes sense without the article in front of you.
+
+## Dataset wiki-v2
+
+The 15 documents and 30 questions of wiki-v1, plus `ipcc_edited.txt`: a lightly edited copy of `ipcc.txt`. It tests
+near-duplicate detection.
+
+The copy has 13 small editorial changes spread over the article, such as a fixed typo ("Depute Secretary" to "Deputy
+Secretary"), American spelling, a changed date format and reworded phrases. 31 of about 2,970 words differ. Each of
+its 9 chunks has an estimated similarity of 0.90 to 0.98 with a chunk of `ipcc.txt`, so `ostra index` skips all of
+them. The name sorts after `ipcc.txt`, so the original is read first and stays in the index. The copy is licensed
+under CC BY-SA 4.0, as the original.
+
+Two runs use it with the same settings, and differ only in `near_duplicate_detection`: `v4-potion-wiki-v2` (off) and
+`v5-potion-wiki-v2-near-duplicates` (on).
+
+Results of 5 runs each, on one machine:
+
+| Run | Detection | Skipped chunks | hit@1 | hit@3 | MRR | Indexing (median) |
+|---|---|---|---|---|---|---|
+| `v4-potion-wiki-v2` | off | 0 | 0.7333 | 0.9667 | 0.8437 | 4.0 s |
+| `v5-potion-wiki-v2-near-duplicates` | on | 9 | 0.7667 | 0.9667 | 0.8611 | 4.3 s |
+
+With the detection off, `ipcc_edited.txt` is the first result of task 26, and `ipcc.txt` drops to rank 2. With the
+detection on, the copy is not in the index, and the scores are the same as the scores of wiki-v1.

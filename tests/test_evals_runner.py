@@ -220,3 +220,24 @@ def test_result_file_name_without_a_commit():
     system = {"commit": None, "uncommitted_changes": None}
 
     assert result_file_name(STARTED, system) == "20261126T231245Z-unknown.json"
+
+
+@pytest.mark.parametrize(("detection", "skipped"), [(True, 1), (False, 0)])
+def test_run_evals_records_the_near_duplicate_detection_and_the_skipped_chunks(
+    run_directory: Path, datasets_directory: Path, detection: bool, skipped: int
+):
+    """Skip a copy of a document when the detection is on, and record the setting and the count."""
+    data = datasets_directory / "tiny" / "data"
+    (data / "bees-copy.txt").write_text((data / "bees.txt").read_text())
+    config = json.loads((run_directory / "config.json").read_text())
+    (run_directory / "config.json").write_text(json.dumps(config | {"near_duplicate_detection": detection}))
+
+    output = run_evals(
+        run_directory,
+        build_model=build_keyword_model,
+        datasets_directory=datasets_directory,
+        read_code_version=lambda: FIXED_SYSTEM,
+    )
+
+    assert output["config"]["near_duplicate_detection"] is detection
+    assert output["indexing"]["near_duplicate_chunks"] == skipped

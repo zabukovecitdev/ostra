@@ -1,11 +1,34 @@
 from collections.abc import Callable
 
+from ostra.models.near_duplicate_chunk import NearDuplicateChunk
 from ostra.providers.sources.document_source import DocumentSource
-from ostra.repositories.model_index import ChunkWriteIndex
+from ostra.repositories.model_index import ChunkSignatureIndex, ChunkWriteIndex
 from ostra.services.embedding.embedding_model import EmbeddingModel
 from ostra.services.ingestion.ingestion_pipeline import IngestionPipeline
 from ostra.services.ingestion.ingestion_runner import run_ingestion
+from ostra.services.ingestion.near_duplicate_detector import NearDuplicateDetector
 from ostra.services.ingestion.text_chunker import TextChunker
+
+
+def build_detector(model_index: ChunkSignatureIndex, threshold: float) -> NearDuplicateDetector:
+    """Build a near-duplicate detector that knows the stored chunks of an index.
+
+    The chunks that were stored before near-duplicate detection existed get their signature computed and stored
+    now, once.
+
+    Args:
+        model_index: The index whose stored chunks the new chunks are compared with.
+        threshold: The lowest estimated similarity that counts as a near-duplicate, from 0 to 1.
+
+    Returns:
+        The detector.
+    """
+    detector = NearDuplicateDetector(threshold)
+    computed = detector.load(model_index.signature_records())
+    if computed:
+        model_index.save_signatures(computed)
+
+    return detector
 
 
 def build_pipeline(
@@ -16,6 +39,8 @@ def build_pipeline(
     reindex: bool = False,
     on_document_processed: Callable[[str], None] | None = None,
     on_document_started: Callable[[str], None] | None = None,
+    detector: NearDuplicateDetector | None = None,
+    on_near_duplicate: Callable[[NearDuplicateChunk], None] | None = None,
 ) -> IngestionPipeline:
     """Build the pipeline that chunks, embeds and stores documents.
 
@@ -27,6 +52,8 @@ def build_pipeline(
         reindex: Embed every chunk again, including chunks that are already stored.
         on_document_processed: Callback that receives the ID of each processed document.
         on_document_started: Callback that receives the ID of each document before it is processed.
+        detector: The near-duplicate detector, loaded with the stored chunks. None turns the detection off.
+        on_near_duplicate: Callback that receives each new chunk that is skipped as a near-duplicate.
 
     Returns:
         The ingestion pipeline.
@@ -42,6 +69,8 @@ def build_pipeline(
         reindex=reindex,
         on_document_processed=on_document_processed,
         on_document_started=on_document_started,
+        detector=detector,
+        on_near_duplicate=on_near_duplicate,
     )
 
 
@@ -54,6 +83,8 @@ def run_indexing(
     reindex: bool = False,
     on_document_processed: Callable[[str], None] | None = None,
     on_document_started: Callable[[str], None] | None = None,
+    detector: NearDuplicateDetector | None = None,
+    on_near_duplicate: Callable[[NearDuplicateChunk], None] | None = None,
 ) -> int:
     """Read the documents of every source and embed and store their chunks.
 
@@ -66,6 +97,8 @@ def run_indexing(
         reindex: Embed every chunk again, including chunks that are already stored.
         on_document_processed: Callback that receives the ID of each processed document.
         on_document_started: Callback that receives the ID of each document before it is processed.
+        detector: The near-duplicate detector, loaded with the stored chunks. None turns the detection off.
+        on_near_duplicate: Callback that receives each new chunk that is skipped as a near-duplicate.
 
     Returns:
         The number of documents that were processed.
@@ -78,5 +111,7 @@ def run_indexing(
         reindex=reindex,
         on_document_processed=on_document_processed,
         on_document_started=on_document_started,
+        detector=detector,
+        on_near_duplicate=on_near_duplicate,
     )
     return sum(run_ingestion(source, pipeline) for source in sources)
