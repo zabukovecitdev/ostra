@@ -8,6 +8,7 @@ from ostra.models.document_record import DocumentRecord
 from ostra.models.embedded_chunk import EmbeddedChunk
 from ostra.models.vector import Vector
 from ostra.repositories.model_index import ModelIndex
+from ostra.repositories.sqlite.table_name import checked_table_name
 
 
 class SqliteModelIndex(ModelIndex):
@@ -65,6 +66,44 @@ class SqliteModelIndex(ModelIndex):
 
         self._delete_stale_chunks(document.document_id, current_digests)
 
+    def stored_documents(self) -> list[DocumentRecord]:
+        """Return the documents that have at least one chunk in the index.
+
+        A document without a row in the documents table gets its ID as its title and an empty source.
+
+        Returns:
+            The ID, source and title of each document, in document ID order.
+        """
+        rows = self._connection.execute(
+            "SELECT c.document_id, COALESCE(d.source, ''), COALESCE(d.title, c.document_id) "
+            f"FROM (SELECT DISTINCT document_id FROM {self._chunks_table}) c "
+            "LEFT JOIN documents d ON d.document_id = c.document_id ORDER BY c.document_id"
+        ).fetchall()
+        return [
+            DocumentRecord(document_id=document_id, source=source, title=title) for document_id, source, title in rows
+        ]
+
+    def delete_documents(self, document_ids: Iterable[str]) -> None:
+        """Delete the chunks and vectors of documents from the index, in one transaction.
+
+        The row of a document in the documents table is deleted too, when no index of another model has chunks
+        of the document.
+
+        Args:
+            document_ids: The IDs of the documents to delete.
+        """
+        for document_id in document_ids:
+            self._connection.execute(
+                f"DELETE FROM {self._vectors_table} WHERE rowid IN "
+                f"(SELECT chunk_id FROM {self._chunks_table} WHERE document_id = ?)",
+                (document_id,),
+            )
+            self._connection.execute(f"DELETE FROM {self._chunks_table} WHERE document_id = ?", (document_id,))
+            if not self._indexed_by_any_model(document_id):
+                self._connection.execute("DELETE FROM documents WHERE document_id = ?", (document_id,))
+
+        self._connection.commit()
+
     def search(self, query: Vector, limit: int) -> list[ChunkMatch]:
         """Return the stored chunks that are closest to a query vector.
 
@@ -88,6 +127,23 @@ class SqliteModelIndex(ModelIndex):
             ChunkMatch(document_id=document_id, source=source, title=title, digest=digest, text=text, distance=distance)
             for document_id, source, title, digest, text, distance in rows
         ]
+
+    def _indexed_by_any_model(self, document_id: str) -> bool:
+        """Check whether the index of any model has a chunk of a document.
+
+        Args:
+            document_id: The ID of the document.
+
+        Returns:
+            True when at least one chunk table has a chunk of the document.
+        """
+        chunk_tables = [row[0] for row in self._connection.execute("SELECT chunks_table FROM model_indexes")]
+        return any(
+            self._connection.execute(
+                f"SELECT 1 FROM {checked_table_name(table)} WHERE document_id = ? LIMIT 1", (document_id,)
+            ).fetchone()
+            for table in chunk_tables
+        )
 
     def _checked(self, vector: Vector) -> list[float]:
         """Check that a vector belongs to the model of this index and has its size.

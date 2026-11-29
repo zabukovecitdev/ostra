@@ -19,9 +19,14 @@ def build_sources(
             config file.
 
     Returns:
-        The sources, which are the file system source of the folders.
+        The sources, which are the file system source of the folders. It owns every stored file when it reads the
+        configured folders, and only the files under the given folders otherwise.
     """
     if recursive is None:
         recursive = config.recursive
 
-    return [FileSystemSource(directories=directories or config.directories, recursive=recursive)]
+    return [
+        FileSystemSource(
+            directories=directories or config.directories, recursive=recursive, owns_all_files=not directories
+        )
+    ]
