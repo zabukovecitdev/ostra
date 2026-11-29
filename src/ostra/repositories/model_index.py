@@ -71,5 +71,25 @@ class ChunkSignatureIndex(ABC):
         """
 
 
-class ModelIndex(ChunkSearchIndex, ChunkWriteIndex, ChunkSignatureIndex):
+class StoredDocumentIndex(ABC):
+    """Define what the removal of missing documents needs from the index of an embedding model."""
+
+    @abstractmethod
+    def stored_documents(self) -> list[DocumentRecord]:
+        """Return the documents that have at least one chunk in the index.
+
+        Returns:
+            The ID, source and title of each document, in document ID order.
+        """
+
+    @abstractmethod
+    def delete_documents(self, document_ids: Iterable[str]) -> None:
+        """Delete the chunks and vectors of documents from the index.
+
+        Args:
+            document_ids: The IDs of the documents to delete.
+        """
+
+
+class ModelIndex(ChunkSearchIndex, ChunkWriteIndex, ChunkSignatureIndex, StoredDocumentIndex):
     """Define the full index of one embedding model, which both searches and stores chunks."""

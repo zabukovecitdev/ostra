@@ -1,4 +1,3 @@
-import re
 import sqlite3
 
 from ostra.errors.model_index_mismatch_error import ModelIndexMismatchError
@@ -6,6 +5,7 @@ from ostra.errors.model_not_indexed_error import ModelNotIndexedError
 from ostra.models.embedding_model_spec import EmbeddingModelSpec
 from ostra.repositories.sqlite.sqlite_database import SqliteDatabase
 from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
+from ostra.repositories.sqlite.table_name import checked_table_name
 
 
 class SqliteModelIndexRegistry:
@@ -52,14 +52,14 @@ class SqliteModelIndexRegistry:
             connection.commit()
 
         if create:
-            _add_signature_column(connection, _table_name(chunks_table))
+            _add_signature_column(connection, checked_table_name(chunks_table))
 
         return SqliteModelIndex(
             connection,
             model_id=spec.model_id,
             dimensions=spec.dimensions,
-            chunks_table=_table_name(chunks_table),
-            vectors_table=_table_name(vectors_table),
+            chunks_table=checked_table_name(chunks_table),
+            vectors_table=checked_table_name(vectors_table),
         )
 
     def _find_index(self, connection: sqlite3.Connection, model_id: str) -> tuple | None:
@@ -92,7 +92,7 @@ class SqliteModelIndexRegistry:
         for model_id, chunks_table in connection.execute(
             "SELECT model_id, chunks_table FROM model_indexes ORDER BY model_index_id"
         ).fetchall():
-            if connection.execute(f"SELECT 1 FROM {_table_name(chunks_table)} LIMIT 1").fetchone():
+            if connection.execute(f"SELECT 1 FROM {checked_table_name(chunks_table)} LIMIT 1").fetchone():
                 model_ids.append(model_id)
 
         return model_ids
@@ -160,21 +160,3 @@ def _add_signature_column(connection: sqlite3.Connection, chunks_table: str) -> 
 
     connection.execute(f"ALTER TABLE {chunks_table} ADD COLUMN signature BLOB")
     connection.commit()
-
-
-def _table_name(name: str) -> str:
-    """Check that a table name from the registry is a plain identifier, so that it is safe in SQL text.
-
-    Args:
-        name: The table name read from the database.
-
-    Returns:
-        The same name.
-
-    Raises:
-        ValueError: When the name is not a plain identifier.
-    """
-    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
-        raise ValueError(f"Table name is not a plain identifier. Name={name}")
-
-    return name

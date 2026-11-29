@@ -126,7 +126,7 @@ ostra search "solar system" --limit 3
 
 It shows a summary and saves the settings only when you confirm. Press Ctrl-C at any time to stop without saving. Run `ostra init` again later to change the settings. `ostra init --defaults --directory ~/notes` saves the settings without questions, for scripts.
 
-ostra indexes only when you run `ostra index`. A change of the model, the folders, the subfolder setting, the chunk settings or the database needs a run of `ostra index` to reach the index. The summary of `ostra init` lists these changes, and after saving it offers to index right away. A plain `ostra index` is enough: it embeds the new chunks and removes the outdated chunks of each file it reads. `--reindex` is only needed to embed unchanged chunks again. After a model change, searches find nothing until `ostra index` has filled the index of the new model.
+ostra indexes only when you run `ostra index`. A change of the model, the folders, the subfolder setting, the chunk settings or the database needs a run of `ostra index` to reach the index. The summary of `ostra init` lists these changes, and after saving it offers to index right away. A plain `ostra index` is enough: it embeds the new chunks, removes the outdated chunks of each file it reads, and removes the files that were deleted, moved or are no longer in the configured folders. `ostra index --directory PATH` removes only the missing files under `PATH`. The files of a configured folder that does not exist, such as a drive that is not connected, are kept. `--reindex` is only needed to embed unchanged chunks again. After a model change, searches find nothing until `ostra index` has filled the index of the new model.
 
 ## Configuration
 
@@ -278,13 +278,13 @@ More detail is in [reports/embedding-timing.md](reports/embedding-timing.md).
 ## Known limitations
 
 - Only plain text formats are read. PDF and Office files are skipped.
-- A moved file is embedded again, and the rows of deleted files, and of folders removed from the settings, are not removed.
+- A moved file is embedded again under its new path. Its old path is removed.
 - The chunk digests are SHA-256 of the chunk text. Identical text in two files is stored once per file path when `near_duplicate_detection` is off.
 - The near-duplicate similarity is an estimate. Near the threshold, a chunk can be skipped or stored by a small margin.
 
 ## Roadmap
 
-- Move detection and cleanup for moved and deleted files
+- Move detection, so that a moved file is not embedded again
 - Answer generation that cites the source file of each chunk
 - A content-addressed chunk store that shares vectors between identical text
 

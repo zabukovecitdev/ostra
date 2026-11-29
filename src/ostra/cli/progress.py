@@ -26,6 +26,7 @@ class ProgressReporter:
         self._bar = tqdm(total=_total_documents(sources), unit="doc", desc="Indexing", disable=disable)
         self._near_duplicate_documents: list[str] = []
         self.near_duplicate_chunks = 0
+        self.processed_document_ids: set[str] = set()
 
     def document_started(self, document_id: str) -> None:
         """Show the ID of the document that is being processed after the bar.
@@ -36,11 +37,12 @@ class ProgressReporter:
         self._bar.set_postfix_str(document_id, refresh=True)
 
     def document_processed(self, document_id: str) -> None:
-        """Count one processed document on the bar.
+        """Count one processed document on the bar, and remember its ID.
 
         Args:
             document_id: The ID of the processed document. Not shown, because the next document replaces it.
         """
+        self.processed_document_ids.add(document_id)
         self._bar.update(1)
 
     def near_duplicate_detected(self, chunk: NearDuplicateChunk) -> None:
