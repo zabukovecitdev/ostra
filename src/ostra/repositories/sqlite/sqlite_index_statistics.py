@@ -21,10 +21,36 @@ def read_index_statistics(database_path: Path) -> list[ModelIndexStatistics]:
         sqlite3.Error: When the database cannot be read, for example because an older version wrote it and
             ostra index has not updated it yet.
     """
-    uri = f"{database_path.resolve().as_uri()}?mode=ro"
-    with closing(sqlite3.connect(uri, uri=True)) as connection:
+    with closing(_connect_read_only(database_path)) as connection:
         rows = connection.execute("SELECT model_id, chunks_table FROM model_indexes ORDER BY model_index_id").fetchall()
         return [_model_index_statistics(connection, model_id, chunks_table) for model_id, chunks_table in rows]
+
+
+def read_document_ids(database_path: Path, model_id: str) -> set[str]:
+    """Return the IDs of the documents with at least one chunk in the index of a model, without changing the database.
+
+    Args:
+        database_path: The SQLite database file. It must exist.
+        model_id: The embedding model of the index.
+
+    Returns:
+        The document IDs, which are the file paths for files. Empty when the model has no index.
+
+    Raises:
+        sqlite3.Error: When the database cannot be read.
+    """
+    with closing(_connect_read_only(database_path)) as connection:
+        row = connection.execute("SELECT chunks_table FROM model_indexes WHERE model_id = ?", (model_id,)).fetchone()
+        if row is None:
+            return set()
+
+        table = checked_table_name(row[0])
+        return {document_id for (document_id,) in connection.execute(f"SELECT DISTINCT document_id FROM {table}")}
+
+
+def _connect_read_only(database_path: Path) -> sqlite3.Connection:
+    """Open the database read-only, so that the caller cannot create or change it."""
+    return sqlite3.connect(f"{database_path.resolve().as_uri()}?mode=ro", uri=True)
 
 
 def _model_index_statistics(connection: sqlite3.Connection, model_id: str, chunks_table: str) -> ModelIndexStatistics:

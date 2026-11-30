@@ -7,7 +7,8 @@ from ostra.enums.embedding_provider_name import EmbeddingProviderName
 from ostra.models.app_config import AppConfig
 from ostra.models.embedding_model_registry import get_model_spec
 from ostra.models.model_index_statistics import ModelIndexStatistics
-from ostra.repositories.sqlite.sqlite_index_statistics import read_index_statistics
+from ostra.providers.sources.file_system_source import FileSystemSource
+from ostra.repositories.sqlite.sqlite_index_statistics import read_document_ids, read_index_statistics
 from ostra.services.embedding.embedding_model_factory import ollama_settings
 from ostra.services.setup.ollama_check import OllamaStatus, check_ollama
 
@@ -46,6 +47,8 @@ class AppStatus:
         recursive: Whether the subfolders are indexed too.
         index: The database and the index of each model.
         ollama: The Ollama server and whether it answers.
+        coverage: How the files in the folders compare with the index of the current model, or None when that
+            index cannot be read or does not exist.
     """
 
     config_path: Path
@@ -54,6 +57,7 @@ class AppStatus:
     recursive: bool
     index: IndexStatus
     ollama: OllamaConnection
+    coverage: FolderCoverage | None
 
 
 @dataclass(frozen=True)
@@ -70,6 +74,26 @@ class OllamaConnection:
     base_url: str
     model: str | None
     status: OllamaStatus
+
+
+@dataclass(frozen=True)
+class FolderCoverage:
+    """Compare the files in the configured folders with the files in the index of the current model.
+
+    The files are compared by path, without reading them, so a file that changed since it was indexed is not
+    noticed.
+
+    Attributes:
+        files_in_folders: The supported files in the folders.
+        indexed: How many of them have chunks in the index.
+        not_indexed: How many of them have no chunks: new files, or files that ostra skips, such as scanned PDFs.
+        gone: The indexed files that are no longer in the folders. The next ostra index removes them.
+    """
+
+    files_in_folders: int
+    indexed: int
+    not_indexed: int
+    gone: int
 
 
 @dataclass(frozen=True)
@@ -95,13 +119,15 @@ def collect_status(
         The overview.
     """
     model = model_id or config.embedding_model
+    index = _index_status(config.database_path)
     return AppStatus(
         config_path=config_path,
         embedding_model=model,
         folders=[FolderStatus(path=folder, exists=folder.is_dir()) for folder in config.directories],
         recursive=config.recursive,
-        index=_index_status(config.database_path),
+        index=index,
         ollama=_ollama_connection(config, model, check),
+        coverage=_coverage(config, model, index),
     )
 
 
@@ -124,6 +150,30 @@ def _index_status(database_path: Path) -> IndexStatus:
         return IndexStatus(database_path=database_path, database_bytes=size, indexes=[], error=str(error))
 
     return IndexStatus(database_path=database_path, database_bytes=size, indexes=indexes)
+
+
+def _coverage(config: AppConfig, model_id: str, index: IndexStatus) -> FolderCoverage | None:
+    """Compare the files in the folders with the files in the index of the current model.
+
+    Args:
+        config: The application settings.
+        model_id: The current model.
+        index: The status of the database.
+
+    Returns:
+        The comparison, or None when the index of the model cannot be read or does not exist.
+    """
+    if index.error is not None or model_id not in {statistics.model_id for statistics in index.indexes}:
+        return None
+
+    on_disk = {str(path) for path in FileSystemSource(config.directories, recursive=config.recursive).file_paths()}
+    stored = read_document_ids(index.database_path, model_id)
+    return FolderCoverage(
+        files_in_folders=len(on_disk),
+        indexed=len(on_disk & stored),
+        not_indexed=len(on_disk - stored),
+        gone=len(stored - on_disk),
+    )
 
 
 def _ollama_connection(config: AppConfig, model_id: str, check: OllamaChecker) -> OllamaConnection:

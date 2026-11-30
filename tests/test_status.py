@@ -8,10 +8,10 @@ from ostra.cli.status_output import format_size, print_status
 from ostra.models.app_config import AppConfig
 from ostra.models.document_record import DocumentRecord
 from ostra.models.embedded_chunk import EmbeddedChunk
-from ostra.models.embedding_model_registry import POTION_MULTILINGUAL_128M
+from ostra.models.embedding_model_registry import BGE_M3, POTION_MULTILINGUAL_128M
 from ostra.models.vector import Vector
 from ostra.repositories.sqlite.sqlite_chunk_store import SqliteChunkStore
-from ostra.repositories.sqlite.sqlite_index_statistics import read_index_statistics
+from ostra.repositories.sqlite.sqlite_index_statistics import read_document_ids, read_index_statistics
 from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
 from ostra.services.setup.ollama_check import OllamaStatus
 from ostra.services.status_service import AppStatus, collect_status
@@ -42,10 +42,10 @@ def status_for(
     return collect_status(config, Path("/config.json"), model_id=model_id, check=lambda url, model: answer)
 
 
-def text_of(status: AppStatus, capsys: pytest.CaptureFixture[str]) -> str:
-    """Print the status as text and return the output."""
-    print_status(status, as_json=False)
-    return capsys.readouterr().out
+@pytest.fixture
+def potion_index(store: SqliteChunkStore) -> SqliteModelIndex:
+    """Provide the index of the default model, which the status reports on."""
+    return store.model_index(POTION_MULTILINGUAL_128M, create=True)
 
 
 def save_file(index: SqliteModelIndex, name: str, chunk_count: int, model_id: str = "test-model") -> None:
@@ -59,10 +59,10 @@ def save_file(index: SqliteModelIndex, name: str, chunk_count: int, model_id: st
     index.save_document(record, chunks, current_digests={chunk.digest for chunk in chunks})
 
 
-@pytest.fixture
-def potion_index(store: SqliteChunkStore) -> SqliteModelIndex:
-    """Provide the index of the default model, which the status reports on."""
-    return store.model_index(POTION_MULTILINGUAL_128M, create=True)
+def text_of(status: AppStatus, capsys: pytest.CaptureFixture[str]) -> str:
+    """Print the status as text and return the output."""
+    print_status(status, as_json=False)
+    return capsys.readouterr().out
 
 
 def test_read_index_statistics__stored_files__counts_files_and_chunks(
@@ -221,3 +221,83 @@ def test_print_status__json__prints_the_overview_for_scripts(
 def test_format_size__sizes__uses_the_largest_fitting_unit(size: int, expected: str) -> None:
     """Write a size with the largest unit that keeps the number at 1 or more."""
     assert format_size(size) == expected
+
+
+def test_read_document_ids__stored_files__returns_their_ids(index: SqliteModelIndex, database_path: Path) -> None:
+    """Return the ID of each file with chunks in the index of the model, and none for a model without an index."""
+    save_file(index, "a.txt", 2)
+    save_file(index, "b.txt", 1)
+
+    assert read_document_ids(database_path, "test-model") == {"a.txt", "b.txt"}
+    assert read_document_ids(database_path, "bge-m3") == set()
+
+
+def test_collect_status__folders_and_index__compares_files_by_path(
+    potion_index: SqliteModelIndex, database_path: Path, tmp_path: Path
+) -> None:
+    """Count the indexed files, the new files and the indexed files that are gone."""
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    for name in ("kept.txt", "new.md"):
+        (notes / name).write_text("text")
+    save_file(potion_index, str(notes / "kept.txt"), 1, model_id="potion-multilingual-128m")
+    save_file(potion_index, str(notes / "deleted.txt"), 1, model_id="potion-multilingual-128m")
+
+    coverage = status_for(database_path, directories=[notes]).coverage
+
+    assert coverage is not None
+    assert (coverage.files_in_folders, coverage.indexed, coverage.not_indexed, coverage.gone) == (2, 1, 1, 1)
+
+
+def test_collect_status__no_index_for_model__has_no_coverage(tmp_path: Path) -> None:
+    """Compare nothing when the current model has no index."""
+    assert status_for(tmp_path / "ostra.db", directories=[tmp_path]).coverage is None
+
+
+def test_print_status__new_and_gone_files__says_what_ostra_index_would_change(
+    potion_index: SqliteModelIndex, database_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Show how many folder files are indexed, which are not yet, and which indexed file is gone."""
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    for name in ("kept.txt", "new.md", "scan.pdf"):
+        (notes / name).write_text("text")
+    save_file(potion_index, str(notes / "kept.txt"), 1, model_id="potion-multilingual-128m")
+    save_file(potion_index, str(notes / "deleted.txt"), 1, model_id="potion-multilingual-128m")
+
+    output = text_of(status_for(database_path, directories=[notes]), capsys)
+
+    assert "Indexed 1 of 3 files in the folders." in output
+    assert "2 files not indexed yet: new files, or files that ostra skips, such as scanned PDFs." in output
+    assert "1 file no longer in the folders. Run ostra index to remove it." in output
+
+
+def test_print_status__all_files_indexed__gives_no_hint(
+    potion_index: SqliteModelIndex, database_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Say only how many files are indexed when the index holds every folder file."""
+    (tmp_path / "a.txt").write_text("text")
+    save_file(potion_index, str(tmp_path / "a.txt"), 1, model_id="potion-multilingual-128m")
+
+    output = text_of(status_for(database_path, directories=[tmp_path]), capsys)
+
+    assert "Indexed 1 of 1 file in the folders." in output
+    assert "Run ostra index" not in output
+
+
+def test_print_status__several_indexes__lists_the_current_model_first(
+    potion_index: SqliteModelIndex, store: SqliteChunkStore, database_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Put the index of the current model on the first line, before indexes created earlier."""
+    save_file(potion_index, "a.txt", 1, model_id="potion-multilingual-128m")
+    bge_index = store.model_index(BGE_M3, create=True)
+    bge_values = (1.0,) + (0.0,) * (BGE_M3.dimensions - 1)
+    chunk = EmbeddedChunk(digest="d", text="t", embedding=Vector("bge-m3", bge_values))
+    bge_index.save_document(DocumentRecord("b.txt", "filesystem", "b.txt"), [chunk], current_digests={"d"})
+
+    lines = text_of(status_for(database_path, model_id="bge-m3"), capsys).splitlines()
+
+    index_lines = lines[lines.index(next(line for line in lines if line.startswith("Index"))) + 1 :][:2]
+    assert index_lines[0].strip().startswith("bge-m3")
+    assert index_lines[0].endswith("(current)")
+    assert index_lines[1].strip().startswith("potion-multilingual-128m")

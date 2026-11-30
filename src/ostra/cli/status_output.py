@@ -3,7 +3,7 @@ from dataclasses import asdict
 
 from ostra.models.model_index_statistics import ModelIndexStatistics
 from ostra.providers.embeddings.ollama_embedding_provider import pull_command
-from ostra.services.status_service import AppStatus, IndexStatus, OllamaConnection
+from ostra.services.status_service import AppStatus, FolderCoverage, IndexStatus, OllamaConnection
 
 LABEL_WIDTH = 12
 """The width of the section labels, so that the values line up."""
@@ -50,6 +50,11 @@ def _line(label: str, value: str) -> str:
     return f"{label:<{LABEL_WIDTH}}{value}"
 
 
+def _files(count: int) -> str:
+    """Write a number of files, such as "1 file" or "1,250 files"."""
+    return f"{count:,} file" if count == 1 else f"{count:,} files"
+
+
 def _sections(status: AppStatus) -> list[str]:
     """Return the text of each section: settings, folders, index and Ollama."""
     model_line = f"{status.embedding_model} ({_where_model_runs(status.ollama)})"
@@ -57,7 +62,7 @@ def _sections(status: AppStatus) -> list[str]:
     return [
         "\n".join(settings),
         "\n".join(_folder_lines(status)),
-        "\n".join(_index_lines(status.index, status.embedding_model)),
+        "\n".join([*_index_lines(status.index, status.embedding_model), *_coverage_lines(status.coverage)]),
         "\n".join(_ollama_lines(status.ollama, status.embedding_model)),
     ]
 
@@ -80,7 +85,7 @@ def _folder_lines(status: AppStatus) -> list[str]:
 
 
 def _index_lines(index: IndexStatus, current_model: str) -> list[str]:
-    """Write the database location and size, then one line for each model index.
+    """Write the database location and size, then one line for each model index, the current model first.
 
     An empty index of another model is left out. Every database has one for mxbai-embed-large, which an early version
     created.
@@ -93,9 +98,35 @@ def _index_lines(index: IndexStatus, current_model: str) -> list[str]:
         return [header, f"{INDENT}Could not be read: {index.error}"]
 
     shown = [statistics for statistics in index.indexes if statistics.chunks or statistics.model_id == current_model]
+    shown.sort(key=lambda statistics: statistics.model_id != current_model)
     lines = [header, *_model_index_lines(shown, current_model)]
     if current_model not in {statistics.model_id for statistics in shown}:
         lines.append(f"{INDENT}No index for {current_model} yet. Run ostra index to create it.")
+
+    return lines
+
+
+def _coverage_lines(coverage: FolderCoverage | None) -> list[str]:
+    """Say how many files in the folders the index of the current model holds, and what ostra index would change.
+
+    Args:
+        coverage: The comparison of the folders with the index, or None when there is none.
+
+    Returns:
+        The lines, or none when there is nothing to compare.
+    """
+    if coverage is None or not (coverage.files_in_folders or coverage.gone):
+        return []
+
+    lines = [f"{INDENT}Indexed {coverage.indexed:,} of {_files(coverage.files_in_folders)} in the folders."]
+    if coverage.not_indexed:
+        lines.append(
+            f"{INDENT}{_files(coverage.not_indexed)} not indexed yet: new files, or files that ostra skips, such as "
+            "scanned PDFs. Run ostra index to add new files."
+        )
+    if coverage.gone:
+        pronoun = "it" if coverage.gone == 1 else "them"
+        lines.append(f"{INDENT}{_files(coverage.gone)} no longer in the folders. Run ostra index to remove {pronoun}.")
 
     return lines
 
