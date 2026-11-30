@@ -53,20 +53,20 @@ def make_spec(
     )
 
 
-class ConstantEmbeddingProvider(EmbeddingProvider):
-    """Return the same vector for every text, with the dimensions of the model."""
-
-    def _embed(self, text: str) -> list[float]:
-        """Return a fixed vector."""
-        return [0.5] * self._spec.dimensions
-
-
 class WordTokenizer(Tokenizer):
     """Count each word as one token."""
 
     def count_tokens(self, text: str) -> int:
         """Return the number of words in the text."""
         return len(text.split())
+
+
+class ConstantEmbeddingProvider(EmbeddingProvider):
+    """Return the same vector for every text, with the dimensions of the model."""
+
+    def _embed(self, text: str) -> list[float]:
+        """Return a fixed vector."""
+        return [0.5] * self._spec.dimensions
 
 
 @pytest.fixture

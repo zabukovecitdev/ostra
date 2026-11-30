@@ -1,8 +1,28 @@
-from ollama import Client
+import httpx
+from ollama import Client, ResponseError
 
+from ostra.errors.ollama_model_missing_error import OllamaModelMissingError
+from ostra.errors.ollama_unavailable_error import OllamaUnavailableError
 from ostra.models.embedding_model_spec import EmbeddingModelSpec
 from ostra.models.ollama_settings import OllamaSettings
 from ostra.providers.embeddings.embedding_provider import EmbeddingProvider
+
+DEFAULT_TAG = ":latest"
+"""The tag that Ollama assumes when a model name has none."""
+MODEL_NOT_FOUND_STATUS = 404
+"""The HTTP status of an Ollama answer for a model that the server does not have."""
+
+
+def pull_command(provider_model: str) -> str:
+    """Return the command that downloads the model to the Ollama server.
+
+    Args:
+        provider_model: The Ollama name of the model.
+
+    Returns:
+        The ollama pull command, without the default tag.
+    """
+    return f"ollama pull {provider_model.removesuffix(DEFAULT_TAG)}"
 
 
 class OllamaEmbeddingProvider(EmbeddingProvider):
@@ -10,6 +30,7 @@ class OllamaEmbeddingProvider(EmbeddingProvider):
 
     def __init__(self, spec: EmbeddingModelSpec, settings: OllamaSettings) -> None:
         super().__init__(spec)
+        self._base_url = settings.base_url
         self._client = Client(host=settings.base_url)
 
     def _embed(self, text: str) -> list[float]:
@@ -25,9 +46,21 @@ class OllamaEmbeddingProvider(EmbeddingProvider):
             The embedding vector that the model returns for the text.
 
         Raises:
+            OllamaUnavailableError: When the server cannot be reached or does not answer in time.
+            OllamaModelMissingError: When the server does not have the model.
+            ResponseError: When the server answers with another error.
             ValueError: When the server response contains no embedding.
         """
-        response = self._client.embed(model=self._spec.provider_model, input=text, truncate=False)
+        try:
+            response = self._client.embed(model=self._spec.provider_model, input=text, truncate=False)
+        except (ConnectionError, httpx.TransportError) as error:
+            raise OllamaUnavailableError(self._base_url, self._spec.model_id) from error
+        except ResponseError as error:
+            if error.status_code != MODEL_NOT_FOUND_STATUS:
+                raise
+            command = pull_command(self._spec.provider_model)
+            raise OllamaModelMissingError(self._base_url, self._spec.model_id, command) from error
+
         if not response.embeddings:
             raise ValueError(f"Ollama response contains no embedding. Model={self._spec.provider_model}")
 

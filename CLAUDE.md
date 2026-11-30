@@ -33,3 +33,13 @@ value, a dataclass default) still comes before what needs it.
 - No dict parameters. Pass a dataclass or another typed object, or explicit keyword arguments, instead of
   `dict`, `Mapping` or `**kwargs`. The one exception is a test fake that must accept the keyword arguments of the
   function it replaces, typed `**kwargs: object`.
+
+# Branch names
+
+Name a branch `<type>/<what-it-does>`, so that the name tells a reader what the branch changes:
+
+- `<type>` is one of `feature`, `fix`, `refactor`, `docs`, `test` or `chore`.
+- `<what-it-does>` is 2 to 5 lowercase words joined by hyphens, describing the change, not how it was made.
+- No session IDs, random suffixes, dates or personal names.
+
+Examples: `feature/pdf-indexing`, `fix/ollama-unavailable-message`, `refactor/file-layout`, `docs/branch-naming`.

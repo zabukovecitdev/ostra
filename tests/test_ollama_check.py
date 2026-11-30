@@ -2,8 +2,9 @@ import httpx
 import pytest
 from ollama import ListResponse
 
+from ostra.providers.embeddings.ollama_embedding_provider import pull_command
 from ostra.services.setup import ollama_check
-from ostra.services.setup.ollama_check import check_ollama, pull_command
+from ostra.services.setup.ollama_check import check_ollama
 
 
 class FakeClient:

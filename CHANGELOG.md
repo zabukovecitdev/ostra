@@ -28,6 +28,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). ost
 - `potion-multilingual-128m` is the default embedding model. Config files that name `mxbai-embed-large` keep using it and its existing index. (#4)
 - The model decides where it runs. The `embedding_provider` config key is ignored. (#4)
 
+### Fixed
+
+- `ostra search` and `ostra index` print a short message that names the Ollama address and the model when the Ollama server does not answer, instead of a traceback, and exit with status 1.
+- When the Ollama server does not have the model, `ostra search` and `ostra index` print the server address and the `ollama pull` command that downloads the model, instead of a traceback, and exit with status 1.
+
 ### Removed
 
 - The `ostra-daemon` command, its systemd user service and the background indexing question of `ostra init`. Run `ostra index` after you change files or settings. (#6)
