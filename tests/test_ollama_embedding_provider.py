@@ -1,4 +1,5 @@
 import json
+import socket
 import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -6,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 from conftest import make_spec
 
+from ostra.errors.ollama_unavailable_error import OllamaUnavailableError
 from ostra.models.ollama_settings import OllamaSettings
 from ostra.models.vector import Vector
 from ostra.providers.embeddings.embedding_provider import EmbeddingProvider
@@ -112,3 +114,17 @@ def test_ollama_settings__environment_set__overrides_server_address(monkeypatch:
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://10.0.0.5:11434")
 
     assert OllamaSettings().base_url == "http://10.0.0.5:11434"
+
+
+def test_embed_query__server_not_running__raises_unavailable_error_with_address() -> None:
+    """Name the address and the model when no Ollama server answers there."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    provider = OllamaEmbeddingProvider(SPEC, OllamaSettings(base_url=f"http://127.0.0.1:{port}"))
+
+    with pytest.raises(OllamaUnavailableError, match=f"Ollama is not available at http://127.0.0.1:{port}") as raised:
+        provider.embed_query("rivers")
+
+    assert raised.value.model_id == "test-model"
+    assert isinstance(raised.value, ConnectionError)
