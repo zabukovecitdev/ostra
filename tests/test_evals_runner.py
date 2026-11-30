@@ -17,6 +17,7 @@ from evals.runner import (
     run_evals,
     setup,
     summarize,
+    summarize_groups,
 )
 from ostra.models.app_config import AppConfig
 from ostra.providers.embeddings.embedding_provider import EmbeddingProvider
@@ -40,9 +41,9 @@ def datasets_directory(tmp_path: Path) -> Path:
     (data / "rivers.txt").write_text("rivers flow to the sea and rivers carve valleys")
     (data / "stars.txt").write_text("stars shine at night")
     tasks = [
-        {"id": 1, "question": "what do bees make", "expected": "bees.txt"},
-        {"id": 2, "question": "where do rivers flow", "expected": "rivers.txt"},
-        {"id": 3, "question": "what do bees dance about", "expected": "stars.txt"},
+        {"id": 1, "question": "what do bees make", "expected": "bees.txt", "group": "easy"},
+        {"id": 2, "question": "where do rivers flow", "expected": "rivers.txt", "group": "easy"},
+        {"id": 3, "question": "what do bees dance about", "expected": "stars.txt", "group": "hard"},
     ]
     (datasets / "tiny" / "tasks.json").write_text(json.dumps(tasks))
     return datasets
@@ -93,6 +94,9 @@ def test_run_evals_writes_the_rank_of_each_expected_document(run_directory: Path
     assert output.config.search_limit == 1
     assert output.summary["hit_at_1"] == pytest.approx(2 / 3, abs=1e-4)
     assert output.summary["not_found"] == 1
+    assert output.groups["easy"]["hit_at_1"] == 1.0
+    assert output.groups["hard"]["not_found"] == 1
+    assert [task.group for task in output.tasks] == ["easy", "easy", "hard"]
     assert (run_directory / "ostra.db").is_file()
     assert not (datasets_directory / "tiny" / "ostra.db").exists()
 
@@ -243,3 +247,18 @@ def test_run_evals_records_the_near_duplicate_detection_and_the_skipped_chunks(
 
     assert output.config.near_duplicate_detection is detection
     assert output.indexing.near_duplicate_chunks == skipped
+
+
+def test_summarize_groups_totals_each_group_and_skips_tasks_without_one() -> None:
+    def result(rank: int | None, group: str | None) -> TaskResult:
+        return TaskResult(1, "q", "a.txt", 0.1, "a.txt", 0.2, rank, [], group)
+
+    groups = summarize_groups([result(1, "sl-en"), result(None, "sl-en"), result(2, "en-sl"), result(1, None)])
+
+    assert list(groups) == ["sl-en", "en-sl"]
+    assert groups["sl-en"]["hit_at_1"] == 0.5
+    assert groups["en-sl"]["mrr"] == 0.5
+
+
+def test_summarize_groups_is_empty_when_no_task_has_a_group() -> None:
+    assert summarize_groups([TaskResult(1, "q", "a.txt", 0.1, "a.txt", 0.2, 1, [])]) == {}

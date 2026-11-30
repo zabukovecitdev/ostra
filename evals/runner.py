@@ -24,18 +24,23 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import urlparse
 
 from evals.code_version import CodeVersion, code_version, describe
+from ostra.enums.embedding_provider_name import EmbeddingProviderName
 from ostra.models.app_config import AppConfig
 from ostra.models.chunk_match import ChunkMatch
+from ostra.models.embedding_model_registry import get_model_spec
 from ostra.models.near_duplicate_chunk import NearDuplicateChunk
+from ostra.providers.embeddings.ollama_embedding_provider import pull_command
 from ostra.repositories.model_index import ModelIndex
 from ostra.repositories.sqlite.sqlite_chunk_store import SqliteChunkStore
 from ostra.services.chunk_search_service import ChunkSearchService
 from ostra.services.embedding.embedding_model import EmbeddingModel
-from ostra.services.embedding.embedding_model_factory import build_embedding_model
+from ostra.services.embedding.embedding_model_factory import build_embedding_model, ollama_settings
 from ostra.services.ingestion.indexing_service import build_detector, run_indexing
 from ostra.services.ingestion.source_factory import build_sources
+from ostra.services.setup.ollama_check import check_ollama
 
 EVALS_DIRECTORY = Path(__file__).parent
 DATASETS_DIRECTORY = EVALS_DIRECTORY / "datasets"
@@ -60,7 +65,11 @@ CodeVersionReader = Callable[[], CodeVersion]
 
 @dataclass(frozen=True)
 class TaskResult:
-    """Hold the outcome of one task."""
+    """Hold the outcome of one task.
+
+    Attributes:
+        group: The group of the task, such as sl-en, or None when the task has no group.
+    """
 
     id: int | str
     question: str
@@ -70,6 +79,7 @@ class TaskResult:
     first_distance: float | None
     expected_rank: int | None
     top_documents: list[str]
+    group: str | None = None
 
 
 @dataclass(frozen=True)
@@ -77,6 +87,10 @@ class RunOutput:
     """Hold the result of one run, which output.json and the file in results/ store.
 
     The field order is the key order of output.json.
+
+    Attributes:
+        groups: The summary of each group of tasks, in the order the groups first appear. Empty when no task has a
+            group.
     """
 
     run: str
@@ -86,6 +100,7 @@ class RunOutput:
     config: RunConfig
     indexing: IndexingSummary
     summary: dict[str, int | float]
+    groups: dict[str, dict[str, int | float]]
     tasks: list[TaskResult]
 
     def to_json(self) -> str:
@@ -95,11 +110,16 @@ class RunOutput:
 
 @dataclass(frozen=True)
 class EvalTask:
-    """Hold one question and the name of the document file that answers it."""
+    """Hold one question and the name of the document file that answers it.
+
+    Attributes:
+        group: An optional label such as sl-en, so that the output also totals each kind of task on its own.
+    """
 
     id: int | str
     question: str
     expected: str
+    group: str | None = None
 
 
 @dataclass(frozen=True)
@@ -238,7 +258,10 @@ def load_tasks(dataset_directory: Path) -> list[EvalTask]:
         The tasks in file order.
     """
     entries = json.loads((dataset_directory / TASKS_FILE).read_text())
-    return [EvalTask(id=entry["id"], question=entry["question"], expected=entry["expected"]) for entry in entries]
+    return [
+        EvalTask(id=entry["id"], question=entry["question"], expected=entry["expected"], group=entry.get("group"))
+        for entry in entries
+    ]
 
 
 def dataset_fingerprint(dataset_directory: Path) -> str:
@@ -313,6 +336,7 @@ def run_task(service: ChunkSearchService, task: EvalTask, search_limit: int) -> 
         first_distance=round(matches[0].distance, 4) if matches else None,
         expected_rank=documents.index(task.expected) + 1 if task.expected in documents else None,
         top_documents=documents[:5],
+        group=task.group,
     )
 
 
@@ -340,6 +364,23 @@ def summarize(results: list[TaskResult]) -> dict:
         "median_seconds": round(statistics.median(seconds), 4),
         "max_seconds": round(max(seconds), 4),
     }
+
+
+def summarize_groups(results: list[TaskResult]) -> dict[str, dict]:
+    """Compute the totals of each group of tasks.
+
+    Args:
+        results: The results of every task.
+
+    Returns:
+        The summary of each group, in the order the groups first appear. Empty when no task has a group.
+    """
+    groups: dict[str, list[TaskResult]] = {}
+    for result in results:
+        if result.group is not None:
+            groups.setdefault(result.group, []).append(result)
+
+    return {name: summarize(members) for name, members in groups.items()}
 
 
 def run_evals(
@@ -395,6 +436,7 @@ def run_evals(
             near_duplicate_chunks=indexing.near_duplicate_chunks,
         ),
         summary=summarize(results),
+        groups=summarize_groups(results),
         tasks=results,
     )
     write_output(run_directory, output, result_file_name(started, system))
@@ -450,6 +492,42 @@ def write_output(run_directory: Path, output: RunOutput, file_name: str) -> Path
     return result_path
 
 
+def check_ollama_server(config: AppConfig) -> None:
+    """Check the Ollama server of a run before the indexing starts. Skip models that do not use Ollama.
+
+    The address comes from ollama_base_url in the run config, or from the OLLAMA_BASE_URL environment variable.
+    A run never reads the config file in the home folder.
+
+    Args:
+        config: The settings of the run.
+
+    Raises:
+        ValueError: When the address is not an http or https address, the server does not answer, or the server
+            lacks the model.
+    """
+    spec = get_model_spec(config.embedding_model)
+    if spec.provider is not EmbeddingProviderName.OLLAMA:
+        return
+
+    address = ollama_settings(config).base_url
+    parsed = urlparse(address)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError(
+            f"The Ollama address is not valid. Use an address such as http://localhost:11434. Address={address}"
+        )
+
+    status = check_ollama(address, spec.provider_model)
+    if not status.reachable:
+        raise ValueError(
+            f"Cannot reach the Ollama server. Address={address} Error={status.error}\n"
+            f"Set OLLAMA_BASE_URL to the address of your server, or add ollama_base_url to {CONFIG_FILE}."
+        )
+
+    if not status.model_present:
+        command = pull_command(spec.provider_model)
+        raise ValueError(f"The Ollama server has no model {spec.provider_model}. Address={address}\nRun: {command}")
+
+
 def print_report(output: RunOutput) -> None:
     """Print one line for each task and the summary of a run.
 
@@ -463,6 +541,8 @@ def print_report(output: RunOutput) -> None:
 
     print(describe(output.system))
     print(json.dumps(output.summary, indent=2))
+    for name, summary in output.groups.items():
+        print(f"{name:>8}: tasks={summary['tasks']} hit@1={summary['hit_at_1']:.2f} mrr={summary['mrr']:.3f}")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -476,6 +556,7 @@ def main(argv: list[str] | None = None) -> None:
     arguments = parser.parse_args(argv)
     try:
         run_directory = resolve_run_directory(arguments.run)
+        check_ollama_server(load_settings(run_directory).app_config)
         output = run_evals(run_directory)
     except (FileNotFoundError, ValueError) as error:
         sys.exit(str(error))

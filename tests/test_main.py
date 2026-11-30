@@ -64,6 +64,15 @@ def fake_embedding_model(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(index_session, "build_embedding_model", lambda config, model_id=None: make_fake_model())
 
 
+@pytest.fixture(autouse=True)
+def working_folder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """Run in an empty temporary folder, so that ostra index without folders indexes nothing of the repository."""
+    folder = tmp_path / "cwd"
+    folder.mkdir()
+    monkeypatch.chdir(folder)
+    return folder
+
+
 def test_main__database_ready__prints_message(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
@@ -73,7 +82,7 @@ def test_main__database_ready__prints_message(
 
     main.main(["index"])
 
-    assert capsys.readouterr().out == f"Database ready.\n{NO_DIRECTORIES_MESSAGE}\n"
+    assert capsys.readouterr().out.startswith("Database ready.\n")
     assert database_path.is_file()
 
 
@@ -98,6 +107,7 @@ def test_main__directories_have_files__prints_no_chunk_text(
     monkeypatch.setattr(
         main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[notes])
     )
+    monkeypatch.chdir(notes)
 
     main.main(["index"])
 
@@ -114,6 +124,7 @@ def test_main__search_flag__prints_stored_chunk_with_its_file(
     monkeypatch.setattr(
         main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[notes])
     )
+    monkeypatch.chdir(notes)
     main.main(["index"])
     capsys.readouterr()
 
@@ -137,6 +148,7 @@ def test_main__directory_flag__processes_given_folder_instead_of_config(
     """Index the folder from the directory flag and skip the configured folders."""
     configured = tmp_path / "configured"
     given = tmp_path / "given"
+    given.mkdir()
     indexed_directories = []
     monkeypatch.setattr(
         main,
@@ -315,15 +327,118 @@ def test_main__search_max_distance_option__parses_float() -> None:
     assert arguments.max_distance == 0.4
 
 
-def test_main__index_without_directories__prints_hint(
+def test_main__index_all_without_configured_folders__prints_hint(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, config_file: Path
+) -> None:
+    """Tell the user how to add folders when --all finds none, and leave the config file alone."""
+    monkeypatch.setattr(main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db"))
+
+    main.main(["index", "--all"])
+
+    assert capsys.readouterr().out == f"Database ready.\n{NO_DIRECTORIES_MESSAGE}\n"
+    assert not config_file.exists()
+
+
+def test_main__index_all_with_folder__exits_with_status_2(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    """Tell the user to add folders when neither the config nor the command line names any."""
+    """Refuse --all together with folders, because --all means every configured folder."""
     monkeypatch.setattr(main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db"))
+
+    with pytest.raises(SystemExit) as error:
+        main.main(["index", "--all", str(tmp_path)])
+
+    assert error.value.code == 2
+    assert "ostra index: --all cannot be combined with folders" in capsys.readouterr().err
+
+
+def test_main__index_in_new_folder__indexes_only_it_and_adds_it_to_config(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, config_file: Path
+) -> None:
+    """Index the current folder instead of the configured folders, and add it after them in the config file."""
+    configured = tmp_path / "configured"
+    config_file.parent.mkdir()
+    config_file.write_text(json.dumps({"directories": [str(configured)]}))
+    indexed_directories = []
+    monkeypatch.setattr(
+        main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[configured])
+    )
+    monkeypatch.setattr(
+        commands, "run_indexing", lambda **kwargs: indexed_directories.append(kwargs["sources"][0].directories)
+    )
 
     main.main(["index"])
 
-    assert NO_DIRECTORIES_MESSAGE in capsys.readouterr().out
+    current_folder = Path.cwd()
+    assert indexed_directories == [[current_folder]]
+    assert json.loads(config_file.read_text())["directories"] == [str(configured), str(current_folder)]
+    assert f"Added the folder to the config file: {current_folder}" in capsys.readouterr().out
+
+
+def test_main__index_in_configured_folder__does_not_add_it_again(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, config_file: Path
+) -> None:
+    """Leave the config file and the output without the added message when the folder is already in the list."""
+    current_folder = Path.cwd()
+    config_file.parent.mkdir()
+    config_file.write_text(json.dumps({"directories": [str(current_folder)]}))
+    before = config_file.read_text()
+    monkeypatch.setattr(
+        main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[current_folder])
+    )
+    monkeypatch.setattr(commands, "run_indexing", lambda **kwargs: None)
+
+    main.main(["index"])
+
+    assert config_file.read_text() == before
+    assert "Added" not in capsys.readouterr().out
+
+
+def test_main__index_with_directory_flag__adds_folder_to_config(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, config_file: Path
+) -> None:
+    """Add the folder from the directory flag to the config file, so that ostra init indexes it later too."""
+    given = tmp_path / "given"
+    given.mkdir()
+    monkeypatch.setattr(main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db"))
+    monkeypatch.setattr(commands, "run_indexing", lambda **kwargs: None)
+
+    main.main(["index", "--directory", str(given)])
+
+    assert json.loads(config_file.read_text())["directories"] == [str(given)]
+
+
+def test_main__index_with_relative_folder__saves_absolute_path(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, config_file: Path
+) -> None:
+    """Save the absolute path of a relative folder, so that the config file means the same folder anywhere."""
+    (Path.cwd() / "notes").mkdir()
+    indexed_directories = []
+    monkeypatch.setattr(main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db"))
+    monkeypatch.setattr(
+        commands, "run_indexing", lambda **kwargs: indexed_directories.append(kwargs["sources"][0].directories)
+    )
+
+    main.main(["index", "notes"])
+
+    absolute = Path.cwd() / "notes"
+    assert indexed_directories == [[absolute]]
+    assert json.loads(config_file.read_text())["directories"] == [str(absolute)]
+
+
+def test_main__index_with_missing_folder__exits_and_saves_nothing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, config_file: Path
+) -> None:
+    """Stop with status 2 and leave the config file alone when a given path is not a folder."""
+    missing = tmp_path / "missing"
+    monkeypatch.setattr(main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db"))
+
+    with pytest.raises(SystemExit) as error:
+        main.main(["index", "--directory", str(missing)])
+
+    assert error.value.code == 2
+    assert f"ostra index: not an existing folder: {missing}" in capsys.readouterr().err
+    assert not config_file.exists()
 
 
 def test_main__positional_folders__are_combined_with_directory_flag() -> None:
@@ -497,7 +612,7 @@ def test_main__pdf_in_folder__indexed_and_found_by_search(
     monkeypatch.setattr(
         main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[notes])
     )
-    main.main(["index"])
+    main.main(["index", "--all"])
     capsys.readouterr()
 
     main.main(["search", "alpha", "--limit", "1", "--no-interactive"])
@@ -519,7 +634,7 @@ def test_main__index_folder_with_near_duplicate__prints_chunk_and_summary(
         main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[notes])
     )
 
-    main.main(["index"])
+    main.main(["index", "--all"])
 
     lines = capsys.readouterr().out.splitlines()
     assert lines[1] == str(notes / "b.txt")
@@ -538,7 +653,7 @@ def test_main__index_near_duplicate_detection_off__stores_the_copy_and_prints_no
     config = AppConfig(database_path=tmp_path / "ostra.db", directories=[notes], near_duplicate_detection=False)
     monkeypatch.setattr(main, "load_config", lambda: config)
 
-    main.main(["index"])
+    main.main(["index", "--all"])
 
     assert capsys.readouterr().out == "Database ready.\n"
     with index_session.open_index(config) as session:
@@ -572,7 +687,7 @@ def test_main__index_ollama_unavailable__exits_with_message_naming_the_address(
     _use_unavailable_ollama(monkeypatch)
 
     with pytest.raises(SystemExit, match="Ollama is not available at http://127.0.0.1:9"):
-        main.main(["index"])
+        main.main(["index", "--all"])
 
 
 def test_main__search_ollama_model_missing__exits_with_pull_command(
@@ -632,6 +747,7 @@ def _index_text(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> P
     monkeypatch.setattr(
         main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[notes])
     )
+    monkeypatch.chdir(notes)
     main.main(["index"])
     return file_path
 

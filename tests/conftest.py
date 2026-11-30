@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 import sqlite_vec
 
+from ostra.cli import commands
 from ostra.enums.embedding_provider_name import EmbeddingProviderName
 from ostra.models.embedding_model_registry import MXBAI_EMBED_LARGE
 from ostra.models.embedding_model_spec import EmbeddingModelSpec
@@ -14,6 +15,14 @@ from ostra.repositories.sqlite.sqlite_database import SqliteDatabase
 from ostra.repositories.sqlite.sqlite_migrator import SQLITE_MIGRATIONS_DIRECTORY, SqliteMigrator
 from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
 from ostra.services.embedding.embedding_model import EmbeddingModel
+
+
+@pytest.fixture(autouse=True)
+def config_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """Send the config file that the commands save to a temporary file, so that no test changes the real one."""
+    config_path = tmp_path / "config" / "config.json"
+    monkeypatch.setattr(commands, "default_config_path", lambda: config_path)
+    return config_path
 
 
 @pytest.fixture

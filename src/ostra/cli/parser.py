@@ -56,8 +56,9 @@ def build_parser() -> argparse.ArgumentParser:
     index = commands.add_parser(
         "index",
         parents=[shared],
-        help="Embed and store the new or changed chunks of the configured folders.",
-        description="Embed and store the new or changed chunks of the configured folders.",
+        help="Embed and store the new or changed chunks of the current folder.",
+        description="Embed and store the new or changed chunks of the current folder, or of the given folders, and "
+        "add the folders to the config file.",
     )
     index.set_defaults(handler=run_index, needs_index=True, create_index=True)
     index.add_argument(
@@ -65,14 +66,21 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="*",
         type=Path,
         metavar="PATH",
-        help="Folders to index instead of the configured folders.",
+        help="Folders to index and add to the config file, instead of the current folder.",
     )
     index.add_argument(
         "--directory",
         action="append",
         type=Path,
         metavar="PATH",
-        help="Folder to index instead of the configured folders. Repeat the option for more folders.",
+        help="Folder to index and add to the config file, instead of the current folder. Repeat the option for "
+        "more folders.",
+    )
+    index.add_argument(
+        "--all",
+        action="store_true",
+        help="Index every configured folder instead of the current folder, and remove the files of the folders that "
+        "are no longer configured.",
     )
     index.add_argument(
         "--reindex",

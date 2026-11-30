@@ -17,7 +17,7 @@ from ostra.constants import NO_DIRECTORIES_MESSAGE
 from ostra.models.app_config import AppConfig
 from ostra.providers.sources.document_source import DocumentSource
 from ostra.providers.sources.selected_documents_source import SelectedDocumentsSource
-from ostra.repositories.config_repository import default_config_path, load_config
+from ostra.repositories.config_repository import add_directory, default_config_path, load_config
 from ostra.services.chunk_search_service import ChunkSearchService
 from ostra.services.index_session import IndexSession, open_index
 from ostra.services.ingestion.document_cleanup import remove_missing_documents
@@ -44,17 +44,21 @@ def apply_database_override(config: AppConfig, database: Path | None) -> AppConf
 
 
 def run_index(arguments: argparse.Namespace, config: AppConfig, session: IndexSession) -> None:
-    """Embed and store the new or changed chunks of the folders.
+    """Embed and store the new or changed chunks of the given folders, or else of the current folder.
+
+    With --all, index every configured folder and remove the files of the folders that are no longer configured.
 
     Args:
         arguments: The parsed index arguments.
         config: The application settings.
         session: The open embedding model and its index.
+
+    Raises:
+        SystemExit: With status 2 when a given path is not a folder, or when --all comes with folders.
     """
     print("Database ready.")
-    given = [*arguments.folders, *(arguments.directory or [])]
-    directories = [path.expanduser() for path in given] or None
-    if not (directories or config.directories):
+    directories = _directories_to_index(arguments)
+    if directories is None and not config.directories:
         print(NO_DIRECTORIES_MESSAGE)
         return
 
@@ -76,7 +80,7 @@ def run_init(arguments: argparse.Namespace) -> None:
         raise SystemExit("ostra init needs a terminal. Use ostra init --defaults, or edit the config file.")
 
     given = arguments.directory or []
-    _require_folders(given)
+    _require_folders(given, command="ostra init")
     prompter: Prompter = DefaultsPrompter() if arguments.defaults else QuestionaryPrompter()
     config_path = default_config_path()
     result = run_setup(prompter, config_path, directories=given)
@@ -188,16 +192,56 @@ def _count(number: int, noun: str) -> str:
     return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
 
 
-def _require_folders(folders: list[Path]) -> None:
-    """Stop before any question when a --directory path is not an existing folder.
+def _require_folders(folders: list[Path], command: str) -> None:
+    """Stop before any work when a given path is not an existing folder.
+
+    Args:
+        folders: The paths from the command line.
+        command: The command that names the error, for example ostra init.
 
     Raises:
         SystemExit: With status 2, as for any other invalid option, naming the paths.
     """
     missing = [str(folder) for folder in folders if not folder.expanduser().is_dir()]
     if missing:
-        print(f"ostra init: not an existing folder: {', '.join(missing)}", file=sys.stderr)
+        print(f"{command}: not an existing folder: {', '.join(missing)}", file=sys.stderr)
         raise SystemExit(2)
+
+
+def _directories_to_index(arguments: argparse.Namespace) -> list[Path] | None:
+    """Choose the folders of ostra index, and add the chosen folders to the config file.
+
+    The folders are saved as absolute paths, so that the config file means the same folders in any working folder.
+
+    Args:
+        arguments: The parsed index arguments.
+
+    Returns:
+        None with --all, which means every configured folder. Otherwise the given folders, or the current folder.
+
+    Raises:
+        SystemExit: With status 2 when a given path is not a folder, or when --all comes with folders.
+    """
+    given = [*arguments.folders, *(arguments.directory or [])]
+    if arguments.all and given:
+        print("ostra index: --all cannot be combined with folders", file=sys.stderr)
+        raise SystemExit(2)
+
+    if arguments.all:
+        return None
+
+    _require_folders(given, command="ostra index")
+    directories = [path.expanduser().resolve() for path in given] or [Path.cwd()]
+    for folder in directories:
+        _add_to_config(folder)
+
+    return directories
+
+
+def _add_to_config(folder: Path) -> None:
+    """Add the folder to the config file when the file does not list it yet, and tell the user."""
+    if add_directory(folder, default_config_path()):
+        print(f"Added the folder to the config file: {folder}")
 
 
 def _confirm_index(prompter: Prompter) -> bool:

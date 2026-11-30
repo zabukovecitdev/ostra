@@ -14,13 +14,13 @@ POTION_MULTILINGUAL_128M = EmbeddingModelSpec(
     dimensions=256,
     max_tokens=512,
     special_tokens=0,
-    default_chunk_size_tokens=510,
+    default_chunk_size_tokens=128,
     tokenizer_file="potion-multilingual-128M/tokenizer.json",
 )
 """A static model: each token has a fixed vector, and the text vector is their mean. It needs no GPU and embeds hundreds
 of chunks per second on a CPU. It supports more than 100 languages. FastEmbed cuts the input at 512 tokens, and the
-tokenizer adds no special tokens. The chunk size default is the same as for the Ollama models, so that the results of
-the models compare fairly.
+tokenizer adds no special tokens. The chunk size default is small because the mean of many token vectors blurs a single
+fact: in the evals, 128-token chunks raised hit@1 from 77% to 93% against 510-token chunks.
 """
 
 MXBAI_EMBED_LARGE = EmbeddingModelSpec(

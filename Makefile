@@ -36,9 +36,15 @@ search: ## List the files closest to QUERY and open the one you pick, e.g. make 
 	@test -n "$(QUERY)" || { echo 'Set QUERY, e.g. make search QUERY="solar system"'; exit 1; }
 	uv run ostra search "$(QUERY)" --limit $(LIMIT)
 
-evals: ## Run an eval run folder against its dataset, e.g. make evals v1-baseline
-	@test -n "$(RUN)" || { echo 'Name a run folder of evals/runs, e.g. make evals v1-baseline'; ls evals/runs; exit 1; }
-	uv run python -m evals.runner $(RUN)
+evals: ## Run an eval run folder, e.g. make evals v1-baseline. Without a name, run every folder
+	@runs="$(RUN)"; \
+	test -n "$$runs" || runs=$$(ls evals/runs); \
+	failed=""; \
+	for run in $$runs; do \
+		echo "== $$run"; \
+		uv run python -m evals.runner $$run || failed="$$failed $$run"; \
+	done; \
+	test -z "$$failed" || { echo "Failed runs:$$failed"; exit 1; }
 
 test: ## Run the test suite
 	uv run pytest
