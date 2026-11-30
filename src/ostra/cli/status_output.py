@@ -126,10 +126,7 @@ def _coverage_lines(coverage: FolderCoverage | None) -> list[str]:
     lines = [f"{INDENT}Indexed {coverage.indexed:,} of {_count(coverage.files_in_folders, 'file')} in the folders."]
     if coverage.not_indexed:
         not_indexed = _count(coverage.not_indexed, "file")
-        lines.append(
-            f"{INDENT}{not_indexed} not indexed yet: new files, or files that ostra skips, such as scanned PDFs. "
-            "Run ostra index to add new files."
-        )
+        lines.append(f"{INDENT}{not_indexed} not indexed yet (new, or skipped such as scanned PDFs). Run ostra index.")
     if coverage.gone:
         pronoun = "it" if coverage.gone == 1 else "them"
         gone = _count(coverage.gone, "file")
@@ -164,7 +161,8 @@ def _ollama_lines(ollama: OllamaConnection, current_model: str) -> list[str]:
         return [header, f"{INDENT}Not checked: {current_model} does not need Ollama."]
 
     if not ollama.status.reachable:
-        return [header, f"{INDENT}Not reachable. {current_model} needs this server. {ollama.status.error}".rstrip()]
+        hint = f"Not reachable. {current_model} needs this server. Start Ollama, or check the address."
+        return [header, f"{INDENT}{hint}"]
 
     if not ollama.status.model_present:
         command = pull_command(ollama.model)

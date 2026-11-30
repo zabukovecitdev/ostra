@@ -184,7 +184,7 @@ def test_print_status__no_folders__points_to_init(tmp_path: Path, capsys: pytest
     [
         (CONNECTED_WITH_MODEL, "Connected, has bge-m3"),
         (CONNECTED_WITHOUT_MODEL, "Connected, but the server does not have bge-m3. Run: ollama pull bge-m3"),
-        (UNREACHABLE, "Not reachable. bge-m3 needs this server. Failed to connect."),
+        (UNREACHABLE, "Not reachable. bge-m3 needs this server. Start Ollama, or check the address."),
     ],
 )
 def test_print_status__ollama_model__shows_address_and_state(
@@ -278,7 +278,7 @@ def test_print_status__new_and_gone_files__says_what_ostra_index_would_change(
     output = text_of(status_for(database_path, directories=[notes]), capsys)
 
     assert "Indexed 1 of 3 files in the folders." in output
-    assert "2 files not indexed yet: new files, or files that ostra skips, such as scanned PDFs." in output
+    assert "2 files not indexed yet (new, or skipped such as scanned PDFs). Run ostra index." in output
     assert "1 file no longer in the folders. Run ostra index to remove it." in output
 
 
