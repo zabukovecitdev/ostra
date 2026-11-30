@@ -15,6 +15,7 @@ from ostra.cli.parser import build_parser
 from ostra.cli.search_output import MAX_SHORT_TEXT_CHARACTERS
 from ostra.cli.search_picker import QUIT
 from ostra.constants import NO_DIRECTORIES_MESSAGE
+from ostra.errors.ollama_model_missing_error import OllamaModelMissingError
 from ostra.errors.ollama_unavailable_error import OllamaUnavailableError
 from ostra.models.app_config import AppConfig, FileConfig
 from ostra.models.embedding_model_registry import MXBAI_EMBED_LARGE
@@ -47,6 +48,14 @@ class UnavailableOllamaProvider(EmbeddingProvider):
     def _embed(self, text: str) -> list[float]:
         """Raise the error of a server that cannot be reached."""
         raise OllamaUnavailableError("http://127.0.0.1:9", self._spec.model_id)
+
+
+class MissingModelOllamaProvider(EmbeddingProvider):
+    """Fail like an Ollama provider whose server does not have the model."""
+
+    def _embed(self, text: str) -> list[float]:
+        """Raise the error of a server without the model."""
+        raise OllamaModelMissingError("http://127.0.0.1:11434", self._spec.model_id, "ollama pull mxbai-embed-large")
 
 
 @pytest.fixture(autouse=True)
@@ -564,6 +573,24 @@ def test_main__index_ollama_unavailable__exits_with_message_naming_the_address(
 
     with pytest.raises(SystemExit, match="Ollama is not available at http://127.0.0.1:9"):
         main.main(["index"])
+
+
+def test_main__search_ollama_model_missing__exits_with_pull_command(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """End the search with a message that gives the pull command, not a traceback."""
+    _index_text(monkeypatch, tmp_path, "alpha beta\n")
+    spec = MXBAI_EMBED_LARGE
+    model = EmbeddingModel(spec=spec, provider=MissingModelOllamaProvider(spec), tokenizer=WordTokenizer())
+    monkeypatch.setattr(index_session, "build_embedding_model", lambda config, model_id=None: model)
+
+    with pytest.raises(SystemExit) as raised:
+        main.main(["search", "alpha", "--no-interactive"])
+
+    assert str(raised.value.code) == (
+        "Error: The Ollama server at http://127.0.0.1:11434 does not have the model mxbai-embed-large. "
+        "Download it on that server with: ollama pull mxbai-embed-large"
+    )
 
 
 def _index_text(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> Path:

@@ -2,6 +2,7 @@ from pathlib import Path
 
 from ostra.cli import configure_logging
 from ostra.cli.parser import build_parser
+from ostra.errors.ollama_model_missing_error import OllamaModelMissingError
 from ostra.errors.ollama_unavailable_error import OllamaUnavailableError
 from ostra.models.app_config import AppConfig
 from ostra.repositories.config_repository import load_config
@@ -11,13 +12,15 @@ from ostra.services.index_session import open_index
 def main(argv: list[str] | None = None) -> None:
     """Run the command given on the command line, or print the help when no command is given.
 
-    An Ollama server that does not answer ends the command with a message that names its address, not a traceback.
+    An Ollama server that does not answer, or that does not have the model, ends the command with a message that names
+    its address, not a traceback.
 
     Args:
         argv: Command line arguments without the program name. Read sys.argv when None.
 
     Raises:
-        SystemExit: With status 1 and the message, when the Ollama server of the model does not answer.
+        SystemExit: With status 1 and the message, when the Ollama server of the model does not answer or does not
+            have the model.
     """
     configure_logging()
     parser = build_parser()
@@ -34,7 +37,7 @@ def main(argv: list[str] | None = None) -> None:
     try:
         with open_index(config, model_id=arguments.model, create=arguments.create_index) as session:
             arguments.handler(arguments, config, session)
-    except OllamaUnavailableError as error:
+    except (OllamaUnavailableError, OllamaModelMissingError) as error:
         raise SystemExit(f"Error: {error}") from None
 
 

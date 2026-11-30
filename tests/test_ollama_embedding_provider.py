@@ -6,7 +6,9 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 from conftest import make_spec
+from ollama import ResponseError
 
+from ostra.errors.ollama_model_missing_error import OllamaModelMissingError
 from ostra.errors.ollama_unavailable_error import OllamaUnavailableError
 from ostra.models.ollama_settings import OllamaSettings
 from ostra.models.vector import Vector
@@ -19,6 +21,7 @@ SPEC = make_spec("test-model", 3, query_prefix="query: ", document_prefix="doc: 
 @pytest.fixture
 def fake_server() -> Iterator[HTTPServer]:
     """Run a local HTTP server that imitates the Ollama embed endpoint."""
+    FakeOllamaHandler.status = 200
     server = HTTPServer(("127.0.0.1", 0), FakeOllamaHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -32,13 +35,14 @@ class FakeOllamaHandler(BaseHTTPRequestHandler):
 
     response_body: dict = {}
     last_request: dict = {}
+    status: int = 200
 
     def do_POST(self) -> None:
         """Read the JSON request and reply with the configured response body."""
         length = int(self.headers["Content-Length"])
         type(self).last_request = json.loads(self.rfile.read(length))
         body = json.dumps(type(self).response_body).encode("utf-8")
-        self.send_response(200)
+        self.send_response(type(self).status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -128,3 +132,32 @@ def test_embed_query__server_not_running__raises_unavailable_error_with_address(
 
     assert raised.value.model_id == "test-model"
     assert isinstance(raised.value, ConnectionError)
+
+
+def test_embed_query__server_lacks_model__raises_missing_model_error_with_pull_command(
+    fake_server: HTTPServer,
+) -> None:
+    """Name the address, the model and the pull command when the server answers that it does not have the model."""
+    FakeOllamaHandler.status = 404
+    FakeOllamaHandler.response_body = {"error": 'model "test-model:latest" not found, try pulling it first'}
+    host, port = fake_server.server_address
+
+    with pytest.raises(OllamaModelMissingError) as raised:
+        make_provider(fake_server).embed_query("rivers")
+
+    assert str(raised.value) == (
+        f"The Ollama server at http://{host}:{port} does not have the model test-model. "
+        "Download it on that server with: ollama pull test-model"
+    )
+    assert isinstance(raised.value, ResponseError)
+
+
+def test_embed_query__server_answers_other_error__raises_it_unchanged(fake_server: HTTPServer) -> None:
+    """Pass on an error answer that is not about a missing model."""
+    FakeOllamaHandler.status = 500
+    FakeOllamaHandler.response_body = {"error": "out of memory"}
+
+    with pytest.raises(ResponseError, match="out of memory") as raised:
+        make_provider(fake_server).embed_query("rivers")
+
+    assert not isinstance(raised.value, OllamaModelMissingError)

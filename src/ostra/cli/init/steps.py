@@ -9,7 +9,7 @@ from ostra.enums.embedding_provider_name import EmbeddingProviderName
 from ostra.models.embedding_model_registry import EMBEDDING_MODELS, get_model_spec
 from ostra.models.embedding_model_spec import EmbeddingModelSpec
 from ostra.models.ollama_settings import DEFAULT_OLLAMA_BASE_URL, OllamaSettings
-from ostra.services.setup.ollama_check import pull_command
+from ostra.providers.embeddings.ollama_embedding_provider import pull_command
 
 SetupStep = Callable[[SetupContext], None]
 
