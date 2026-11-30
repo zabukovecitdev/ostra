@@ -96,11 +96,14 @@ def run_init(arguments: argparse.Namespace) -> None:
 def run_status(arguments: argparse.Namespace) -> None:
     """Print an overview of the settings, the index and the Ollama connection, without changing anything.
 
+    A missing config file is not created: the default settings and the OSTRA_ environment variables apply.
+
     Args:
         arguments: The parsed status arguments.
     """
     config_path = default_config_path()
-    config = apply_database_override(load_config(config_path), arguments.database)
+    settings = load_config(config_path) if config_path.is_file() else AppConfig()
+    config = apply_database_override(settings, arguments.database)
     print_status(collect_status(config, config_path, model_id=arguments.model), as_json=arguments.json)
 
 

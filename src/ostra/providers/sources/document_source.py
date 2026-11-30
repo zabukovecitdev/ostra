@@ -18,14 +18,6 @@ class DocumentSource(ABC):
             One document with its full text.
         """
 
-    def count_documents(self) -> int | None:
-        """Return how many documents the source offers, so that a progress bar can show the total.
-
-        Returns:
-            The number of documents, or None when the source cannot know it before it reads them.
-        """
-        return None
-
     def owns(self, document: DocumentRecord) -> bool:
         """Decide whether the source is responsible for a stored document.
 
@@ -39,3 +31,11 @@ class DocumentSource(ABC):
             True when the source would have offered the document if it still existed.
         """
         return False
+
+    def count_documents(self) -> int | None:
+        """Return how many documents the source offers, so that a progress bar can show the total.
+
+        Returns:
+            The number of documents, or None when the source cannot know it before it reads them.
+        """
+        return None

@@ -14,7 +14,8 @@ Show the worst offenders with `uv run complexipy --sort desc --top 10`.
 
 Every module in `src/`, `evals/` and `tests/` follows the same layout:
 
-1. Module docstring, then imports.
+1. Imports. A module docstring is optional and goes before them; most modules have none, because each class and
+   function explains itself in its own docstring.
 2. Constants and type aliases, each explained by an attribute docstring on the line below it.
 3. Public classes and functions, the most referenced first. Ties keep their order.
 4. Private classes and functions (leading underscore), ordered the same way.

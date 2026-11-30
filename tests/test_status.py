@@ -1,4 +1,5 @@
 import json
+import re
 import sqlite3
 from pathlib import Path
 
@@ -11,7 +12,7 @@ from ostra.models.embedded_chunk import EmbeddedChunk
 from ostra.models.embedding_model_registry import BGE_M3, POTION_MULTILINGUAL_128M
 from ostra.models.vector import Vector
 from ostra.repositories.sqlite.sqlite_chunk_store import SqliteChunkStore
-from ostra.repositories.sqlite.sqlite_index_statistics import read_document_ids, read_index_statistics
+from ostra.repositories.sqlite.sqlite_index_statistics import read_documents, read_index_statistics
 from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
 from ostra.services.setup.ollama_check import OllamaStatus
 from ostra.services.status_service import AppStatus, collect_status
@@ -128,11 +129,16 @@ def test_collect_status__ollama_model__checks_the_server_for_the_model(tmp_path:
     assert status.ollama.model == "bge-m3:latest"
 
 
-def test_collect_status__model_in_process__needs_no_ollama_model(tmp_path: Path) -> None:
-    """Check only the connection when the model runs in the ostra process."""
-    status = status_for(tmp_path / "ostra.db", model_id="potion-multilingual-128m")
+def test_collect_status__model_in_process__does_not_ask_the_server(tmp_path: Path) -> None:
+    """Leave the Ollama server alone when the model runs in the ostra process, so that it cannot slow status down."""
 
-    assert status.ollama.model is None
+    def fail(url: str, model: str) -> OllamaStatus:
+        raise AssertionError("the Ollama server must not be asked")
+
+    config = AppConfig(database_path=tmp_path / "ostra.db", ollama_base_url=OLLAMA_URL)
+    status = collect_status(config, tmp_path / "c.json", model_id="potion-multilingual-128m", check=fail)
+
+    assert (status.ollama.base_url, status.ollama.model, status.ollama.status) == (OLLAMA_URL, None, None)
 
 
 def test_print_status__indexed_files__shows_counts_size_and_current_model(
@@ -144,7 +150,7 @@ def test_print_status__indexed_files__shows_counts_size_and_current_model(
     output = text_of(status_for(database_path), capsys)
 
     assert f"Index       {database_path}, " in output
-    assert "potion-multilingual-128m       1 files     1,200 chunks   last indexed " in output
+    assert re.search(r"potion-multilingual-128m +1 file +1,200 chunks +last indexed ", output)
     assert "UTC  (current)" in output
     assert "mxbai-embed-large" not in output
 
@@ -197,7 +203,7 @@ def test_print_status__model_in_process__says_ollama_is_not_needed(
     """Say that the current model does not need the Ollama server."""
     output = text_of(status_for(tmp_path / "ostra.db", model_id="potion-multilingual-128m"), capsys)
 
-    assert "Not reachable (not needed by potion-multilingual-128m)" in output
+    assert "Not checked: potion-multilingual-128m does not need Ollama." in output
 
 
 def test_print_status__json__prints_the_overview_for_scripts(
@@ -212,7 +218,7 @@ def test_print_status__json__prints_the_overview_for_scripts(
     assert overview["index"]["database_path"] == str(database_path)
     potion = overview["index"]["indexes"][-1]
     assert (potion["model_id"], potion["files"], potion["chunks"]) == ("potion-multilingual-128m", 1, 2)
-    assert overview["ollama"]["status"]["reachable"] is False
+    assert overview["ollama"]["status"] is None
 
 
 @pytest.mark.parametrize(
@@ -223,13 +229,17 @@ def test_format_size__sizes__uses_the_largest_fitting_unit(size: int, expected: 
     assert format_size(size) == expected
 
 
-def test_read_document_ids__stored_files__returns_their_ids(index: SqliteModelIndex, database_path: Path) -> None:
-    """Return the ID of each file with chunks in the index of the model, and none for a model without an index."""
+def test_read_documents__stored_files__returns_each_once_with_its_source(
+    index: SqliteModelIndex, database_path: Path
+) -> None:
+    """Return each file with chunks in the index of the model once, and none for a model without an index."""
     save_file(index, "a.txt", 2)
     save_file(index, "b.txt", 1)
 
-    assert read_document_ids(database_path, "test-model") == {"a.txt", "b.txt"}
-    assert read_document_ids(database_path, "bge-m3") == set()
+    documents = read_documents(database_path, "test-model")
+
+    assert sorted((d.document_id, d.source) for d in documents) == [("a.txt", "filesystem"), ("b.txt", "filesystem")]
+    assert read_documents(database_path, "bge-m3") == []
 
 
 def test_collect_status__folders_and_index__compares_files_by_path(
@@ -301,3 +311,89 @@ def test_print_status__several_indexes__lists_the_current_model_first(
     assert index_lines[0].strip().startswith("bge-m3")
     assert index_lines[0].endswith("(current)")
     assert index_lines[1].strip().startswith("potion-multilingual-128m")
+
+
+def test_collect_status__file_under_missing_folder__is_not_counted_as_gone(
+    potion_index: SqliteModelIndex, database_path: Path, tmp_path: Path
+) -> None:
+    """Keep the files of a folder that is not found, as ostra index does, instead of calling them gone."""
+    drive = tmp_path / "drive"
+    save_file(potion_index, str(drive / "a.txt"), 1, model_id="potion-multilingual-128m")
+
+    coverage = status_for(database_path, directories=[drive]).coverage
+
+    assert coverage is not None and coverage.gone == 0
+
+
+def test_collect_status__file_of_removed_folder__is_counted_as_gone(
+    potion_index: SqliteModelIndex, database_path: Path, tmp_path: Path
+) -> None:
+    """Count a file of a folder that is no longer configured, because ostra index removes it."""
+    (tmp_path / "notes").mkdir()
+    save_file(potion_index, str(tmp_path / "old" / "a.txt"), 1, model_id="potion-multilingual-128m")
+
+    coverage = status_for(database_path, directories=[tmp_path / "notes"]).coverage
+
+    assert coverage is not None and coverage.gone == 1
+
+
+def test_collect_status__no_folders__counts_nothing_as_gone(
+    potion_index: SqliteModelIndex, database_path: Path
+) -> None:
+    """Count nothing as gone without configured folders, because ostra index then removes nothing."""
+    save_file(potion_index, "/gone/a.txt", 1, model_id="potion-multilingual-128m")
+
+    coverage = status_for(database_path).coverage
+
+    assert coverage is not None and coverage.gone == 0
+
+
+def test_collect_status__invalid_table_name__reports_the_database_as_unreadable(tmp_path: Path) -> None:
+    """Report a damaged registry as unreadable instead of failing on it."""
+    database_path = tmp_path / "damaged.db"
+    with sqlite3.connect(database_path) as connection:
+        connection.execute("CREATE TABLE model_indexes (model_index_id INTEGER, model_id TEXT, chunks_table TEXT)")
+        connection.execute("INSERT INTO model_indexes VALUES (1, 'potion-multilingual-128m', 'chunks 1')")
+    connection.close()
+
+    status = status_for(database_path)
+
+    assert status.index.error is not None and "plain identifier" in status.index.error
+    assert status.coverage is None
+
+
+def test_collect_status__log_file_disappears__counts_it_as_empty(
+    potion_index: SqliteModelIndex, database_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Add up the database files that still exist, when SQLite removes a log file while status reads it."""
+    original_stat = Path.stat
+
+    def stat(path: Path, *, follow_symlinks: bool = True) -> object:
+        if path.name.endswith("-wal"):
+            raise FileNotFoundError(path)
+        return original_stat(path, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(Path, "stat", stat)
+
+    status = status_for(database_path)
+
+    remaining = [database_path, database_path.with_name(database_path.name + "-shm")]
+    assert status.index.database_bytes == sum(original_stat(path).st_size for path in remaining if path.exists())
+
+
+def test_collect_status__missing_config_file__is_reported(tmp_path: Path) -> None:
+    """Say that the config file does not exist yet."""
+    assert status_for(tmp_path / "ostra.db").config_exists is False
+
+
+def test_print_status__missing_config_file__says_the_defaults_apply(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Note that the defaults apply when there is no config file."""
+    assert "/config.json (not created yet, the defaults apply)" in text_of(status_for(tmp_path / "ostra.db"), capsys)
+
+
+@pytest.mark.parametrize(("size", "expected"), [(1023, "1023 B"), (1_048_575, "1.0 MB"), (1_048_524, "1023.9 KB")])
+def test_format_size__just_below_a_unit__rounds_into_the_next_unit(size: int, expected: str) -> None:
+    """Move to the next unit when the rounded number reaches 1024."""
+    assert format_size(size) == expected

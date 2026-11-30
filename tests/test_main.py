@@ -22,7 +22,6 @@ from ostra.models.embedding_model_registry import MXBAI_EMBED_LARGE
 from ostra.providers.embeddings.embedding_provider import EmbeddingProvider
 from ostra.services import index_session
 from ostra.services.embedding.embedding_model import EmbeddingModel
-from ostra.services.setup.ollama_check import OllamaStatus
 
 NOTE = " ".join(f"word{number}" for number in range(200))
 
@@ -594,19 +593,34 @@ def test_main__search_ollama_model_missing__exits_with_pull_command(
     )
 
 
-def test_main__status__prints_overview_without_creating_the_database(
+def test_main__status__prints_overview_without_creating_config_or_database(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    """Print the overview and create no database."""
-    monkeypatch.setattr(commands, "load_config", lambda path: AppConfig(database_path=tmp_path / "ostra.db"))
-    monkeypatch.setattr("ostra.services.status_service.check_ollama", lambda url, model: OllamaStatus(reachable=False))
+    """Print the overview and create neither the config file nor the database."""
+    config_path = tmp_path / "config" / "config.json"
+    monkeypatch.setattr(commands, "default_config_path", lambda: config_path)
+    monkeypatch.setenv("OSTRA_DATABASE_PATH", str(tmp_path / "ostra.db"))
 
     main.main(["status"])
 
     output = capsys.readouterr().out
     assert output.startswith("Config      ")
     assert "Not created yet. Run ostra index to create it." in output
+    assert not config_path.exists()
     assert not (tmp_path / "ostra.db").exists()
+
+
+def test_main__status_with_ollama_model_variable__does_not_fail(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Ignore the old OLLAMA_MODEL variable, which only index and search reject."""
+    monkeypatch.setattr(commands, "default_config_path", lambda: tmp_path / "config.json")
+    monkeypatch.setenv("OSTRA_DATABASE_PATH", str(tmp_path / "ostra.db"))
+    monkeypatch.setenv("OLLAMA_MODEL", "old-model")
+
+    main.main(["status", "--model", "potion-multilingual-128m"])
+
+    assert "Not checked: potion-multilingual-128m does not need Ollama." in capsys.readouterr().out
 
 
 def _index_text(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> Path:

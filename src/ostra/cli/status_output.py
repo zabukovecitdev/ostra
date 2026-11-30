@@ -30,6 +30,8 @@ def print_status(status: AppStatus, as_json: bool) -> None:
 def format_size(size: int) -> str:
     """Write a file size with the largest unit that keeps the number at 1 or more.
 
+    The unit is chosen after rounding, so that a size just below 1 MB reads "1.0 MB", not "1024.0 KB".
+
     Args:
         size: The size in bytes.
 
@@ -38,8 +40,10 @@ def format_size(size: int) -> str:
     """
     value = float(size)
     for unit in SIZE_UNITS[:-1]:
-        if value < 1024:
-            return f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
+        if unit == "B" and value < 1024:
+            return f"{value:.0f} {unit}"
+        if round(value, 1) < 1024:
+            return f"{value:.1f} {unit}"
         value /= 1024
 
     return f"{value:.1f} {SIZE_UNITS[-1]}"
@@ -50,15 +54,16 @@ def _line(label: str, value: str) -> str:
     return f"{label:<{LABEL_WIDTH}}{value}"
 
 
-def _files(count: int) -> str:
-    """Write a number of files, such as "1 file" or "1,250 files"."""
-    return f"{count:,} file" if count == 1 else f"{count:,} files"
+def _count(count: int, noun: str) -> str:
+    """Write a number with its noun, such as "1 file" or "1,250 files"."""
+    return f"{count:,} {noun}" if count == 1 else f"{count:,} {noun}s"
 
 
 def _sections(status: AppStatus) -> list[str]:
     """Return the text of each section: settings, folders, index and Ollama."""
     model_line = f"{status.embedding_model} ({_where_model_runs(status.ollama)})"
-    settings = [_line("Config", str(status.config_path)), _line("Model", model_line)]
+    config_note = "" if status.config_exists else " (not created yet, the defaults apply)"
+    settings = [_line("Config", f"{status.config_path}{config_note}"), _line("Model", model_line)]
     return [
         "\n".join(settings),
         "\n".join(_folder_lines(status)),
@@ -118,15 +123,17 @@ def _coverage_lines(coverage: FolderCoverage | None) -> list[str]:
     if coverage is None or not (coverage.files_in_folders or coverage.gone):
         return []
 
-    lines = [f"{INDENT}Indexed {coverage.indexed:,} of {_files(coverage.files_in_folders)} in the folders."]
+    lines = [f"{INDENT}Indexed {coverage.indexed:,} of {_count(coverage.files_in_folders, 'file')} in the folders."]
     if coverage.not_indexed:
+        not_indexed = _count(coverage.not_indexed, "file")
         lines.append(
-            f"{INDENT}{_files(coverage.not_indexed)} not indexed yet: new files, or files that ostra skips, such as "
-            "scanned PDFs. Run ostra index to add new files."
+            f"{INDENT}{not_indexed} not indexed yet: new files, or files that ostra skips, such as scanned PDFs. "
+            "Run ostra index to add new files."
         )
     if coverage.gone:
         pronoun = "it" if coverage.gone == 1 else "them"
-        lines.append(f"{INDENT}{_files(coverage.gone)} no longer in the folders. Run ostra index to remove {pronoun}.")
+        gone = _count(coverage.gone, "file")
+        lines.append(f"{INDENT}{gone} no longer in the folders. Run ostra index to remove {pronoun}.")
 
     return lines
 
@@ -136,8 +143,8 @@ def _model_index_lines(indexes: list[ModelIndexStatistics], current_model: str) 
     width = max((len(statistics.model_id) for statistics in indexes), default=0)
     lines = []
     for statistics in indexes:
-        files = f"{statistics.files:>7,} files"
-        chunks = f"{statistics.chunks:>9,} chunks"
+        files = f"{_count(statistics.files, 'file'):>13}"
+        chunks = f"{_count(statistics.chunks, 'chunk'):>16}"
         when = f"last indexed {_format_time(statistics.last_indexed)}" if statistics.last_indexed else "empty"
         mark = "  (current)" if statistics.model_id == current_model else ""
         lines.append(f"{INDENT}{statistics.model_id:<{width}} {files} {chunks}   {when}{mark}")
@@ -153,9 +160,8 @@ def _format_time(stored: str) -> str:
 def _ollama_lines(ollama: OllamaConnection, current_model: str) -> list[str]:
     """Write the Ollama address and whether the server answers and has the model."""
     header = _line("Ollama", ollama.base_url)
-    if ollama.model is None:
-        state = "Connected" if ollama.status.reachable else "Not reachable"
-        return [header, f"{INDENT}{state} (not needed by {current_model})"]
+    if ollama.status is None or ollama.model is None:
+        return [header, f"{INDENT}Not checked: {current_model} does not need Ollama."]
 
     if not ollama.status.reachable:
         return [header, f"{INDENT}Not reachable. {current_model} needs this server. {ollama.status.error}".rstrip()]

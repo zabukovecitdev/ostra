@@ -74,15 +74,6 @@ class FileSystemSource(DocumentSource):
             if _is_supported_file(file_path)
         ]
 
-    def count_documents(self) -> int | None:
-        """Count the files that stream_documents would read, without reading them.
-
-        Returns:
-            The number of supported files in the folders that exist. A PDF that turns out to have no text still
-            counts.
-        """
-        return len(self.file_paths())
-
     def owns(self, document: DocumentRecord) -> bool:
         """Decide whether the source is responsible for a stored file.
 
@@ -105,6 +96,15 @@ class FileSystemSource(DocumentSource):
                 return directory.is_dir()
 
         return self._owns_all_files
+
+    def count_documents(self) -> int | None:
+        """Count the files that stream_documents would read, without reading them.
+
+        Returns:
+            The number of supported files in the folders that exist. A PDF that turns out to have no text still
+            counts.
+        """
+        return len(self.file_paths())
 
     def _list_paths(self, directory: Path) -> list[Path]:
         """List the paths in a folder in sorted order.
