@@ -390,7 +390,9 @@ def test_print_status__missing_config_file__says_the_defaults_apply(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Note that the defaults apply when there is no config file."""
-    assert "/config.json (not created yet, the defaults apply)" in text_of(status_for(tmp_path / "ostra.db"), capsys)
+    expected = f"Config      {Path('/config.json')} (not created yet, the defaults apply)"
+
+    assert expected in text_of(status_for(tmp_path / "ostra.db"), capsys)
 
 
 @pytest.mark.parametrize(("size", "expected"), [(1023, "1023 B"), (1_048_575, "1.0 MB"), (1_048_524, "1023.9 KB")])
