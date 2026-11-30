@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Never
 
 import pytest
-from conftest import make_fake_model
+from conftest import WordTokenizer, make_fake_model
 from pdf_factory import make_pdf
 from test_search_picker import PickingPrompter
 
@@ -15,8 +15,12 @@ from ostra.cli.parser import build_parser
 from ostra.cli.search_output import MAX_SHORT_TEXT_CHARACTERS
 from ostra.cli.search_picker import QUIT
 from ostra.constants import NO_DIRECTORIES_MESSAGE
+from ostra.errors.ollama_unavailable_error import OllamaUnavailableError
 from ostra.models.app_config import AppConfig, FileConfig
+from ostra.models.embedding_model_registry import MXBAI_EMBED_LARGE
+from ostra.providers.embeddings.embedding_provider import EmbeddingProvider
 from ostra.services import index_session
+from ostra.services.embedding.embedding_model import EmbeddingModel
 
 NOTE = " ".join(f"word{number}" for number in range(200))
 
@@ -35,6 +39,14 @@ class AnswerPrompter:
         if self._answer is None:
             raise SetupCancelled
         return self._answer
+
+
+class UnavailableOllamaProvider(EmbeddingProvider):
+    """Fail like an Ollama provider whose server does not answer."""
+
+    def _embed(self, text: str) -> list[float]:
+        """Raise the error of a server that cannot be reached."""
+        raise OllamaUnavailableError("http://127.0.0.1:9", self._spec.model_id)
 
 
 @pytest.fixture(autouse=True)
@@ -524,6 +536,36 @@ def test_main__index_near_duplicate_detection_off__stores_the_copy_and_prints_no
         assert session.model_index.stored_digests(str(notes / "b.txt"))
 
 
+def test_main__search_ollama_unavailable__exits_with_message_naming_the_address(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """End the search with a message that names the Ollama address, not a traceback."""
+    _index_text(monkeypatch, tmp_path, "alpha beta\n")
+    _use_unavailable_ollama(monkeypatch)
+
+    with pytest.raises(SystemExit) as raised:
+        main.main(["search", "alpha", "--no-interactive"])
+
+    assert str(raised.value.code).startswith("Error: Ollama is not available at http://127.0.0.1:9.")
+    assert "mxbai-embed-large" in str(raised.value.code)
+
+
+def test_main__index_ollama_unavailable__exits_with_message_naming_the_address(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """End the indexing with the same message when the Ollama server does not answer."""
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    (notes / "a.txt").write_text("alpha beta\n")
+    monkeypatch.setattr(
+        main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[notes])
+    )
+    _use_unavailable_ollama(monkeypatch)
+
+    with pytest.raises(SystemExit, match="Ollama is not available at http://127.0.0.1:9"):
+        main.main(["index"])
+
+
 def _index_text(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> Path:
     """Index one text file into a SQLite database and return the path of the file."""
     notes = tmp_path / "notes"
@@ -564,3 +606,10 @@ def _pick_quit(monkeypatch: pytest.MonkeyPatch) -> PickingPrompter:
     prompter = PickingPrompter([QUIT])
     monkeypatch.setattr(commands, "QuestionaryPrompter", lambda: prompter)
     return prompter
+
+
+def _use_unavailable_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Replace the embedding model with one whose Ollama server does not answer."""
+    spec = MXBAI_EMBED_LARGE
+    model = EmbeddingModel(spec=spec, provider=UnavailableOllamaProvider(spec), tokenizer=WordTokenizer())
+    monkeypatch.setattr(index_session, "build_embedding_model", lambda config, model_id=None: model)
