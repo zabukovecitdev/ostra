@@ -354,7 +354,7 @@ def test_add_directory__folder_not_in_list__appends_it_and_keeps_other_settings(
 
     assert added
     values = json.loads(config_path.read_text())
-    assert (values["directories"], values["recursive"]) == (["/notes", "/work"], True)
+    assert (values["directories"], values["recursive"]) == ([str(Path("/notes")), str(Path("/work"))], True)
 
 
 def test_add_directory__folder_already_in_list__leaves_file_unchanged(tmp_path: Path) -> None:
@@ -388,4 +388,4 @@ def test_add_directory__file_missing__creates_it_with_the_folder(tmp_path: Path)
 
     add_directory(Path("/work"), config_path)
 
-    assert json.loads(config_path.read_text())["directories"] == ["/work"]
+    assert json.loads(config_path.read_text())["directories"] == [str(Path("/work"))]
