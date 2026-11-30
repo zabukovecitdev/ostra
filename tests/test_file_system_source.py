@@ -224,3 +224,14 @@ def test_owns__document_of_other_source__returns_false(tmp_path: Path) -> None:
     source = FileSystemSource(directories=[tmp_path], owns_all_files=True)
 
     assert not source.owns(stored(tmp_path / "a.txt", source="notes"))
+
+
+def test_file_paths__supported_files__lists_them_without_reading(tmp_path: Path) -> None:
+    """List the supported files in reading order and leave out other files and missing folders."""
+    (tmp_path / "b.txt").write_text("b")
+    (tmp_path / "a.pdf").write_bytes(b"not read")
+    (tmp_path / "c.docx").write_bytes(b"not supported")
+
+    paths = FileSystemSource([tmp_path, tmp_path / "missing"]).file_paths()
+
+    assert paths == [tmp_path / "a.pdf", tmp_path / "b.txt"]

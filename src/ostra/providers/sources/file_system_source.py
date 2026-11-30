@@ -59,20 +59,20 @@ class FileSystemSource(DocumentSource):
                 if document is not None:
                     yield document
 
-    def count_documents(self) -> int | None:
-        """Count the files that stream_documents would read, without reading them.
+    def file_paths(self) -> list[Path]:
+        """List the files that stream_documents would read, without reading them.
 
         Returns:
-            The number of supported files in the folders that exist. A PDF that turns out to have no text still
-            counts.
+            The supported files in the folders that exist, in the order stream_documents reads them. A PDF that
+            turns out to have no text is listed too.
         """
-        return sum(
-            1
+        return [
+            file_path
             for directory in self._directories
             if directory.is_dir()
             for file_path in self._list_paths(directory)
             if _is_supported_file(file_path)
-        )
+        ]
 
     def owns(self, document: DocumentRecord) -> bool:
         """Decide whether the source is responsible for a stored file.
@@ -96,6 +96,15 @@ class FileSystemSource(DocumentSource):
                 return directory.is_dir()
 
         return self._owns_all_files
+
+    def count_documents(self) -> int | None:
+        """Count the files that stream_documents would read, without reading them.
+
+        Returns:
+            The number of supported files in the folders that exist. A PDF that turns out to have no text still
+            counts.
+        """
+        return len(self.file_paths())
 
     def _list_paths(self, directory: Path) -> list[Path]:
         """List the paths in a folder in sorted order.

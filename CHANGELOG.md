@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). ost
 
 ### Added
 
+- `ostra status` shows the config file, the configured folders (marking the missing ones), the number of indexed files and chunks of each model with the time of the last indexing (the current model first), how many files in the folders are indexed, not indexed yet or no longer there, the size of the database, and the Ollama address with whether the server answers and has the model. It changes nothing, and does not create the database. `--json` prints the same overview for scripts.
 - PDF files are indexed. ostra reads their text layer with pypdfium2, page by page. A damaged, password-protected or scanned PDF is skipped with a warning and does not stop the run.
 - `ostra index` skips a new chunk that is almost the same as a stored chunk of another file. The chunk is not embedded and not stored. The run prints each skipped chunk under its file, with the matched file and the estimated similarity, and the count at the end. The detection uses MinHash signatures of 3-word shingles and LSH (`datasketch`). The signature of each stored chunk is kept in the database. The `near_duplicate_detection` and `near_duplicate_threshold` config keys control it. (#23)
 - The `wiki-v2` eval dataset: `wiki-v1` plus `ipcc_edited.txt`, a lightly edited copy of `ipcc.txt`, to test near-duplicate detection. The runs `v4-potion-wiki-v2` and `v5-potion-wiki-v2-near-duplicates` use it with the detection off and on. Eval run configs accept `near_duplicate_detection`. (#23)

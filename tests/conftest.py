@@ -29,6 +29,12 @@ def store(database_path: Path) -> Iterator[SqliteChunkStore]:
         yield opened
 
 
+@pytest.fixture
+def database_path(tmp_path: Path) -> Path:
+    """Provide the location of the SQLite database file for a test."""
+    return tmp_path / "ostra.db"
+
+
 def make_spec(
     model_id: str,
     dimensions: int,
@@ -67,12 +73,6 @@ class ConstantEmbeddingProvider(EmbeddingProvider):
     def _embed(self, text: str) -> list[float]:
         """Return a fixed vector."""
         return [0.5] * self._spec.dimensions
-
-
-@pytest.fixture
-def database_path(tmp_path: Path) -> Path:
-    """Provide the location of the SQLite database file for a test."""
-    return tmp_path / "ostra.db"
 
 
 def make_fake_model(spec: EmbeddingModelSpec = MXBAI_EMBED_LARGE) -> EmbeddingModel:

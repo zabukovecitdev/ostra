@@ -12,6 +12,7 @@ from ostra.cli.init.wizard import SetupResult, run_setup
 from ostra.cli.progress import ProgressReporter
 from ostra.cli.search_output import SearchOutputOptions, print_search_results
 from ostra.cli.search_picker import pick_and_open
+from ostra.cli.status_output import print_status
 from ostra.constants import NO_DIRECTORIES_MESSAGE
 from ostra.models.app_config import AppConfig
 from ostra.providers.sources.document_source import DocumentSource
@@ -23,6 +24,23 @@ from ostra.services.ingestion.document_cleanup import remove_missing_documents
 from ostra.services.ingestion.indexing_service import build_detector, run_indexing
 from ostra.services.ingestion.near_duplicate_detector import NearDuplicateDetector
 from ostra.services.ingestion.source_factory import build_sources
+from ostra.services.status_service import collect_status
+
+
+def apply_database_override(config: AppConfig, database: Path | None) -> AppConfig:
+    """Replace the database location of the config file with the one given on the command line.
+
+    Args:
+        config: The application settings.
+        database: The database file from the --database option, or None to keep the configured one.
+
+    Returns:
+        The settings with the database path of the option, or the unchanged settings.
+    """
+    if database is None:
+        return config
+
+    return config.model_copy(update={"database_path": database.expanduser()})
 
 
 def run_index(arguments: argparse.Namespace, config: AppConfig, session: IndexSession) -> None:
@@ -73,6 +91,20 @@ def run_init(arguments: argparse.Namespace) -> None:
         return
 
     _index_saved_settings(config_path)
+
+
+def run_status(arguments: argparse.Namespace) -> None:
+    """Print an overview of the settings, the index and the Ollama connection, without changing anything.
+
+    A missing config file is not created: the default settings and the OSTRA_ environment variables apply.
+
+    Args:
+        arguments: The parsed status arguments.
+    """
+    config_path = default_config_path()
+    settings = load_config(config_path) if config_path.is_file() else AppConfig()
+    config = apply_database_override(settings, arguments.database)
+    print_status(collect_status(config, config_path, model_id=arguments.model), as_json=arguments.json)
 
 
 def run_search(arguments: argparse.Namespace, config: AppConfig, session: IndexSession) -> None:

@@ -42,6 +42,18 @@ def build_embedding_model(config: AppConfig, model_id: str | None = None) -> Emb
     )
 
 
+def ollama_base_url(config: AppConfig) -> str:
+    """Return the address of the Ollama server: from the config file, else OLLAMA_BASE_URL, else the local default.
+
+    Args:
+        config: The application settings.
+
+    Returns:
+        The server address.
+    """
+    return config.ollama_base_url or OllamaSettings().base_url
+
+
 def ollama_settings(config: AppConfig) -> OllamaSettings:
     """Build the Ollama settings from the config file and the environment.
 
@@ -62,10 +74,7 @@ def ollama_settings(config: AppConfig) -> OllamaSettings:
             "Set embedding_model in the config file, or use the --model option."
         )
 
-    if config.ollama_base_url is None:
-        return OllamaSettings()
-
-    return OllamaSettings(base_url=config.ollama_base_url)
+    return OllamaSettings(base_url=ollama_base_url(config))
 
 
 def _build_ollama_provider(spec: EmbeddingModelSpec, config: AppConfig) -> EmbeddingProvider:
