@@ -1,5 +1,4 @@
 from pathlib import Path
-from typing import Any
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
@@ -20,23 +19,30 @@ class AppConfig(BaseSettings):
     selects that model for one run. A list setting such as OSTRA_DIRECTORIES takes a JSON list. Paths accept a leading ~
     for the home directory.
 
-    `near_duplicate_detection` skips a new chunk that is almost the same as a stored chunk of another document.
-    `near_duplicate_threshold` is the lowest estimated Jaccard similarity of the 3-word shingles that counts as a
-    near-duplicate.
+    Attributes:
+        database_path: The SQLite database file.
+        directories: The folders to index.
+        recursive: Index the files in the subfolders of the folders too. The --recursive option overrides it for one
+            run.
+        chunk_size_tokens: Tokens per chunk. None means the default chunk size of the embedding model.
+        chunk_overlap_tokens: Tokens that consecutive chunks share.
+        embedding_model: The embedding model. The model decides the provider: the default runs in the ostra process,
+            the Ollama models need a server.
+        ollama_base_url: The address of the Ollama server. None means the OLLAMA_BASE_URL environment variable or the
+            local default applies.
+        near_duplicate_detection: Skip a new chunk that is almost the same as a stored chunk of another document.
+        near_duplicate_threshold: The lowest estimated Jaccard similarity of the 3-word shingles that counts as a
+            near-duplicate.
     """
 
     model_config = SettingsConfigDict(env_prefix="OSTRA_", frozen=True, extra="ignore")
 
     database_path: Path = DEFAULT_DATABASE_PATH
     directories: list[Path] = Field(default_factory=list)
-    # Index the files in the subfolders of the folders too. The --recursive option overrides it for one run.
     recursive: bool = False
-    # None means the default chunk size of the embedding model.
     chunk_size_tokens: int | None = None
     chunk_overlap_tokens: int = DEFAULT_CHUNK_OVERLAP_TOKENS
-    # The model decides the provider: the default runs in the ostra process, the Ollama models need a server.
     embedding_model: str = DEFAULT_EMBEDDING_MODEL
-    # None means the OLLAMA_BASE_URL environment variable or the local default applies.
     ollama_base_url: str | None = None
     near_duplicate_detection: bool = True
     near_duplicate_threshold: float = DEFAULT_NEAR_DUPLICATE_THRESHOLD
@@ -52,20 +58,6 @@ class AppConfig(BaseSettings):
     ) -> tuple[PydanticBaseSettingsSource, ...]:
         """Let an environment variable override the values that the config file passes as keyword arguments."""
         return env_settings, init_settings
-
-    @classmethod
-    def from_file_values(cls, values: dict[str, Any]) -> AppConfig:
-        """Validate the values of a config file without the OSTRA_ environment variables.
-
-        The setup uses it, so that a temporary environment variable is not written into the config file.
-
-        Args:
-            values: The keys and values of the config file.
-
-        Returns:
-            The settings. A missing key takes its default value.
-        """
-        return _FileValuesConfig(**values)
 
     @field_validator("database_path")
     @classmethod
@@ -107,8 +99,13 @@ class AppConfig(BaseSettings):
         return embedding_model
 
 
-class _FileValuesConfig(AppConfig):
-    """Read the settings from the keyword arguments only, without the environment variables."""
+class FileConfig(AppConfig):
+    """Hold the settings exactly as the config file stores them, without the OSTRA_ environment variables.
+
+    Build it from keyword arguments, or from the text of a config file with model_validate_json. A missing setting
+    takes its default value. The setup and the default config file use it, so that a temporary environment variable
+    is not written into the config file.
+    """
 
     @classmethod
     def settings_customise_sources(

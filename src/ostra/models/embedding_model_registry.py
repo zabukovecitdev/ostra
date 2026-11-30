@@ -4,13 +4,9 @@ from types import MappingProxyType
 from ostra.enums.embedding_provider_name import EmbeddingProviderName
 from ostra.models.embedding_model_spec import EmbeddingModelSpec
 
-# The default runs in the ostra process on the CPU, so that indexing works right after installation.
 DEFAULT_EMBEDDING_MODEL = "potion-multilingual-128m"
+"""The default runs in the ostra process on the CPU, so that indexing works right after installation."""
 
-# A static model: each token has a fixed vector, and the text vector is their mean. It needs no GPU and embeds
-# hundreds of chunks per second on a CPU. It supports more than 100 languages. FastEmbed cuts the input at 512
-# tokens, and the tokenizer adds no special tokens. The chunk size default is the same as for the Ollama models,
-# so that the results of the models compare fairly.
 POTION_MULTILINGUAL_128M = EmbeddingModelSpec(
     model_id="potion-multilingual-128m",
     provider=EmbeddingProviderName.FASTEMBED,
@@ -21,8 +17,12 @@ POTION_MULTILINGUAL_128M = EmbeddingModelSpec(
     default_chunk_size_tokens=510,
     tokenizer_file="potion-multilingual-128M/tokenizer.json",
 )
+"""A static model: each token has a fixed vector, and the text vector is their mean. It needs no GPU and embeds hundreds
+of chunks per second on a CPU. It supports more than 100 languages. FastEmbed cuts the input at 512 tokens, and the
+tokenizer adds no special tokens. The chunk size default is the same as for the Ollama models, so that the results of
+the models compare fairly.
+"""
 
-# The model accepts 512 tokens. Two of them are the special tokens [CLS] and [SEP].
 MXBAI_EMBED_LARGE = EmbeddingModelSpec(
     model_id="mxbai-embed-large",
     provider=EmbeddingProviderName.OLLAMA,
@@ -33,9 +33,8 @@ MXBAI_EMBED_LARGE = EmbeddingModelSpec(
     default_chunk_size_tokens=510,
     tokenizer_file="mxbai-embed-large-v1/tokenizer.json",
 )
+"""The model accepts 512 tokens. Two of them are the special tokens [CLS] and [SEP]."""
 
-# The model accepts 8192 tokens, and it has the special tokens <s> and </s>. It supports more than 100 languages.
-# The chunk size default is the same as for mxbai-embed-large, so that the results of both models compare fairly.
 BGE_M3 = EmbeddingModelSpec(
     model_id="bge-m3",
     provider=EmbeddingProviderName.OLLAMA,
@@ -46,6 +45,9 @@ BGE_M3 = EmbeddingModelSpec(
     default_chunk_size_tokens=510,
     tokenizer_file="bge-m3/tokenizer.json",
 )
+"""The model accepts 8192 tokens, and it has the special tokens <s> and </s>. It supports more than 100 languages. The
+chunk size default is the same as for mxbai-embed-large, so that the results of both models compare fairly.
+"""
 
 EMBEDDING_MODELS: Mapping[str, EmbeddingModelSpec] = MappingProxyType(
     {spec.model_id: spec for spec in (POTION_MULTILINGUAL_128M, MXBAI_EMBED_LARGE, BGE_M3)}

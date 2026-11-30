@@ -2,13 +2,9 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-# A validator returns an error message for an answer it rejects, or None for an answer it accepts.
 Validator = Callable[[str], str | None]
+"""A validator returns an error message for an answer it rejects, or None for an answer it accepts."""
 IntegerValidator = Callable[[int], str | None]
-
-
-class SetupCancelled(Exception):
-    """The user stopped the setup before it saved anything."""
 
 
 @dataclass(frozen=True)
@@ -27,24 +23,24 @@ class Prompter(ABC):
     Each method raises SetupCancelled when the user stops the setup, for example with Ctrl-C.
     """
 
-    # False when no person answers, so that a step does not wait for a decision that never comes.
     interactive = True
-
-    @abstractmethod
-    def select(self, message: str, choices: Sequence[Choice], default: str | None = None) -> str:
-        """Let the user pick one choice and return its value."""
+    """False when no person answers, so that a step does not wait for a decision that never comes."""
 
     @abstractmethod
     def text(self, message: str, default: str = "", validate: Validator | None = None) -> str:
         """Ask for a line of text."""
 
     @abstractmethod
-    def path(self, message: str, default: str = "", validate: Validator | None = None) -> str:
-        """Ask for a file or folder path, with completion where the terminal supports it."""
-
-    @abstractmethod
     def confirm(self, message: str, default: bool = True) -> bool:
         """Ask a yes or no question."""
+
+    @abstractmethod
+    def select(self, message: str, choices: Sequence[Choice], default: str | None = None) -> str:
+        """Let the user pick one choice and return its value."""
+
+    @abstractmethod
+    def path(self, message: str, default: str = "", validate: Validator | None = None) -> str:
+        """Ask for a file or folder path, with completion where the terminal supports it."""
 
     def integer(self, message: str, default: int, validate: IntegerValidator | None = None) -> int:
         """Ask for a whole number.
@@ -69,23 +65,27 @@ class Prompter(ABC):
         return int(self.text(message, default=str(default), validate=check))
 
 
+class SetupCancelled(Exception):
+    """The user stopped the setup before it saved anything."""
+
+
 class DefaultsPrompter(Prompter):
     """Answer every question with its default, for a setup without questions."""
 
     interactive = False
 
-    def select(self, message: str, choices: Sequence[Choice], default: str | None = None) -> str:
-        """Return the default choice, or the first choice when there is no default."""
-        return default if default is not None else choices[0].value
-
     def text(self, message: str, default: str = "", validate: Validator | None = None) -> str:
         """Return the default text."""
         return default
 
-    def path(self, message: str, default: str = "", validate: Validator | None = None) -> str:
-        """Return the default path."""
-        return default
-
     def confirm(self, message: str, default: bool = True) -> bool:
         """Return the default answer."""
+        return default
+
+    def select(self, message: str, choices: Sequence[Choice], default: str | None = None) -> str:
+        """Return the default choice, or the first choice when there is no default."""
+        return default if default is not None else choices[0].value
+
+    def path(self, message: str, default: str = "", validate: Validator | None = None) -> str:
+        """Return the default path."""
         return default

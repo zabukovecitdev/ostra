@@ -15,6 +15,33 @@ from ostra.providers.tokenizers.hugging_face_tokenizer import HuggingFaceTokeniz
 from ostra.services.embedding.embedding_model import EmbeddingModel
 
 
+def build_embedding_model(config: AppConfig, model_id: str | None = None) -> EmbeddingModel:
+    """Build the embedding model that the config file selects, or the model that is named.
+
+    The model decides the provider: each model in the registry names the service that runs it.
+
+    Args:
+        config: The application settings.
+        model_id: The ID of the model to build. None means the model of the config file.
+
+    Returns:
+        The embedding model with its provider and tokenizer.
+
+    Raises:
+        ValueError: When the provider or the model is not supported.
+    """
+    spec = get_model_spec(model_id or config.embedding_model)
+    build_provider = PROVIDER_BUILDERS.get(spec.provider)
+    if build_provider is None:
+        raise ValueError(f"Embedding provider is not supported. Provider={spec.provider.value}")
+
+    return EmbeddingModel(
+        spec=spec,
+        provider=build_provider(spec, config),
+        tokenizer=HuggingFaceTokenizer(spec.tokenizer_file),
+    )
+
+
 def ollama_settings(config: AppConfig) -> OllamaSettings:
     """Build the Ollama settings from the config file and the environment.
 
@@ -67,7 +94,6 @@ def _build_fastembed_provider(spec: EmbeddingModelSpec, config: AppConfig) -> Em
     return FastEmbedEmbeddingProvider(spec, MODEL_CACHE_DIRECTORY)
 
 
-# A new provider is one new builder here and one new name in EmbeddingProviderName.
 PROVIDER_BUILDERS: Mapping[EmbeddingProviderName, Callable[[EmbeddingModelSpec, AppConfig], EmbeddingProvider]] = (
     MappingProxyType(
         {
@@ -76,30 +102,4 @@ PROVIDER_BUILDERS: Mapping[EmbeddingProviderName, Callable[[EmbeddingModelSpec, 
         }
     )
 )
-
-
-def build_embedding_model(config: AppConfig, model_id: str | None = None) -> EmbeddingModel:
-    """Build the embedding model that the config file selects, or the model that is named.
-
-    The model decides the provider: each model in the registry names the service that runs it.
-
-    Args:
-        config: The application settings.
-        model_id: The ID of the model to build. None means the model of the config file.
-
-    Returns:
-        The embedding model with its provider and tokenizer.
-
-    Raises:
-        ValueError: When the provider or the model is not supported.
-    """
-    spec = get_model_spec(model_id or config.embedding_model)
-    build_provider = PROVIDER_BUILDERS.get(spec.provider)
-    if build_provider is None:
-        raise ValueError(f"Embedding provider is not supported. Provider={spec.provider.value}")
-
-    return EmbeddingModel(
-        spec=spec,
-        provider=build_provider(spec, config),
-        tokenizer=HuggingFaceTokenizer(spec.tokenizer_file),
-    )
+"""A new provider is one new builder here and one new name in EmbeddingProviderName."""

@@ -10,7 +10,9 @@ from ostra.models.embedding_model_registry import MXBAI_EMBED_LARGE
 from ostra.repositories.sqlite.sqlite_chunk_store import SqliteChunkStore
 
 
-def test_model_index__legacy_index_opened_for_writing__stores_fingerprint(tmp_path: Path, monkeypatch):
+def test_model_index__legacy_index_opened_for_writing__stores_fingerprint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Stamp the legacy index with the fingerprint of mxbai on the first write open, and refuse other settings later."""
     database_path = tmp_path / "ostra.db"
     build_legacy_database(database_path, tmp_path, monkeypatch)
@@ -22,7 +24,7 @@ def test_model_index__legacy_index_opened_for_writing__stores_fingerprint(tmp_pa
             store.model_index(other, create=True)
 
 
-def test_model_index__index_created__has_own_vector_table_with_model_dimensions(tmp_path: Path):
+def test_model_index__index_created__has_own_vector_table_with_model_dimensions(tmp_path: Path) -> None:
     """Create a vector table that has the dimensions of the new model."""
     with SqliteChunkStore.open(tmp_path / "ostra.db") as store:
         store.model_index(make_spec("small", 3), create=True)

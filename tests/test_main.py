@@ -1,6 +1,7 @@
 import json
 import logging
 from pathlib import Path
+from typing import Never
 
 import pytest
 from conftest import make_fake_model
@@ -14,19 +15,37 @@ from ostra.cli.parser import build_parser
 from ostra.cli.search_output import MAX_SHORT_TEXT_CHARACTERS
 from ostra.cli.search_picker import QUIT
 from ostra.constants import NO_DIRECTORIES_MESSAGE
-from ostra.models.app_config import AppConfig
+from ostra.models.app_config import AppConfig, FileConfig
 from ostra.services import index_session
+
+NOTE = " ".join(f"word{number}" for number in range(200))
+
+
+class AnswerPrompter:
+    """Answer the index question with a fixed answer, or press Ctrl-C."""
+
+    interactive = True
+
+    def __init__(self, answer: bool | None) -> None:
+        self._answer = answer
+        self.questions: list[str] = []
+
+    def confirm(self, message: str, default: bool = True) -> bool:
+        self.questions.append(message)
+        if self._answer is None:
+            raise SetupCancelled
+        return self._answer
 
 
 @pytest.fixture(autouse=True)
-def fake_embedding_model(monkeypatch: pytest.MonkeyPatch):
+def fake_embedding_model(monkeypatch: pytest.MonkeyPatch) -> None:
     """Replace the embedding model that main creates with the fake model for every test."""
     monkeypatch.setattr(index_session, "build_embedding_model", lambda config, model_id=None: make_fake_model())
 
 
 def test_main__database_ready__prints_message(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-):
+) -> None:
     """Print that the database is ready and create the database file."""
     database_path = tmp_path / "ostra.db"
     monkeypatch.setattr(main, "load_config", lambda: AppConfig(database_path=database_path, directories=[]))
@@ -37,7 +56,7 @@ def test_main__database_ready__prints_message(
     assert database_path.is_file()
 
 
-def test_main__started__configures_info_logging(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+def test_main__started__configures_info_logging(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Configure INFO logging when the application starts."""
     basic_config_calls: list[dict] = []
     monkeypatch.setattr(logging, "basicConfig", lambda **kwargs: basic_config_calls.append(kwargs))
@@ -50,7 +69,7 @@ def test_main__started__configures_info_logging(monkeypatch: pytest.MonkeyPatch,
 
 def test_main__directories_have_files__prints_no_chunk_text(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-):
+) -> None:
     """Print no text of the indexed files, because the progress bar shows the progress instead."""
     notes = tmp_path / "notes"
     notes.mkdir()
@@ -66,7 +85,7 @@ def test_main__directories_have_files__prints_no_chunk_text(
 
 def test_main__search_flag__prints_stored_chunk_with_its_file(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-):
+) -> None:
     """Print the stored chunk and its file path when the search flag is given."""
     notes = tmp_path / "notes"
     notes.mkdir()
@@ -84,7 +103,7 @@ def test_main__search_flag__prints_stored_chunk_with_its_file(
     assert "alpha beta" in output
 
 
-def test_main__search_flag_without_limit__uses_default_limit():
+def test_main__search_flag_without_limit__uses_default_limit() -> None:
     """Use five as the default number of chunks for a search."""
     arguments = build_parser().parse_args(["search", "alpha"])
 
@@ -93,7 +112,7 @@ def test_main__search_flag_without_limit__uses_default_limit():
 
 def test_main__directory_flag__processes_given_folder_instead_of_config(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-):
+) -> None:
     """Index the folder from the directory flag and skip the configured folders."""
     configured = tmp_path / "configured"
     given = tmp_path / "given"
@@ -112,7 +131,7 @@ def test_main__directory_flag__processes_given_folder_instead_of_config(
     assert indexed_directories == [[given]]
 
 
-def test_main__directory_flag_repeated__processes_every_folder(tmp_path: Path):
+def test_main__directory_flag_repeated__processes_every_folder(tmp_path: Path) -> None:
     """Keep every folder when the directory flag is repeated."""
     arguments = build_parser().parse_args(["index", "--directory", "/data/one", "--directory", "~/two"])
 
@@ -121,10 +140,10 @@ def test_main__directory_flag_repeated__processes_every_folder(tmp_path: Path):
 
 def test_main__no_command__prints_help_and_does_not_load_config(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-):
+) -> None:
     """Print the help and skip the database when no command is given."""
 
-    def fail_if_called():
+    def fail_if_called() -> Never:
         raise AssertionError("load_config must not run without a command")
 
     monkeypatch.setattr(main, "load_config", fail_if_called)
@@ -134,22 +153,9 @@ def test_main__no_command__prints_help_and_does_not_load_config(
     assert "COMMAND" in capsys.readouterr().out
 
 
-def _index_text(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> Path:
-    """Index one text file into a SQLite database and return the path of the file."""
-    notes = tmp_path / "notes"
-    notes.mkdir()
-    file_path = notes / "a.txt"
-    file_path.write_text(text)
-    monkeypatch.setattr(
-        main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[notes])
-    )
-    main.main(["index"])
-    return file_path
-
-
 def test_main__search__prints_only_results_without_database_status(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-):
+) -> None:
     """Print the similarity, the file and the text of each result, without the database status line."""
     file_path = _index_text(monkeypatch, tmp_path, "alpha beta\n")
     capsys.readouterr()
@@ -161,7 +167,7 @@ def test_main__search__prints_only_results_without_database_status(
 
 def test_main__search_no_stored_chunks__prints_no_matching_chunks(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-):
+) -> None:
     """Print a message when the search finds no stored chunks."""
     monkeypatch.setattr(main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[]))
 
@@ -172,7 +178,7 @@ def test_main__search_no_stored_chunks__prints_no_matching_chunks(
 
 def test_main__search_long_text__prints_shortened_text_with_ellipsis(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-):
+) -> None:
     """Shorten a chunk text longer than 300 characters and end it with an ellipsis."""
     _index_text(monkeypatch, tmp_path, " ".join(["word"] * 600))
     capsys.readouterr()
@@ -186,7 +192,7 @@ def test_main__search_long_text__prints_shortened_text_with_ellipsis(
 
 def test_main__search_full_flag__prints_whole_chunk_text(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-):
+) -> None:
     """Print the whole chunk text, without shortening, when the full flag is given."""
     _index_text(monkeypatch, tmp_path, " ".join(["word"] * 600))
     capsys.readouterr()
@@ -200,7 +206,7 @@ def test_main__search_full_flag__prints_whole_chunk_text(
 
 def test_main__search_max_distance_below_distance__hides_all_chunks(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-):
+) -> None:
     """Hide every chunk when the largest accepted distance is below the distance of the match."""
     _index_text(monkeypatch, tmp_path, "alpha beta\n")
     capsys.readouterr()
@@ -212,7 +218,7 @@ def test_main__search_max_distance_below_distance__hides_all_chunks(
 
 def test_main__search_max_distance_above_distance__keeps_chunk(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-):
+) -> None:
     """Keep the chunk when its distance is within the accepted maximum."""
     file_path = _index_text(monkeypatch, tmp_path, "alpha beta\n")
     capsys.readouterr()
@@ -224,7 +230,7 @@ def test_main__search_max_distance_above_distance__keeps_chunk(
 
 def test_main__search_json_flag__prints_list_with_full_text(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-):
+) -> None:
     """Print the results as a JSON list that holds the file path, the scores and the full text."""
     file_path = _index_text(monkeypatch, tmp_path, " ".join(["word"] * 600))
     capsys.readouterr()
@@ -238,16 +244,9 @@ def test_main__search_json_flag__prints_list_with_full_text(
     assert len(chunks[0]["text"]) > MAX_SHORT_TEXT_CHARACTERS
 
 
-def _pick_quit(monkeypatch: pytest.MonkeyPatch) -> PickingPrompter:
-    """Answer the file list of the search with Quit, and return the prompter to inspect its questions."""
-    prompter = PickingPrompter([QUIT])
-    monkeypatch.setattr(commands, "QuestionaryPrompter", lambda: prompter)
-    return prompter
-
-
 def test_main__search_interactive_flag__lists_files_to_open(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-):
+) -> None:
     """List each matching file once, instead of printing the chunks, when --interactive is given."""
     file_path = _index_text(monkeypatch, tmp_path, " ".join(["word"] * 600))
     capsys.readouterr()
@@ -261,7 +260,7 @@ def test_main__search_interactive_flag__lists_files_to_open(
 
 def test_main__search_in_terminal__lists_files_to_open(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-):
+) -> None:
     """List the files without a flag when a person runs the search in a terminal."""
     _index_text(monkeypatch, tmp_path, "alpha beta\n")
     prompter = _pick_quit(monkeypatch)
@@ -275,7 +274,7 @@ def test_main__search_in_terminal__lists_files_to_open(
 @pytest.mark.parametrize("flags", [["--full"], ["--json"], ["--no-interactive"], ["--interactive", "--json"]])
 def test_main__search_in_terminal_with_print_flag__prints_chunks(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, flags: list[str]
-):
+) -> None:
     """Print the chunks in a terminal when --full, --json or --no-interactive asks for them."""
     _index_text(monkeypatch, tmp_path, "alpha beta\n")
     capsys.readouterr()
@@ -288,7 +287,7 @@ def test_main__search_in_terminal_with_print_flag__prints_chunks(
     assert "alpha beta" in capsys.readouterr().out
 
 
-def test_main__search_max_distance_option__parses_float():
+def test_main__search_max_distance_option__parses_float() -> None:
     """Read the maximum distance as a number."""
     arguments = build_parser().parse_args(["search", "alpha", "--max-distance", "0.4"])
 
@@ -297,7 +296,7 @@ def test_main__search_max_distance_option__parses_float():
 
 def test_main__index_without_directories__prints_hint(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-):
+) -> None:
     """Tell the user to add folders when neither the config nor the command line names any."""
     monkeypatch.setattr(main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db"))
 
@@ -306,7 +305,7 @@ def test_main__index_without_directories__prints_hint(
     assert NO_DIRECTORIES_MESSAGE in capsys.readouterr().out
 
 
-def test_main__positional_folders__are_combined_with_directory_flag():
+def test_main__positional_folders__are_combined_with_directory_flag() -> None:
     """Keep the positional folders first, then the folders from the directory flag."""
     arguments = build_parser().parse_args(["index", "/data/one", "~/two", "--directory", "/data/three"])
 
@@ -314,7 +313,7 @@ def test_main__positional_folders__are_combined_with_directory_flag():
     assert arguments.directory == [Path("/data/three")]
 
 
-def test_main__positional_folder_with_recursive__parses_both():
+def test_main__positional_folder_with_recursive__parses_both() -> None:
     """Accept the recursive flag after a positional folder."""
     arguments = build_parser().parse_args(["index", "/data/notes", "--recursive"])
 
@@ -322,17 +321,17 @@ def test_main__positional_folder_with_recursive__parses_both():
     assert arguments.recursive is True
 
 
-def test_main__no_recursive_flag__overrides_config(monkeypatch: pytest.MonkeyPatch):
+def test_main__no_recursive_flag__overrides_config(monkeypatch: pytest.MonkeyPatch) -> None:
     """Parse --no-recursive as False and leave the option unset when it is not given."""
     assert build_parser().parse_args(["index", "--no-recursive"]).recursive is False
     assert build_parser().parse_args(["index"]).recursive is None
 
 
-def test_main__init__runs_setup_without_opening_the_index(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+def test_main__init__runs_setup_without_opening_the_index(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Run the setup and skip load_config and the index, which the setup does not need."""
     setup_calls = []
 
-    def fail_if_called():
+    def fail_if_called() -> Never:
         raise AssertionError("load_config must not run for init")
 
     monkeypatch.setattr(main, "load_config", fail_if_called)
@@ -348,7 +347,7 @@ def test_main__init__runs_setup_without_opening_the_index(monkeypatch: pytest.Mo
     assert setup_calls == [tmp_path / "config.json"]
 
 
-def test_main__init_without_terminal__exits_with_hint(monkeypatch: pytest.MonkeyPatch):
+def test_main__init_without_terminal__exits_with_hint(monkeypatch: pytest.MonkeyPatch) -> None:
     """Stop with a hint when the input is not a terminal and --defaults is not given."""
     monkeypatch.setattr(commands.sys.stdin, "isatty", lambda: False)
 
@@ -358,7 +357,7 @@ def test_main__init_without_terminal__exits_with_hint(monkeypatch: pytest.Monkey
 
 def test_main__init_defaults__writes_config_and_does_not_index(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-):
+) -> None:
     """Write the config file with the given folder, index nothing and remind the user to run ostra index."""
     config_path = tmp_path / "config.json"
     notes = tmp_path / "notes"
@@ -372,54 +371,16 @@ def test_main__init_defaults__writes_config_and_does_not_index(
     assert "Run ostra index to apply the changes (folders)." in capsys.readouterr().out
 
 
-class AnswerPrompter:
-    """Answer the index question with a fixed answer, or press Ctrl-C."""
-
-    interactive = True
-
-    def __init__(self, answer: bool | None):
-        self._answer = answer
-        self.questions: list[str] = []
-
-    def confirm(self, message: str, default: bool = True) -> bool:
-        self.questions.append(message)
-        if self._answer is None:
-            raise SetupCancelled
-        return self._answer
-
-
-def _run_init_with_folder(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, answer: bool | None, changes: tuple[str, ...] = ("folders",)
-) -> AnswerPrompter:
-    """Run ostra init with a setup that saves one folder and reports the changes, and answer the index question."""
-    config_path = tmp_path / "config.json"
-    notes = tmp_path / "notes"
-    notes.mkdir()
-    (notes / "a.txt").write_text("alpha beta\n")
-    config_path.write_text(json.dumps({"directories": [str(notes)], "database_path": str(tmp_path / "file.db")}))
-    monkeypatch.setattr(commands.sys.stdin, "isatty", lambda: True)
-    prompter = AnswerPrompter(answer)
-    monkeypatch.setattr(commands, "QuestionaryPrompter", lambda: prompter)
-    monkeypatch.setattr(commands, "default_config_path", lambda: config_path)
-    monkeypatch.setattr(
-        commands,
-        "run_setup",
-        lambda prompter, path, directories: SetupResult(
-            AppConfig.from_file_values(json.loads(path.read_text())), changes
-        ),
-    )
-    main.main(["init"])
-    return prompter
-
-
-def test_main__init_ctrl_c_at_index_question__returns_quietly(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+def test_main__init_ctrl_c_at_index_question__returns_quietly(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Return without a traceback when the user presses Ctrl-C after the settings are saved."""
     _run_init_with_folder(monkeypatch, tmp_path, answer=None)
 
     assert not (tmp_path / "file.db").exists()
 
 
-def test_main__init_index_now__uses_environment_like_ostra_index(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+def test_main__init_index_now__uses_environment_like_ostra_index(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     """Index into the database of OSTRA_DATABASE_PATH, as ostra index and ostra search do."""
     monkeypatch.setenv("OSTRA_DATABASE_PATH", str(tmp_path / "env.db"))
 
@@ -431,10 +392,10 @@ def test_main__init_index_now__uses_environment_like_ostra_index(monkeypatch: py
 
 def test_main__init_index_now_server_down__prints_message(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-):
+) -> None:
     """Print a short message instead of a traceback when the embedding server cannot be reached."""
 
-    def refuse(**kwargs):
+    def refuse(**kwargs: object) -> Never:
         raise ConnectionError("Failed to connect to Ollama.")
 
     monkeypatch.setattr(commands, "run_indexing", refuse)
@@ -444,7 +405,7 @@ def test_main__init_index_now_server_down__prints_message(
     assert "Indexing stopped: Failed to connect to Ollama." in capsys.readouterr().out
 
 
-def test_main__init_defaults_invalid_config__exits_with_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+def test_main__init_defaults_invalid_config__exits_with_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Exit with an error status when --defaults cannot read the existing config file."""
     config_path = tmp_path / "config.json"
     config_path.write_text("not json")
@@ -457,7 +418,7 @@ def test_main__init_defaults_invalid_config__exits_with_error(monkeypatch: pytes
     assert config_path.read_text() == "not json"
 
 
-def test_main__init_nothing_changed__asks_no_index_question(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+def test_main__init_nothing_changed__asks_no_index_question(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Ask nothing and index nothing when no change needs indexing."""
     prompter = _run_init_with_folder(monkeypatch, tmp_path, answer=True, changes=())
 
@@ -467,7 +428,7 @@ def test_main__init_nothing_changed__asks_no_index_question(monkeypatch: pytest.
 
 def test_main__init_index_declined__prints_reminder(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-):
+) -> None:
     """Remind the user to run ostra index, and warn that the new model finds nothing until then."""
     _run_init_with_folder(monkeypatch, tmp_path, answer=False, changes=("model", "chunk size"))
 
@@ -479,7 +440,7 @@ def test_main__init_index_declined__prints_reminder(
 
 def test_main__init_invalid_environment_value__prints_message(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-):
+) -> None:
     """Print a short message instead of a traceback when an OSTRA_ variable is not valid."""
     monkeypatch.setenv("OSTRA_CHUNK_SIZE_TOKENS", "abc")
 
@@ -492,7 +453,7 @@ def test_main__init_invalid_environment_value__prints_message(
 
 def test_main__init_missing_directory__exits_with_status_2_and_saves_nothing(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-):
+) -> None:
     """Stop before any question when a --directory path is not a folder."""
     config_path = tmp_path / "config.json"
     monkeypatch.setattr(commands, "default_config_path", lambda: config_path)
@@ -507,7 +468,7 @@ def test_main__init_missing_directory__exits_with_status_2_and_saves_nothing(
 
 def test_main__pdf_in_folder__indexed_and_found_by_search(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-):
+) -> None:
     """Index the text of a PDF file and find it with a search."""
     notes = tmp_path / "notes"
     notes.mkdir()
@@ -525,12 +486,9 @@ def test_main__pdf_in_folder__indexed_and_found_by_search(
     assert "alpha beta" in output
 
 
-NOTE = " ".join(f"word{number}" for number in range(200))
-
-
 def test_main__index_folder_with_near_duplicate__prints_chunk_and_summary(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-):
+) -> None:
     """Print each skipped near-duplicate chunk under its file, and the count at the end of the run."""
     notes = tmp_path / "notes"
     notes.mkdir()
@@ -550,7 +508,7 @@ def test_main__index_folder_with_near_duplicate__prints_chunk_and_summary(
 
 def test_main__index_near_duplicate_detection_off__stores_the_copy_and_prints_no_summary(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-):
+) -> None:
     """Store both files and print nothing about near-duplicates when the detection is off."""
     notes = tmp_path / "notes"
     notes.mkdir()
@@ -564,3 +522,45 @@ def test_main__index_near_duplicate_detection_off__stores_the_copy_and_prints_no
     assert capsys.readouterr().out == "Database ready.\n"
     with index_session.open_index(config) as session:
         assert session.model_index.stored_digests(str(notes / "b.txt"))
+
+
+def _index_text(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> Path:
+    """Index one text file into a SQLite database and return the path of the file."""
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    file_path = notes / "a.txt"
+    file_path.write_text(text)
+    monkeypatch.setattr(
+        main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[notes])
+    )
+    main.main(["index"])
+    return file_path
+
+
+def _run_init_with_folder(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, answer: bool | None, changes: tuple[str, ...] = ("folders",)
+) -> AnswerPrompter:
+    """Run ostra init with a setup that saves one folder and reports the changes, and answer the index question."""
+    config_path = tmp_path / "config.json"
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    (notes / "a.txt").write_text("alpha beta\n")
+    config_path.write_text(json.dumps({"directories": [str(notes)], "database_path": str(tmp_path / "file.db")}))
+    monkeypatch.setattr(commands.sys.stdin, "isatty", lambda: True)
+    prompter = AnswerPrompter(answer)
+    monkeypatch.setattr(commands, "QuestionaryPrompter", lambda: prompter)
+    monkeypatch.setattr(commands, "default_config_path", lambda: config_path)
+    monkeypatch.setattr(
+        commands,
+        "run_setup",
+        lambda prompter, path, directories: SetupResult(FileConfig.model_validate_json(path.read_text()), changes),
+    )
+    main.main(["init"])
+    return prompter
+
+
+def _pick_quit(monkeypatch: pytest.MonkeyPatch) -> PickingPrompter:
+    """Answer the file list of the search with Quit, and return the prompter to inspect its questions."""
+    prompter = PickingPrompter([QUIT])
+    monkeypatch.setattr(commands, "QuestionaryPrompter", lambda: prompter)
+    return prompter

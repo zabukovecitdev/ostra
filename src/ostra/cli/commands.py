@@ -75,50 +75,22 @@ def run_init(arguments: argparse.Namespace) -> None:
     _index_saved_settings(config_path)
 
 
-def _require_folders(folders: list[Path]) -> None:
-    """Stop before any question when a --directory path is not an existing folder.
-
-    Raises:
-        SystemExit: With status 2, as for any other invalid option, naming the paths.
-    """
-    missing = [str(folder) for folder in folders if not folder.expanduser().is_dir()]
-    if missing:
-        print(f"ostra init: not an existing folder: {', '.join(missing)}", file=sys.stderr)
-        raise SystemExit(2)
-
-
-def _confirm_index(prompter: Prompter) -> bool:
-    """Ask whether to index now. Ctrl-C counts as no, because the settings are already saved."""
-    try:
-        return prompter.confirm("Index now to apply the changes?", default=True)
-    except SetupCancelled:
-        return False
-
-
-def _print_index_reminder(result: SetupResult) -> None:
-    """Tell the user to run ostra index, and why searches may find nothing until then."""
-    print(f"Run ostra index to apply the changes ({', '.join(result.index_changes)}).")
-    if result.model_changed:
-        print("Searches with the new model find nothing until then.")
-
-
-def _index_saved_settings(config_path: Path) -> None:
-    """Index the configured folders with the saved settings, and report a failure without a traceback.
-
-    The settings are read with load_config, so that the OSTRA_ environment variables apply as they do for
-    ostra index and ostra search.
+def run_search(arguments: argparse.Namespace, config: AppConfig, session: IndexSession) -> None:
+    """Search the index: list the matching files to open, or print the closest chunks, nearest first.
 
     Args:
-        config_path: The saved config file.
+        arguments: The parsed search arguments.
+        config: The application settings.
+        session: The open embedding model and its index.
     """
-    try:
-        config = load_config(config_path)
-        with open_index(config, create=True) as session:
-            _index_with_progress(config, session, build_sources(config))
-    except (ConnectionError, httpx.HTTPError, ResponseError) as error:
-        print(f"Indexing stopped: {error}\nCheck the Ollama server, then run ostra index.")
-    except (ValueError, sqlite3.Error) as error:
-        print(f"Indexing stopped: {error}\nFix the problem, then run ostra index.")
+    service = ChunkSearchService(embedding_provider=session.embedding_model.provider, model_index=session.model_index)
+    if _should_pick(arguments):
+        files = service.search_files(query=arguments.query, limit=arguments.limit, max_distance=arguments.max_distance)
+        pick_and_open(files, QuestionaryPrompter())
+        return
+
+    matches = service.search(query=arguments.query, limit=arguments.limit, max_distance=arguments.max_distance)
+    print_search_results(matches, SearchOutputOptions(full_text=arguments.full, as_json=arguments.json))
 
 
 def _index_with_progress(
@@ -179,6 +151,57 @@ def _run_indexing(
     )
 
 
+def _count(number: int, noun: str) -> str:
+    """Write a count with its noun, plural when the count is not 1."""
+    return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
+
+
+def _require_folders(folders: list[Path]) -> None:
+    """Stop before any question when a --directory path is not an existing folder.
+
+    Raises:
+        SystemExit: With status 2, as for any other invalid option, naming the paths.
+    """
+    missing = [str(folder) for folder in folders if not folder.expanduser().is_dir()]
+    if missing:
+        print(f"ostra init: not an existing folder: {', '.join(missing)}", file=sys.stderr)
+        raise SystemExit(2)
+
+
+def _confirm_index(prompter: Prompter) -> bool:
+    """Ask whether to index now. Ctrl-C counts as no, because the settings are already saved."""
+    try:
+        return prompter.confirm("Index now to apply the changes?", default=True)
+    except SetupCancelled:
+        return False
+
+
+def _print_index_reminder(result: SetupResult) -> None:
+    """Tell the user to run ostra index, and why searches may find nothing until then."""
+    print(f"Run ostra index to apply the changes ({', '.join(result.index_changes)}).")
+    if result.model_changed:
+        print("Searches with the new model find nothing until then.")
+
+
+def _index_saved_settings(config_path: Path) -> None:
+    """Index the configured folders with the saved settings, and report a failure without a traceback.
+
+    The settings are read with load_config, so that the OSTRA_ environment variables apply as they do for
+    ostra index and ostra search.
+
+    Args:
+        config_path: The saved config file.
+    """
+    try:
+        config = load_config(config_path)
+        with open_index(config, create=True) as session:
+            _index_with_progress(config, session, build_sources(config))
+    except (ConnectionError, httpx.HTTPError, ResponseError) as error:
+        print(f"Indexing stopped: {error}\nCheck the Ollama server, then run ostra index.")
+    except (ValueError, sqlite3.Error) as error:
+        print(f"Indexing stopped: {error}\nFix the problem, then run ostra index.")
+
+
 def _index_again_after_removal(
     config: AppConfig,
     session: IndexSession,
@@ -212,24 +235,6 @@ def _index_again_after_removal(
     _run_indexing(config, session, selected, False, progress, detector)
 
 
-def run_search(arguments: argparse.Namespace, config: AppConfig, session: IndexSession) -> None:
-    """Search the index: list the matching files to open, or print the closest chunks, nearest first.
-
-    Args:
-        arguments: The parsed search arguments.
-        config: The application settings.
-        session: The open embedding model and its index.
-    """
-    service = ChunkSearchService(embedding_provider=session.embedding_model.provider, model_index=session.model_index)
-    if _should_pick(arguments):
-        files = service.search_files(query=arguments.query, limit=arguments.limit, max_distance=arguments.max_distance)
-        pick_and_open(files, QuestionaryPrompter())
-        return
-
-    matches = service.search(query=arguments.query, limit=arguments.limit, max_distance=arguments.max_distance)
-    print_search_results(matches, SearchOutputOptions(full_text=arguments.full, as_json=arguments.json))
-
-
 def _should_pick(arguments: argparse.Namespace) -> bool:
     """Decide whether the search lists the files to open, or prints the chunks.
 
@@ -248,8 +253,3 @@ def _should_pick(arguments: argparse.Namespace) -> bool:
 def _is_terminal() -> bool:
     """Check that a person can answer questions: both the input and the output are a terminal."""
     return sys.stdin.isatty() and sys.stdout.isatty()
-
-
-def _count(number: int, noun: str) -> str:
-    """Write a count with its noun, plural when the count is not 1."""
-    return f"{number} {noun}" if number == 1 else f"{number} {noun}s"

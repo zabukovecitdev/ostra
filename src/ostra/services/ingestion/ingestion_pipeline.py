@@ -1,5 +1,5 @@
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from ostra.models.document import Document
@@ -14,15 +14,6 @@ from ostra.utils.hashing import hash_text
 
 if TYPE_CHECKING:
     from datasketch import MinHash
-
-
-@dataclass(frozen=True)
-class _Chunk:
-    """Hold the first position, the digest and the text of a chunk of the document that is processed."""
-
-    number: int
-    digest: str
-    text: str
 
 
 class IngestionPipeline:
@@ -42,7 +33,7 @@ class IngestionPipeline:
         on_document_started: Callable[[str], None] | None = None,
         detector: NearDuplicateDetector | None = None,
         on_near_duplicate: Callable[[NearDuplicateChunk], None] | None = None,
-    ):
+    ) -> None:
         self._model_index = model_index
         self._chunker = chunker
         self._embedding_provider = embedding_provider
@@ -75,6 +66,23 @@ class IngestionPipeline:
 
         return processed
 
+    def _embed(self, chunks: list[_Chunk]) -> Iterator[EmbeddedChunk]:
+        """Embed the chunks one at a time, in order.
+
+        Args:
+            chunks: The chunks to embed. A chunk without a signature is stored without one.
+
+        Yields:
+            One embedded chunk at a time.
+        """
+        for chunk in chunks:
+            yield EmbeddedChunk(
+                digest=chunk.digest,
+                text=chunk.text,
+                embedding=self._embedding_provider.embed_document(chunk.text),
+                signature=None if chunk.signature is None else signature_to_bytes(chunk.signature),
+            )
+
     def _process_document(self, document: Document) -> None:
         """Embed and store each chunk whose digest is not stored, then delete the chunks that are gone.
 
@@ -90,16 +98,16 @@ class IngestionPipeline:
         stored_digests = set() if self._reindex else self._model_index.stored_digests(document.document_id)
         chunks = self._unique_chunks(document)
         new_chunks = [chunk for chunk in chunks.values() if chunk.digest not in stored_digests]
-        signatures = self._signatures(new_chunks)
-        kept_chunks = [chunk for chunk in new_chunks if not self._is_near_duplicate(document, chunk, signatures)]
+        new_chunks = self._with_signatures(new_chunks)
+        kept_chunks = [chunk for chunk in new_chunks if not self._is_near_duplicate(document, chunk)]
         skipped_digests = {chunk.digest for chunk in new_chunks} - {chunk.digest for chunk in kept_chunks}
         current_digests = chunks.keys() - skipped_digests
         self._model_index.save_document(
             DocumentRecord(document_id=document.document_id, source=document.source, title=document.title),
-            self._embed(kept_chunks, signatures),
+            self._embed(kept_chunks),
             current_digests=current_digests,
         )
-        self._remember(document.document_id, current_digests, kept_chunks, signatures)
+        self._remember(document.document_id, current_digests, kept_chunks)
 
     def _unique_chunks(self, document: Document) -> dict[str, _Chunk]:
         """Chunk a document and keep the first chunk of each digest.
@@ -117,35 +125,35 @@ class IngestionPipeline:
 
         return chunks
 
-    def _signatures(self, chunks: list[_Chunk]) -> dict[str, MinHash]:
-        """Compute the MinHash signature of each chunk, when near-duplicate detection is on.
+    def _with_signatures(self, chunks: list[_Chunk]) -> list[_Chunk]:
+        """Add the MinHash signature to each chunk, when near-duplicate detection is on.
 
         Args:
             chunks: The new chunks.
 
         Returns:
-            The signatures by digest. Empty when the detection is off.
+            The chunks with their signatures, or the unchanged chunks when the detection is off.
         """
-        if self._detector is None:
-            return {}
+        detector = self._detector
+        if detector is None:
+            return chunks
 
-        return {chunk.digest: self._detector.signature(chunk.text) for chunk in chunks}
+        return [replace(chunk, signature=detector.signature(chunk.text)) for chunk in chunks]
 
-    def _is_near_duplicate(self, document: Document, chunk: _Chunk, signatures: dict[str, MinHash]) -> bool:
+    def _is_near_duplicate(self, document: Document, chunk: _Chunk) -> bool:
         """Check a new chunk against the known chunks of the other documents, and report a match.
 
         Args:
             document: The document of the chunk.
-            chunk: The new chunk.
-            signatures: The signatures of the new chunks by digest.
+            chunk: The new chunk, with its signature when the detection is on.
 
         Returns:
             True when the chunk is a near-duplicate and must be skipped.
         """
-        if self._detector is None:
+        if self._detector is None or chunk.signature is None:
             return False
 
-        match = self._detector.find_match(document.document_id, signatures[chunk.digest])
+        match = self._detector.find_match(document.document_id, chunk.signature)
         if match is None:
             return False
 
@@ -162,39 +170,31 @@ class IngestionPipeline:
 
         return True
 
-    def _embed(self, chunks: list[_Chunk], signatures: dict[str, MinHash]) -> Iterator[EmbeddedChunk]:
-        """Embed the chunks one at a time, in order.
-
-        Args:
-            chunks: The chunks to embed.
-            signatures: The signatures by digest. A chunk without a signature is stored without one.
-
-        Yields:
-            One embedded chunk at a time.
-        """
-        for chunk in chunks:
-            signature = signatures.get(chunk.digest)
-            yield EmbeddedChunk(
-                digest=chunk.digest,
-                text=chunk.text,
-                embedding=self._embedding_provider.embed_document(chunk.text),
-                signature=None if signature is None else signature_to_bytes(signature),
-            )
-
-    def _remember(
-        self, document_id: str, current_digests: set[str], kept_chunks: list[_Chunk], signatures: dict[str, MinHash]
-    ) -> None:
+    def _remember(self, document_id: str, current_digests: set[str], kept_chunks: list[_Chunk]) -> None:
         """Make the detector match the stored chunks of a document, so that the next documents compare with them.
 
         Args:
             document_id: The document.
             current_digests: The digests of the chunks that the document has stored now.
-            kept_chunks: The new chunks that were stored.
-            signatures: The signatures of the new chunks by digest.
+            kept_chunks: The new chunks that were stored, with their signatures.
         """
         if self._detector is None:
             return
 
         self._detector.retain(document_id, current_digests)
         for chunk in kept_chunks:
-            self._detector.add(document_id, chunk.digest, signatures[chunk.digest])
+            if chunk.signature is not None:
+                self._detector.add(document_id, chunk.digest, chunk.signature)
+
+
+@dataclass(frozen=True)
+class _Chunk:
+    """Hold the first position, the digest, the text and the MinHash signature of a chunk of the processed document.
+
+    The signature is None when near-duplicate detection is off.
+    """
+
+    number: int
+    digest: str
+    text: str
+    signature: MinHash | None = None

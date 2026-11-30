@@ -16,27 +16,41 @@ from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
 from ostra.services.embedding.embedding_model import EmbeddingModel
 
 
-def make_spec(model_id: str, dimensions: int, **overrides) -> EmbeddingModelSpec:
+@pytest.fixture
+def index(store: SqliteChunkStore) -> SqliteModelIndex:
+    """Provide the index of the small test model."""
+    return store.model_index(TEST_SPEC, create=True)
+
+
+@pytest.fixture
+def store(database_path: Path) -> Iterator[SqliteChunkStore]:
+    """Provide an open store and close it after the test."""
+    with SqliteChunkStore.open(database_path) as opened:
+        yield opened
+
+
+def make_spec(
+    model_id: str,
+    dimensions: int,
+    provider: EmbeddingProviderName = EmbeddingProviderName.OLLAMA,
+    provider_model: str | None = None,
+    default_chunk_size_tokens: int = 510,
+    query_prefix: str = "",
+    document_prefix: str = "",
+) -> EmbeddingModelSpec:
     """Build a model spec for a test. A small vector keeps the tests light."""
-    values = {
-        "model_id": model_id,
-        "provider": EmbeddingProviderName.OLLAMA,
-        "provider_model": f"{model_id}:latest",
-        "dimensions": dimensions,
-        "max_tokens": 512,
-        "special_tokens": 2,
-        "default_chunk_size_tokens": 510,
-        "tokenizer_file": "mxbai-embed-large-v1/tokenizer.json",
-    }
-    return EmbeddingModelSpec(**(values | overrides))
-
-
-class WordTokenizer(Tokenizer):
-    """Count each word as one token."""
-
-    def count_tokens(self, text: str) -> int:
-        """Return the number of words in the text."""
-        return len(text.split())
+    return EmbeddingModelSpec(
+        model_id=model_id,
+        provider=provider,
+        provider_model=provider_model or f"{model_id}:latest",
+        dimensions=dimensions,
+        max_tokens=512,
+        special_tokens=2,
+        default_chunk_size_tokens=default_chunk_size_tokens,
+        tokenizer_file="mxbai-embed-large-v1/tokenizer.json",
+        query_prefix=query_prefix,
+        document_prefix=document_prefix,
+    )
 
 
 class ConstantEmbeddingProvider(EmbeddingProvider):
@@ -47,12 +61,12 @@ class ConstantEmbeddingProvider(EmbeddingProvider):
         return [0.5] * self._spec.dimensions
 
 
-def make_fake_model(spec: EmbeddingModelSpec = MXBAI_EMBED_LARGE) -> EmbeddingModel:
-    """Stand in for the Ollama model, so that a test calls no server and downloads no tokenizer."""
-    return EmbeddingModel(spec=spec, provider=ConstantEmbeddingProvider(spec), tokenizer=WordTokenizer())
+class WordTokenizer(Tokenizer):
+    """Count each word as one token."""
 
-
-TEST_SPEC = make_spec("test-model", 4)
+    def count_tokens(self, text: str) -> int:
+        """Return the number of words in the text."""
+        return len(text.split())
 
 
 @pytest.fixture
@@ -61,17 +75,9 @@ def database_path(tmp_path: Path) -> Path:
     return tmp_path / "ostra.db"
 
 
-@pytest.fixture
-def store(database_path: Path) -> Iterator[SqliteChunkStore]:
-    """Provide an open store and close it after the test."""
-    with SqliteChunkStore.open(database_path) as opened:
-        yield opened
-
-
-@pytest.fixture
-def index(store: SqliteChunkStore) -> SqliteModelIndex:
-    """Provide the index of the small test model."""
-    return store.model_index(TEST_SPEC, create=True)
+def make_fake_model(spec: EmbeddingModelSpec = MXBAI_EMBED_LARGE) -> EmbeddingModel:
+    """Stand in for the Ollama model, so that a test calls no server and downloads no tokenizer."""
+    return EmbeddingModel(spec=spec, provider=ConstantEmbeddingProvider(spec), tokenizer=WordTokenizer())
 
 
 def build_legacy_database(database_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -98,3 +104,6 @@ def build_legacy_database(database_path: Path, tmp_path: Path, monkeypatch: pyte
     connection.commit()
     database.close()
     monkeypatch.undo()
+
+
+TEST_SPEC = make_spec("test-model", 4)

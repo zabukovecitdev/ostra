@@ -31,49 +31,6 @@ def build_detector(model_index: ChunkSignatureIndex, threshold: float) -> NearDu
     return detector
 
 
-def build_pipeline(
-    chunk_size_tokens: int | None,
-    chunk_overlap_tokens: int,
-    model_index: ChunkWriteIndex,
-    embedding_model: EmbeddingModel,
-    reindex: bool = False,
-    on_document_processed: Callable[[str], None] | None = None,
-    on_document_started: Callable[[str], None] | None = None,
-    detector: NearDuplicateDetector | None = None,
-    on_near_duplicate: Callable[[NearDuplicateChunk], None] | None = None,
-) -> IngestionPipeline:
-    """Build the pipeline that chunks, embeds and stores documents.
-
-    Args:
-        chunk_size_tokens: The chunk size in tokens. None means the default chunk size of the model.
-        chunk_overlap_tokens: The number of tokens that two neighbor chunks share.
-        model_index: The index that stores the chunks of the embedding model.
-        embedding_model: The embedding model and its tokenizer.
-        reindex: Embed every chunk again, including chunks that are already stored.
-        on_document_processed: Callback that receives the ID of each processed document.
-        on_document_started: Callback that receives the ID of each document before it is processed.
-        detector: The near-duplicate detector, loaded with the stored chunks. None turns the detection off.
-        on_near_duplicate: Callback that receives each new chunk that is skipped as a near-duplicate.
-
-    Returns:
-        The ingestion pipeline.
-    """
-    return IngestionPipeline(
-        model_index=model_index,
-        chunker=TextChunker(
-            chunk_size_tokens=embedding_model.chunk_size_tokens(chunk_size_tokens),
-            chunk_overlap_tokens=chunk_overlap_tokens,
-            count_tokens=embedding_model.tokenizer.count_tokens,
-        ),
-        embedding_provider=embedding_model.provider,
-        reindex=reindex,
-        on_document_processed=on_document_processed,
-        on_document_started=on_document_started,
-        detector=detector,
-        on_near_duplicate=on_near_duplicate,
-    )
-
-
 def run_indexing(
     chunk_size_tokens: int | None,
     chunk_overlap_tokens: int,
@@ -115,3 +72,46 @@ def run_indexing(
         on_near_duplicate=on_near_duplicate,
     )
     return sum(run_ingestion(source, pipeline) for source in sources)
+
+
+def build_pipeline(
+    chunk_size_tokens: int | None,
+    chunk_overlap_tokens: int,
+    model_index: ChunkWriteIndex,
+    embedding_model: EmbeddingModel,
+    reindex: bool = False,
+    on_document_processed: Callable[[str], None] | None = None,
+    on_document_started: Callable[[str], None] | None = None,
+    detector: NearDuplicateDetector | None = None,
+    on_near_duplicate: Callable[[NearDuplicateChunk], None] | None = None,
+) -> IngestionPipeline:
+    """Build the pipeline that chunks, embeds and stores documents.
+
+    Args:
+        chunk_size_tokens: The chunk size in tokens. None means the default chunk size of the model.
+        chunk_overlap_tokens: The number of tokens that two neighbor chunks share.
+        model_index: The index that stores the chunks of the embedding model.
+        embedding_model: The embedding model and its tokenizer.
+        reindex: Embed every chunk again, including chunks that are already stored.
+        on_document_processed: Callback that receives the ID of each processed document.
+        on_document_started: Callback that receives the ID of each document before it is processed.
+        detector: The near-duplicate detector, loaded with the stored chunks. None turns the detection off.
+        on_near_duplicate: Callback that receives each new chunk that is skipped as a near-duplicate.
+
+    Returns:
+        The ingestion pipeline.
+    """
+    return IngestionPipeline(
+        model_index=model_index,
+        chunker=TextChunker(
+            chunk_size_tokens=embedding_model.chunk_size_tokens(chunk_size_tokens),
+            chunk_overlap_tokens=chunk_overlap_tokens,
+            count_tokens=embedding_model.tokenizer.count_tokens,
+        ),
+        embedding_provider=embedding_model.provider,
+        reindex=reindex,
+        on_document_processed=on_document_processed,
+        on_document_started=on_document_started,
+        detector=detector,
+        on_near_duplicate=on_near_duplicate,
+    )

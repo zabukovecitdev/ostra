@@ -16,7 +16,7 @@ class FastEmbedEmbeddingProvider(EmbeddingProvider):
     offline. The model loads on the first text, so that commands that embed nothing do not download it.
     """
 
-    def __init__(self, spec: EmbeddingModelSpec, cache_directory: Path):
+    def __init__(self, spec: EmbeddingModelSpec, cache_directory: Path) -> None:
         super().__init__(spec)
         self._cache_directory = cache_directory
         self._model: TextEmbedding | None = None

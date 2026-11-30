@@ -11,64 +11,52 @@ rewriting its output.json does not count: the settings of a run are recorded in 
 import hashlib
 import platform
 import subprocess
+from dataclasses import dataclass, field
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 REPOSITORY_DIRECTORY = Path(__file__).parent.parent
-# The files whose changes can change the results of a run.
 RESULT_PATHS = ("src", "evals/runner.py", "evals/code_version.py", "pyproject.toml", "uv.lock")
-# The libraries that embed, tokenize and store, whose upgrades can change the results.
+"""The files whose changes can change the results of a run."""
 PACKAGES = ("fastembed", "ollama", "sqlite-vec", "tokenizers")
+"""The libraries that embed, tokenize and store, whose upgrades can change the results."""
 GIT_TIMEOUT_SECONDS = 10
-# The git fields when the code is not in a git repository or git is not installed.
-NO_GIT = {
-    "commit": None,
-    "branch": None,
-    "uncommitted_changes": None,
-    "uncommitted_changes_hash": None,
-}
 
 
-def code_version(repository: Path = REPOSITORY_DIRECTORY) -> dict:
-    """Describe the code, the Python and the libraries that run the evals.
+@dataclass(frozen=True)
+class CodeVersion:
+    """Describe the code, the Python and the libraries that ran an eval: the system block of output.json.
 
-    Args:
-        repository: The folder of the git repository.
-
-    Returns:
-        The ostra version, the git state of the code, the Python version, the platform and the library versions.
+    The git fields have the meaning of GitState. The field order is the key order of output.json.
     """
-    return {
-        "ostra_version": _package_version("ostra"),
-        **git_state(repository),
-        "python": platform.python_version(),
-        "platform": platform.platform(),
-        "packages": {name: _package_version(name) for name in PACKAGES},
-    }
+
+    ostra_version: str | None = None
+    commit: str | None = None
+    branch: str | None = None
+    uncommitted_changes: bool | None = None
+    uncommitted_changes_hash: str | None = None
+    python: str = ""
+    platform: str = ""
+    packages: dict[str, str | None] = field(default_factory=dict)
 
 
-def git_state(repository: Path) -> dict:
+@dataclass(frozen=True)
+class GitState:
     """Describe the commit, the branch and the uncommitted changes of the code.
 
-    Args:
-        repository: The folder of the git repository.
+    Every field is None when the code is not in a git repository or git is not installed.
 
-    Returns:
-        The full commit hash, the branch name ("HEAD" when no branch is checked out), whether files of RESULT_PATHS
-        differ from the commit, and a SHA-256 hash of those differences (None when there are none). Every field is
-        None when the folder is not in a git repository or git is not installed.
+    Attributes:
+        commit: The full commit hash.
+        branch: The branch name, or "HEAD" when no branch is checked out.
+        uncommitted_changes: Whether files of RESULT_PATHS differ from the commit.
+        uncommitted_changes_hash: A SHA-256 hash of those differences, or None when there are none.
     """
-    commit = _git(repository, "rev-parse", "HEAD")
-    if commit is None:
-        return dict(NO_GIT)
 
-    changes_hash = uncommitted_changes_hash(repository)
-    return {
-        "commit": commit,
-        "branch": _git(repository, "rev-parse", "--abbrev-ref", "HEAD"),
-        "uncommitted_changes": changes_hash is not None,
-        "uncommitted_changes_hash": changes_hash,
-    }
+    commit: str | None = None
+    branch: str | None = None
+    uncommitted_changes: bool | None = None
+    uncommitted_changes_hash: str | None = None
 
 
 def uncommitted_changes_hash(repository: Path) -> str | None:
@@ -94,22 +82,66 @@ def uncommitted_changes_hash(repository: Path) -> str | None:
     return digest.hexdigest()
 
 
-def describe(system: dict) -> str:
+def code_version(repository: Path = REPOSITORY_DIRECTORY) -> CodeVersion:
+    """Describe the code, the Python and the libraries that run the evals.
+
+    Args:
+        repository: The folder of the git repository.
+
+    Returns:
+        The ostra version, the git state of the code, the Python version, the platform and the library versions.
+    """
+    git = git_state(repository)
+    return CodeVersion(
+        ostra_version=_package_version("ostra"),
+        commit=git.commit,
+        branch=git.branch,
+        uncommitted_changes=git.uncommitted_changes,
+        uncommitted_changes_hash=git.uncommitted_changes_hash,
+        python=platform.python_version(),
+        platform=platform.platform(),
+        packages={name: _package_version(name) for name in PACKAGES},
+    )
+
+
+def git_state(repository: Path) -> GitState:
+    """Describe the commit, the branch and the uncommitted changes of the code.
+
+    Args:
+        repository: The folder of the git repository.
+
+    Returns:
+        The git state of the code, with every field None when the folder is not in a git repository or git is not
+        installed.
+    """
+    commit = _git(repository, "rev-parse", "HEAD")
+    if commit is None:
+        return NO_GIT
+
+    changes_hash = uncommitted_changes_hash(repository)
+    return GitState(
+        commit=commit,
+        branch=_git(repository, "rev-parse", "--abbrev-ref", "HEAD"),
+        uncommitted_changes=changes_hash is not None,
+        uncommitted_changes_hash=changes_hash,
+    )
+
+
+def describe(version: CodeVersion) -> str:
     """Write the code version of a run as one line for the report.
 
     Args:
-        system: The system block of output.json.
+        version: The code version of the run.
 
     Returns:
         A line such as "Code: f57e2af1c3d4 on master" or "Code: f57e2af1c3d4 on master, uncommitted changes 3a9c...".
     """
-    commit = system.get("commit")
-    if commit is None:
+    if version.commit is None:
         return "Code: unknown commit (not a git repository or git not installed)"
 
-    line = f"Code: {commit[:12]} on {system['branch']}"
-    if system["uncommitted_changes"]:
-        line += f", uncommitted changes {system['uncommitted_changes_hash'][:12]}"
+    line = f"Code: {version.commit[:12]} on {version.branch}"
+    if version.uncommitted_changes:
+        line += f", uncommitted changes {(version.uncommitted_changes_hash or '')[:12]}"
 
     return line
 
@@ -140,3 +172,7 @@ def _package_version(name: str) -> str | None:
         return version(name)
     except PackageNotFoundError:
         return None
+
+
+NO_GIT = GitState()
+"""The git state when the code is not in a git repository or git is not installed."""

@@ -4,7 +4,7 @@ from collections.abc import Callable, Iterable, Iterator
 class TextChunker:
     """Split a stream of words into chunks of a fixed token budget with an overlap between chunks."""
 
-    def __init__(self, chunk_size_tokens: int, chunk_overlap_tokens: int, count_tokens: Callable[[str], int]):
+    def __init__(self, chunk_size_tokens: int, chunk_overlap_tokens: int, count_tokens: Callable[[str], int]) -> None:
         if chunk_size_tokens < 1:
             raise ValueError(f"Chunk size must be at least 1 token. ChunkSizeTokens={chunk_size_tokens}")
 

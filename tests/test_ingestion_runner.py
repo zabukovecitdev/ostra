@@ -15,7 +15,7 @@ def make_document(number: int) -> Document:
 class ListSource(DocumentSource):
     """Offer a fixed list of documents, then optionally raise an error."""
 
-    def __init__(self, documents: Iterable[Document], error: Exception | None = None):
+    def __init__(self, documents: Iterable[Document], error: Exception | None = None) -> None:
         self._documents = list(documents)
         self._error = error
         self.yielded = 0
@@ -33,7 +33,7 @@ class ListSource(DocumentSource):
 class RecordingPipeline:
     """Record the documents and the thread that processes them."""
 
-    def __init__(self, fail_after: int | None = None):
+    def __init__(self, fail_after: int | None = None) -> None:
         self.processed: list[str] = []
         self.threads: set[int] = set()
         self._fail_after = fail_after
@@ -47,7 +47,7 @@ class RecordingPipeline:
                 raise RuntimeError("pipeline failed")
 
 
-def test_run_ingestion__several_documents__processes_all_in_order():
+def test_run_ingestion__several_documents__processes_all_in_order() -> None:
     """Pass every document from the source to the pipeline in the order of the source."""
     pipeline = RecordingPipeline()
 
@@ -56,7 +56,7 @@ def test_run_ingestion__several_documents__processes_all_in_order():
     assert pipeline.processed == [f"doc://{number}" for number in range(20)]
 
 
-def test_run_ingestion__called__processes_in_the_calling_thread():
+def test_run_ingestion__called__processes_in_the_calling_thread() -> None:
     """Process the documents in the calling thread, so that only this thread uses the database."""
     pipeline = RecordingPipeline()
 
@@ -65,7 +65,7 @@ def test_run_ingestion__called__processes_in_the_calling_thread():
     assert pipeline.threads == {threading.get_ident()}
 
 
-def test_run_ingestion__source_without_documents__processes_nothing():
+def test_run_ingestion__source_without_documents__processes_nothing() -> None:
     """Finish without an error when the source has no documents."""
     pipeline = RecordingPipeline()
 
@@ -74,7 +74,7 @@ def test_run_ingestion__source_without_documents__processes_nothing():
     assert pipeline.processed == []
 
 
-def test_run_ingestion__source_fails__processes_earlier_documents_then_raises():
+def test_run_ingestion__source_fails__processes_earlier_documents_then_raises() -> None:
     """Process the documents that came before the failure, then raise the error of the source."""
     pipeline = RecordingPipeline()
     source = ListSource([make_document(1), make_document(2)], error=OSError("disk gone"))
@@ -85,7 +85,7 @@ def test_run_ingestion__source_fails__processes_earlier_documents_then_raises():
     assert pipeline.processed == ["doc://1", "doc://2"]
 
 
-def test_run_ingestion__pipeline_fails_with_full_queue__raises_and_stops_the_source():
+def test_run_ingestion__pipeline_fails_with_full_queue__raises_and_stops_the_source() -> None:
     """Raise the pipeline error and stop the source, even when the source waits on a full queue."""
     pipeline = RecordingPipeline(fail_after=1)
     source = ListSource(make_document(number) for number in range(1000))

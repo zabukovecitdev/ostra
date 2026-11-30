@@ -6,12 +6,40 @@ from ostra.models.chunk_match import ChunkMatch
 MAX_SHORT_TEXT_CHARACTERS = 300
 
 
+def similarity(distance: float) -> float:
+    """Convert a cosine distance to a similarity.
+
+    Args:
+        distance: The cosine distance of a chunk. 0 means the same direction and 1 means unrelated.
+
+    Returns:
+        The similarity from -1 to 1, where 1 means the same direction.
+    """
+    return 1 - distance
+
+
 @dataclass(frozen=True)
 class SearchOutputOptions:
     """Hold how the search results are printed."""
 
     full_text: bool = False
     as_json: bool = False
+
+
+def shorten_text(text: str, full_text: bool) -> str:
+    """Cut a chunk text to a short preview, unless the full text is requested.
+
+    Args:
+        text: The text of the chunk.
+        full_text: Return the text unchanged when True.
+
+    Returns:
+        The text, or its first characters followed by an ellipsis when it is long.
+    """
+    if full_text or len(text) <= MAX_SHORT_TEXT_CHARACTERS:
+        return text
+
+    return text[:MAX_SHORT_TEXT_CHARACTERS].rstrip() + "..."
 
 
 def print_search_results(matches: list[ChunkMatch], options: SearchOutputOptions) -> None:
@@ -33,34 +61,6 @@ def print_search_results(matches: list[ChunkMatch], options: SearchOutputOptions
         print(f"match {round(similarity(match.distance) * 100)}%  file={match.document_id}")
         print(shorten_text(match.text, options.full_text))
         print()
-
-
-def similarity(distance: float) -> float:
-    """Convert a cosine distance to a similarity.
-
-    Args:
-        distance: The cosine distance of a chunk. 0 means the same direction and 1 means unrelated.
-
-    Returns:
-        The similarity from -1 to 1, where 1 means the same direction.
-    """
-    return 1 - distance
-
-
-def shorten_text(text: str, full_text: bool) -> str:
-    """Cut a chunk text to a short preview, unless the full text is requested.
-
-    Args:
-        text: The text of the chunk.
-        full_text: Return the text unchanged when True.
-
-    Returns:
-        The text, or its first characters followed by an ellipsis when it is long.
-    """
-    if full_text or len(text) <= MAX_SHORT_TEXT_CHARACTERS:
-        return text
-
-    return text[:MAX_SHORT_TEXT_CHARACTERS].rstrip() + "..."
 
 
 def _match_to_dict(match: ChunkMatch) -> dict:

@@ -12,7 +12,7 @@ class HuggingFaceTokenizer(Tokenizer):
     The tokenizer files ship with the package, so no download is needed.
     """
 
-    def __init__(self, tokenizer_file: str):
+    def __init__(self, tokenizer_file: str) -> None:
         path = Path(str(resources.files("ostra.providers.tokenizers") / "data" / tokenizer_file))
         self._tokenizer = TokenizersTokenizer.from_file(str(path))
 

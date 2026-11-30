@@ -19,15 +19,6 @@ LSH_THRESHOLD = 0.7
 SIGNATURE_DTYPE = np.dtype("<u4")
 
 
-@dataclass(frozen=True)
-class SignatureMatch:
-    """Name the stored chunk that a signature matches, and how similar the two chunks are."""
-
-    document_id: str
-    digest: str
-    similarity: float
-
-
 class NearDuplicateDetector:
     """Find chunks that are almost the same as a known chunk of another document, with MinHash and LSH.
 
@@ -46,7 +37,7 @@ class NearDuplicateDetector:
     which takes time, so ostra search and ostra index with the detection off do not load it.
     """
 
-    def __init__(self, threshold: float = DEFAULT_NEAR_DUPLICATE_THRESHOLD):
+    def __init__(self, threshold: float = DEFAULT_NEAR_DUPLICATE_THRESHOLD) -> None:
         """Start with no known chunks.
 
         Args:
@@ -80,27 +71,6 @@ class NearDuplicateDetector:
         signature = _empty_signature()
         signature.update_batch([shingle.encode("utf-8") for shingle in _shingles(text)])
         return signature
-
-    def find_match(self, document_id: str, signature: MinHash) -> SignatureMatch | None:
-        """Find the known chunk of another document that is most similar to a signature.
-
-        The chunks of the same document are not candidates. An edited chunk would otherwise match its own older
-        version, which is deleted when the document is saved.
-
-        Args:
-            document_id: The document of the chunk.
-            signature: The signature of the chunk.
-
-        Returns:
-            The most similar chunk with an estimated similarity of at least the threshold, or None.
-        """
-        matches = [
-            SignatureMatch(document_id=key[0], digest=key[1], similarity=signature.jaccard(self._signatures[key]))
-            for key in self._lsh.query(signature)
-            if key[0] != document_id
-        ]
-        matches = [match for match in matches if match.similarity >= self._threshold]
-        return min(matches, key=lambda match: (-match.similarity, match.document_id, match.digest), default=None)
 
     def add(self, document_id: str, digest: str, signature: MinHash) -> None:
         """Make a stored chunk known, or replace its signature.
@@ -154,6 +124,27 @@ class NearDuplicateDetector:
 
         return computed
 
+    def find_match(self, document_id: str, signature: MinHash) -> SignatureMatch | None:
+        """Find the known chunk of another document that is most similar to a signature.
+
+        The chunks of the same document are not candidates. An edited chunk would otherwise match its own older
+        version, which is deleted when the document is saved.
+
+        Args:
+            document_id: The document of the chunk.
+            signature: The signature of the chunk.
+
+        Returns:
+            The most similar chunk with an estimated similarity of at least the threshold, or None.
+        """
+        matches = [
+            SignatureMatch(document_id=key[0], digest=key[1], similarity=signature.jaccard(self._signatures[key]))
+            for key in self._lsh.query(signature)
+            if key[0] != document_id
+        ]
+        matches = [match for match in matches if match.similarity >= self._threshold]
+        return min(matches, key=lambda match: (-match.similarity, match.document_id, match.digest), default=None)
+
     def _loaded_signature(self, record: SignatureRecord) -> MinHash | None:
         """Read the stored signature of a record, or compute it from the chunk text.
 
@@ -170,6 +161,15 @@ class NearDuplicateDetector:
             return None
 
         return self.signature(record.text)
+
+
+@dataclass(frozen=True)
+class SignatureMatch:
+    """Name the stored chunk that a signature matches, and how similar the two chunks are."""
+
+    document_id: str
+    digest: str
+    similarity: float
 
 
 def signature_to_bytes(signature: MinHash) -> bytes:

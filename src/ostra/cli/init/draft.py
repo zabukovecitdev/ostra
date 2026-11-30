@@ -3,12 +3,13 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from ostra.cli.init.prompter import Prompter
-from ostra.models.app_config import AppConfig
+from ostra.models.app_config import AppConfig, FileConfig
 from ostra.services.setup.ollama_check import OllamaStatus, check_ollama
 
-# The settings that decide what the index holds, with the name the user sees. A change to one of them needs a run
-# of ostra index. The Ollama address is not one of them: another server with the same model makes the same vectors.
 MODEL_CHANGE = "model"
+"""The settings that decide what the index holds, with the name the user sees. A change to one of them needs a run of
+ostra index. The Ollama address is not one of them: another server with the same model makes the same vectors.
+"""
 INDEX_SETTING_NAMES = {
     "embedding_model": MODEL_CHANGE,
     "directories": "folders",
@@ -72,19 +73,50 @@ class SetupDraft:
         Returns:
             The settings to save.
         """
-        return AppConfig.from_file_values(
-            {
-                "embedding_model": self.embedding_model,
-                "ollama_base_url": self.ollama_base_url,
-                "directories": self.directories,
-                "recursive": self.recursive,
-                "database_path": self.database_path,
-                "chunk_size_tokens": self.chunk_size_tokens,
-                "chunk_overlap_tokens": self.chunk_overlap_tokens,
-                "near_duplicate_detection": self.near_duplicate_detection,
-                "near_duplicate_threshold": self.near_duplicate_threshold,
-            }
+        return FileConfig(
+            embedding_model=self.embedding_model,
+            ollama_base_url=self.ollama_base_url,
+            directories=self.directories,
+            recursive=self.recursive,
+            database_path=self.database_path,
+            chunk_size_tokens=self.chunk_size_tokens,
+            chunk_overlap_tokens=self.chunk_overlap_tokens,
+            near_duplicate_detection=self.near_duplicate_detection,
+            near_duplicate_threshold=self.near_duplicate_threshold,
         )
+
+
+@dataclass(frozen=True)
+class SetupServices:
+    """The outside systems that the setup talks to. Tests replace them."""
+
+    check_ollama: Callable[[str, str], OllamaStatus] = check_ollama
+
+
+@dataclass
+class SetupContext:
+    """What each setup step needs: the prompter, the answers so far and the outside systems.
+
+    Attributes:
+        prompter: Asks the questions.
+        draft: The answers so far.
+        config_path: The config file that the setup writes.
+        services: The outside systems.
+        given_directories: Folders from the --directory option. They are added after the user decides about the
+            configured folders.
+        starting: The settings when the setup started, to tell which answers change the index.
+    """
+
+    prompter: Prompter
+    draft: SetupDraft
+    config_path: Path
+    services: SetupServices = field(default_factory=SetupServices)
+    given_directories: list[Path] = field(default_factory=list)
+    starting: SetupDraft | None = None
+
+    def index_changes(self) -> tuple[str, ...]:
+        """Name the answers so far that need a run of ostra index."""
+        return index_changes(self.starting or self.draft, self.draft)
 
 
 def index_changes(before: SetupDraft, after: SetupDraft) -> tuple[str, ...]:
@@ -106,28 +138,3 @@ def _comparable(draft: SetupDraft, key: str) -> object:
     """Return a setting in a form that compares equal when only the order of the folders differs."""
     value = getattr(draft, key)
     return frozenset(value) if isinstance(value, list) else value
-
-
-@dataclass(frozen=True)
-class SetupServices:
-    """The outside systems that the setup talks to. Tests replace them."""
-
-    check_ollama: Callable[[str, str], OllamaStatus] = check_ollama
-
-
-@dataclass
-class SetupContext:
-    """What each setup step needs: the prompter, the answers so far and the outside systems."""
-
-    prompter: Prompter
-    draft: SetupDraft
-    config_path: Path
-    services: SetupServices = field(default_factory=SetupServices)
-    # Folders from the --directory option. They are added after the user decides about the configured folders.
-    given_directories: list[Path] = field(default_factory=list)
-    # The settings when the setup started, to tell which answers change the index.
-    starting: SetupDraft | None = None
-
-    def index_changes(self) -> tuple[str, ...]:
-        """Name the answers so far that need a run of ostra index."""
-        return index_changes(self.starting or self.draft, self.draft)

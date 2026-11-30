@@ -56,7 +56,7 @@ target-version = "py314"
 extend-exclude = ["mutants"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "C90"]
+select = ["E", "F", "W", "I", "B", "UP", "C90", "ANN"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
@@ -77,6 +77,8 @@ python_version = "3.14"
 files = ["src", "evals"]
 warn_unused_ignores = true
 warn_redundant_casts = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
 
 [[tool.mypy.overrides]]
 module = ["datasketch", "pypdfium2", "sqlite_vec"]

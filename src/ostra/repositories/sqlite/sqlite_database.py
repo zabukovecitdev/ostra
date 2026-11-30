@@ -11,16 +11,54 @@ from ostra.utils.owner_only import ensure_owner_only_directory, open_owner_only_
 
 logger = logging.getLogger(__name__)
 
-# A connection waits this long for a lock that another connection holds before it fails.
 BUSY_TIMEOUT_SECONDS = 30
+"""A connection waits this long for a lock that another connection holds before it fails."""
 
 
 class SqliteDatabase:
     """Own the SQLite database file and its connection, with the sqlite-vec extension loaded."""
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path) -> None:
         self._path = path
         self._connection: sqlite3.Connection | None = None
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exception_type: type[BaseException] | None,
+        exception: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    def close(self) -> None:
+        """Close the open connection. Do nothing when no connection is open."""
+        if self._connection is None:
+            return
+
+        self._connection.close()
+        self._connection = None
+
+    def connect(self) -> sqlite3.Connection:
+        """Open a connection with the sqlite-vec extension loaded.
+
+        Reuse the open connection when one exists. Disable extension loading again after the load.
+        Turn on write-ahead logging, so one process can read while another process writes.
+
+        Returns:
+            An open connection with the sqlite-vec functions available.
+        """
+        if self._connection is None:
+            connection = sqlite3.connect(self._path, timeout=BUSY_TIMEOUT_SECONDS)
+            connection.execute("PRAGMA journal_mode=WAL")
+            connection.enable_load_extension(True)
+            sqlite_vec.load(connection)
+            connection.enable_load_extension(False)
+            self._connection = connection
+
+        return self._connection
 
     @property
     def path(self) -> Path:
@@ -48,41 +86,3 @@ class SqliteDatabase:
             self.close()
 
         logger.info("Database created with sqlite-vec. VecVersion=%s", vec_version)
-
-    def connect(self) -> sqlite3.Connection:
-        """Open a connection with the sqlite-vec extension loaded.
-
-        Reuse the open connection when one exists. Disable extension loading again after the load.
-        Turn on write-ahead logging, so one process can read while another process writes.
-
-        Returns:
-            An open connection with the sqlite-vec functions available.
-        """
-        if self._connection is None:
-            connection = sqlite3.connect(self._path, timeout=BUSY_TIMEOUT_SECONDS)
-            connection.execute("PRAGMA journal_mode=WAL")
-            connection.enable_load_extension(True)
-            sqlite_vec.load(connection)
-            connection.enable_load_extension(False)
-            self._connection = connection
-
-        return self._connection
-
-    def close(self) -> None:
-        """Close the open connection. Do nothing when no connection is open."""
-        if self._connection is None:
-            return
-
-        self._connection.close()
-        self._connection = None
-
-    def __enter__(self) -> Self:
-        return self
-
-    def __exit__(
-        self,
-        exception_type: type[BaseException] | None,
-        exception: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        self.close()

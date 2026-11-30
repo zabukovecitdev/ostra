@@ -18,7 +18,7 @@ class FileSystemSource(DocumentSource):
     The document ID of a file is its path.
     """
 
-    def __init__(self, directories: list[Path], recursive: bool = False, owns_all_files: bool = False):
+    def __init__(self, directories: list[Path], recursive: bool = False, owns_all_files: bool = False) -> None:
         """Set the folders to read.
 
         Args:
@@ -36,6 +36,28 @@ class FileSystemSource(DocumentSource):
     def directories(self) -> list[Path]:
         """Return the folders that the source reads."""
         return self._directories
+
+    def stream_documents(self) -> Iterator[Document]:
+        """Yield each supported file of the folders as one document.
+
+        Find only the top level of each folder, or every subfolder too when the source is recursive. A recursive
+        scan skips hidden subfolders, such as .git. Yield the files of each folder in sorted path order. Skip a
+        folder that does not exist and log a warning.
+        Read a text file as UTF-8 and replace bytes that cannot be decoded. Read the text layer of a PDF file, and
+        skip a PDF that cannot be read or has no text.
+
+        Yields:
+            One document for each file with text.
+        """
+        for directory in self._directories:
+            if not directory.is_dir():
+                logger.warning("Directory not found. Skipping it. Path=%s", directory)
+                continue
+
+            for file_path in self._list_paths(directory):
+                document = _read_document(file_path) if _is_supported_file(file_path) else None
+                if document is not None:
+                    yield document
 
     def count_documents(self) -> int | None:
         """Count the files that stream_documents would read, without reading them.
@@ -75,28 +97,6 @@ class FileSystemSource(DocumentSource):
 
         return self._owns_all_files
 
-    def stream_documents(self) -> Iterator[Document]:
-        """Yield each supported file of the folders as one document.
-
-        Find only the top level of each folder, or every subfolder too when the source is recursive. A recursive
-        scan skips hidden subfolders, such as .git. Yield the files of each folder in sorted path order. Skip a
-        folder that does not exist and log a warning.
-        Read a text file as UTF-8 and replace bytes that cannot be decoded. Read the text layer of a PDF file, and
-        skip a PDF that cannot be read or has no text.
-
-        Yields:
-            One document for each file with text.
-        """
-        for directory in self._directories:
-            if not directory.is_dir():
-                logger.warning("Directory not found. Skipping it. Path=%s", directory)
-                continue
-
-            for file_path in self._list_paths(directory):
-                document = _read_document(file_path) if _is_supported_file(file_path) else None
-                if document is not None:
-                    yield document
-
     def _list_paths(self, directory: Path) -> list[Path]:
         """List the paths in a folder in sorted order.
 
@@ -110,6 +110,18 @@ class FileSystemSource(DocumentSource):
         if not self._recursive:
             return sorted(directory.iterdir())
         return sorted(path for path in directory.rglob("*") if not _is_in_hidden_folder(path, directory))
+
+
+def _is_supported_file(file_path: Path) -> bool:
+    """Check whether a path is a file with an extension that ostra reads.
+
+    Args:
+        file_path: Path to check.
+
+    Returns:
+        True when the path is a file and its extension has a reader, ignoring case.
+    """
+    return file_path.is_file() and file_path.suffix.lower() in FILE_READERS
 
 
 def _read_document(file_path: Path) -> Document | None:
@@ -139,15 +151,3 @@ def _is_in_hidden_folder(path: Path, directory: Path) -> bool:
         True when a subfolder between the folder and the path has a name that starts with a dot.
     """
     return any(part.startswith(".") for part in path.relative_to(directory).parts[:-1])
-
-
-def _is_supported_file(file_path: Path) -> bool:
-    """Check whether a path is a file with an extension that ostra reads.
-
-    Args:
-        file_path: Path to check.
-
-    Returns:
-        True when the path is a file and its extension has a reader, ignoring case.
-    """
-    return file_path.is_file() and file_path.suffix.lower() in FILE_READERS

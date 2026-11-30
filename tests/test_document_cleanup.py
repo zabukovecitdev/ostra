@@ -13,14 +13,6 @@ from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
 from ostra.services.ingestion.document_cleanup import remove_missing_documents
 
 
-class SilentSource(DocumentSource):
-    """Offer no documents and own none, as a source that does not support removal."""
-
-    def stream_documents(self) -> Iterator[Document]:
-        """Offer nothing."""
-        return iter(())
-
-
 def store_file(index: SqliteModelIndex, path: Path) -> None:
     """Store one chunk of a file."""
     index.save_document(
@@ -30,7 +22,15 @@ def store_file(index: SqliteModelIndex, path: Path) -> None:
     )
 
 
-def test_remove_missing_documents__owned_and_not_processed__removes_it(index, tmp_path: Path):
+class SilentSource(DocumentSource):
+    """Offer no documents and own none, as a source that does not support removal."""
+
+    def stream_documents(self) -> Iterator[Document]:
+        """Offer nothing."""
+        return iter(())
+
+
+def test_remove_missing_documents__owned_and_not_processed__removes_it(index: SqliteModelIndex, tmp_path: Path) -> None:
     """Remove an owned file that the run did not process, and keep the processed one."""
     store_file(index, tmp_path / "kept.txt")
     store_file(index, tmp_path / "deleted.txt")
@@ -41,7 +41,7 @@ def test_remove_missing_documents__owned_and_not_processed__removes_it(index, tm
     assert [document.title for document in index.stored_documents()] == ["kept.txt"]
 
 
-def test_remove_missing_documents__no_source_owns_it__keeps_it(index, tmp_path: Path):
+def test_remove_missing_documents__no_source_owns_it__keeps_it(index: SqliteModelIndex, tmp_path: Path) -> None:
     """Keep a file that no source owns, such as a file of a folder that the run did not read."""
     store_file(index, tmp_path / "other" / "a.txt")
 

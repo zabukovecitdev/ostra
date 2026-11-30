@@ -1,7 +1,7 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# The address of an Ollama server on the same machine.
 DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
+"""The address of an Ollama server on the same machine."""
 
 
 class OllamaSettings(BaseSettings):

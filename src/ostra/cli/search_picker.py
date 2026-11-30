@@ -6,8 +6,8 @@ from ostra.cli.result_opener import open_result
 from ostra.cli.search_output import shorten_text, similarity
 from ostra.models.file_match import FileMatch
 
-# The value of the Quit choice. No file has an empty path.
 QUIT = ""
+"""The value of the Quit choice. No file has an empty path."""
 PICK_MESSAGE = "Pick a file to open (Ctrl-C to quit)"
 
 
@@ -29,6 +29,15 @@ def pick_and_open(matches: list[FileMatch], prompter: Prompter, open_file: Calla
         print(open_file(Path(picked)))
 
 
+def display_path(document_id: str) -> str:
+    """Shorten a path inside the home folder to start with ~."""
+    path = Path(document_id)
+    if not path.is_relative_to(Path.home()):
+        return document_id
+
+    return str(Path("~") / path.relative_to(Path.home()))
+
+
 def _pick(prompter: Prompter, choices: list[Choice], default: str | None) -> str:
     """Ask for a file, and count Ctrl-C as Quit."""
     try:
@@ -45,12 +54,3 @@ def _file_choice(match: FileMatch) -> Choice:
         value=match.document_id,
         description=shorten_text(" ".join(match.best_text.split()), full_text=False),
     )
-
-
-def display_path(document_id: str) -> str:
-    """Shorten a path inside the home folder to start with ~."""
-    path = Path(document_id)
-    if not path.is_relative_to(Path.home()):
-        return document_id
-
-    return str(Path("~") / path.relative_to(Path.home()))

@@ -13,12 +13,12 @@ from ostra.services.setup.ollama_check import pull_command
 
 SetupStep = Callable[[SetupContext], None]
 
-# What the registry does not say about each model: its languages and whether it needs setup.
 MODEL_NOTES = {
     "potion-multilingual-128m": "100+ languages, no setup needed",
     "mxbai-embed-large": "English",
     "bge-m3": "100+ languages",
 }
+"""What the registry does not say about each model: its languages and whether it needs setup."""
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 RETRY = "retry"
@@ -114,19 +114,30 @@ def confirm_summary(context: SetupContext) -> None:
         raise SetupCancelled
 
 
-SETUP_STEPS: tuple[SetupStep, ...] = (
-    choose_model,
-    configure_connection,
-    choose_folders,
-    choose_indexing_settings,
-    choose_database,
-    confirm_summary,
-)
-
-
 def _model(draft: SetupDraft) -> EmbeddingModelSpec:
     """Return the spec of the chosen model."""
     return get_model_spec(draft.embedding_model)
+
+
+def _absolute(answer: str) -> Path:
+    """Turn a path answer into an absolute path, with a leading ~ expanded."""
+    return Path(answer).expanduser().absolute()
+
+
+def _add_unique(folders: list[Path], new_folders: Sequence[Path]) -> None:
+    """Add the new folders that the list does not have yet, as absolute paths."""
+    for folder in (_absolute(str(new_folder)) for new_folder in new_folders):
+        if folder not in folders:
+            folders.append(folder)
+
+
+def _range_check(lowest: int, highest: int) -> Callable[[int], str | None]:
+    """Build a validator that accepts the numbers from lowest to highest."""
+
+    def check(value: int) -> str | None:
+        return None if lowest <= value <= highest else f"Enter a number from {lowest} to {highest}."
+
+    return check
 
 
 def _model_description(spec: EmbeddingModelSpec) -> str:
@@ -137,13 +148,15 @@ def _model_description(spec: EmbeddingModelSpec) -> str:
 
 
 def _ask_ollama_address(context: SetupContext) -> None:
-    """Ask for the address of the Ollama server and warn when the server is on another machine."""
+    """Ask for the address of the Ollama server and warn when the server is on another machine.
+
+    Save the built-in local address as no address, so that OLLAMA_BASE_URL can still choose a server later. Save any
+    other address, also one from OLLAMA_BASE_URL, so that a shell without the variable uses it too.
+    """
     draft = context.draft
     answer = context.prompter.text(
         "Ollama server address:", default=draft.ollama_base_url or OllamaSettings().base_url, validate=_check_url
     )
-    # Save the built-in local address as no address, so that OLLAMA_BASE_URL can still choose a server later. Save
-    # any other address, also one from OLLAMA_BASE_URL, so that a shell without the variable uses it too.
     draft.ollama_base_url = None if answer == DEFAULT_OLLAMA_BASE_URL else answer
     if urlparse(answer).hostname not in LOCAL_HOSTS:
         print("The text of your files will be sent to this server to be embedded.")
@@ -180,13 +193,6 @@ def _add_folders(context: SetupContext) -> None:
         _add_unique(context.draft.directories, [_absolute(answer)])
 
 
-def _add_unique(folders: list[Path], new_folders: Sequence[Path]) -> None:
-    """Add the new folders that the list does not have yet, as absolute paths."""
-    for folder in (_absolute(str(new_folder)) for new_folder in new_folders):
-        if folder not in folders:
-            folders.append(folder)
-
-
 def _summary(draft: SetupDraft, changes: tuple[str, ...]) -> str:
     """Describe the answers, one setting per line, and the changes that need indexing."""
     chunk_size = draft.chunk_size_tokens or f"model default ({_model(draft).default_chunk_size_tokens})"
@@ -204,11 +210,6 @@ def _summary(draft: SetupDraft, changes: tuple[str, ...]) -> str:
         rows.append(("Needs ostra index", ", ".join(changes)))
 
     return "\nSummary\n" + "\n".join(f"  {name:<20}{value}" for name, value in rows)
-
-
-def _absolute(answer: str) -> Path:
-    """Turn a path answer into an absolute path, with a leading ~ expanded."""
-    return Path(answer).expanduser().absolute()
 
 
 def _check_folder(answer: str) -> str | None:
@@ -240,10 +241,11 @@ def _check_url(answer: str) -> str | None:
     return "Enter an address such as http://localhost:11434."
 
 
-def _range_check(lowest: int, highest: int) -> Callable[[int], str | None]:
-    """Build a validator that accepts the numbers from lowest to highest."""
-
-    def check(value: int) -> str | None:
-        return None if lowest <= value <= highest else f"Enter a number from {lowest} to {highest}."
-
-    return check
+SETUP_STEPS: tuple[SetupStep, ...] = (
+    choose_model,
+    configure_connection,
+    choose_folders,
+    choose_indexing_settings,
+    choose_database,
+    confirm_summary,
+)

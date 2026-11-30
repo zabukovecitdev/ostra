@@ -7,11 +7,17 @@ from ostra.repositories.sqlite.sqlite_database import SqliteDatabase
 from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
 from ostra.repositories.sqlite.table_name import checked_table_name
 
+RegistryRow = tuple[int, int, str | None, str, str]
+"""A row of model_indexes: the model index ID, the dimensions, the fingerprint and the two table names.
+
+The fingerprint is None for an index that an earlier version created.
+"""
+
 
 class SqliteModelIndexRegistry:
     """Find, create and open the index of each embedding model in the database."""
 
-    def __init__(self, database: SqliteDatabase):
+    def __init__(self, database: SqliteDatabase) -> None:
         self._database = database
 
     def model_index(self, spec: EmbeddingModelSpec, create: bool) -> SqliteModelIndex:
@@ -62,7 +68,7 @@ class SqliteModelIndexRegistry:
             vectors_table=checked_table_name(vectors_table),
         )
 
-    def _find_index(self, connection: sqlite3.Connection, model_id: str) -> tuple | None:
+    def _find_index(self, connection: sqlite3.Connection, model_id: str) -> RegistryRow | None:
         """Read the registry row of a model.
 
         Args:
@@ -97,7 +103,7 @@ class SqliteModelIndexRegistry:
 
         return model_ids
 
-    def _create_index(self, connection: sqlite3.Connection, spec: EmbeddingModelSpec) -> tuple:
+    def _create_index(self, connection: sqlite3.Connection, spec: EmbeddingModelSpec) -> RegistryRow:
         """Create the chunk table and the vector table of a model in one write transaction.
 
         The registry is read again after the write lock is held, so two processes cannot create the same index.
@@ -121,8 +127,9 @@ class SqliteModelIndexRegistry:
                 "VALUES (?, ?, ?, '', '')",
                 (spec.model_id, spec.dimensions, spec.fingerprint),
             )
-            chunks_table = f"chunks_{cursor.lastrowid}"
-            vectors_table = f"vectors_{cursor.lastrowid}"
+            model_index_id = int(cursor.lastrowid or 0)
+            chunks_table = f"chunks_{model_index_id}"
+            vectors_table = f"vectors_{model_index_id}"
             connection.execute(
                 "UPDATE model_indexes SET chunks_table = ?, vectors_table = ? WHERE model_id = ?",
                 (chunks_table, vectors_table, spec.model_id),
@@ -141,7 +148,7 @@ class SqliteModelIndexRegistry:
             connection.rollback()
             raise
 
-        return self._find_index(connection, spec.model_id)  # type: ignore[return-value]
+        return model_index_id, spec.dimensions, spec.fingerprint, chunks_table, vectors_table
 
 
 def _add_signature_column(connection: sqlite3.Connection, chunks_table: str) -> None:

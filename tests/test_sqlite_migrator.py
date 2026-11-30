@@ -14,7 +14,7 @@ from ostra.repositories.sqlite.sqlite_migrator import SqliteMigrator
 LOGGER_NAME = "ostra.repositories.sqlite.sqlite_migrator"
 
 
-def test_migrate__new_database__creates_documents_table_with_expected_columns(tmp_path: Path):
+def test_migrate__new_database__creates_documents_table_with_expected_columns(tmp_path: Path) -> None:
     """Create the documents table with the document_id, source, title, and processed_at columns."""
     database = SqliteDatabase(tmp_path / "ostra.db")
     database.ensure_database()
@@ -31,7 +31,7 @@ def test_migrate__new_database__creates_documents_table_with_expected_columns(tm
     ]
 
 
-def test_migrate__run_twice__records_each_migration_once(tmp_path: Path):
+def test_migrate__run_twice__records_each_migration_once(tmp_path: Path) -> None:
     """Record each migration once when migrate runs twice."""
     database = SqliteDatabase(tmp_path / "ostra.db")
     database.ensure_database()
@@ -51,7 +51,7 @@ def test_migrate__run_twice__records_each_migration_once(tmp_path: Path):
     ]
 
 
-def test_migrate__migration_logged__logs_each_applied_version(tmp_path: Path, caplog: pytest.LogCaptureFixture):
+def test_migrate__migration_logged__logs_each_applied_version(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     """Log the version of each migration that it applies."""
     database = SqliteDatabase(tmp_path / "ostra.db")
     database.ensure_database()
@@ -69,7 +69,9 @@ def test_migrate__migration_logged__logs_each_applied_version(tmp_path: Path, ca
     ]
 
 
-def test_migrate__legacy_database__keeps_chunks_and_vectors_as_mxbai_index(tmp_path: Path, monkeypatch):
+def test_migrate__legacy_database__keeps_chunks_and_vectors_as_mxbai_index(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Move the old files and chunks into the mxbai index, so that the existing vectors stay searchable."""
     database_path = tmp_path / "ostra.db"
     build_legacy_database(database_path, tmp_path, monkeypatch)
@@ -84,7 +86,9 @@ def test_migrate__legacy_database__keeps_chunks_and_vectors_as_mxbai_index(tmp_p
     assert matches[0].distance == pytest.approx(0.0, abs=1e-6)
 
 
-def test_migrate__legacy_database__saves_backup_copy_before_changing_tables(tmp_path: Path, monkeypatch):
+def test_migrate__legacy_database__saves_backup_copy_before_changing_tables(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Save a copy of the database that still has the old tables."""
     database_path = tmp_path / "ostra.db"
     build_legacy_database(database_path, tmp_path, monkeypatch)
@@ -96,7 +100,7 @@ def test_migrate__legacy_database__saves_backup_copy_before_changing_tables(tmp_
     backup.close()
 
 
-def test_migrate__new_database__saves_no_backup(tmp_path: Path):
+def test_migrate__new_database__saves_no_backup(tmp_path: Path) -> None:
     """Save no copy for a database that has no data yet."""
     SqliteChunkStore.open(tmp_path / "ostra.db").close()
 

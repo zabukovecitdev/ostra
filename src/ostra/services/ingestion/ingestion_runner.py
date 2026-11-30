@@ -45,27 +45,6 @@ def run_ingestion(source: DocumentSource, pipeline: IngestionPipeline, queue_siz
     return processed
 
 
-def _produce(
-    source: DocumentSource, documents: queue.Queue[Document | None], stop: threading.Event, failures: list[Exception]
-) -> None:
-    """Put each document of the source in the queue, then put the end marker.
-
-    Args:
-        source: The source that offers the documents.
-        documents: The queue to fill.
-        stop: Set when the consumer has stopped, so that the producer must give up.
-        failures: List that receives the error of the source, when there is one.
-    """
-    try:
-        for document in source.stream_documents():
-            if not _put(documents, document, stop):
-                return
-    except Exception as error:
-        failures.append(error)
-    finally:
-        _put(documents, None, stop)
-
-
 def _put(documents: queue.Queue[Document | None], item: Document | None, stop: threading.Event) -> bool:
     """Put an item in the queue and wait while the queue is full, unless the consumer has stopped.
 
@@ -86,6 +65,27 @@ def _put(documents: queue.Queue[Document | None], item: Document | None, stop: t
         return True
 
     return False
+
+
+def _produce(
+    source: DocumentSource, documents: queue.Queue[Document | None], stop: threading.Event, failures: list[Exception]
+) -> None:
+    """Put each document of the source in the queue, then put the end marker.
+
+    Args:
+        source: The source that offers the documents.
+        documents: The queue to fill.
+        stop: Set when the consumer has stopped, so that the producer must give up.
+        failures: List that receives the error of the source, when there is one.
+    """
+    try:
+        for document in source.stream_documents():
+            if not _put(documents, document, stop):
+                return
+    except Exception as error:
+        failures.append(error)
+    finally:
+        _put(documents, None, stop)
 
 
 def _drain(documents: queue.Queue[Document | None]) -> Iterator[Document]:

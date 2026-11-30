@@ -6,7 +6,7 @@ from pathlib import Path
 from ostra.cli.init.draft import MODEL_CHANGE, SetupContext, SetupDraft, SetupServices
 from ostra.cli.init.prompter import Prompter, SetupCancelled
 from ostra.cli.init.steps import SETUP_STEPS, SetupStep
-from ostra.models.app_config import AppConfig
+from ostra.models.app_config import AppConfig, FileConfig
 from ostra.repositories.config_repository import read_config_file, save_config
 
 ENVIRONMENT_PREFIX = "OSTRA_"
@@ -14,10 +14,14 @@ ENVIRONMENT_PREFIX = "OSTRA_"
 
 @dataclass(frozen=True)
 class SetupResult:
-    """The saved settings and what the user must do so that the index follows them."""
+    """The saved settings and what the user must do so that the index follows them.
+
+    Attributes:
+        config: The saved settings.
+        index_changes: The names of the changed settings that need a run of ostra index, such as model or chunk size.
+    """
 
     config: AppConfig
-    # The names of the changed settings that need a run of ostra index, such as model or chunk size.
     index_changes: tuple[str, ...]
 
     @property
@@ -85,7 +89,7 @@ def _current_config(prompter: Prompter, config_path: Path) -> AppConfig:
         return _replace_invalid_config(prompter, error)
 
     if config is None:
-        return AppConfig.from_file_values({})
+        return FileConfig()
 
     print(f"Found settings at {config_path}. Press Enter to keep a current value.\n")
     return config
@@ -108,4 +112,4 @@ def _replace_invalid_config(prompter: Prompter, error: ValueError) -> AppConfig:
     if not prompter.confirm("Start from the defaults and replace the file when you save?", default=False):
         raise SetupCancelled
 
-    return AppConfig.from_file_values({})
+    return FileConfig()

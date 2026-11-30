@@ -9,8 +9,8 @@ from ostra.utils.owner_only import open_owner_only_file
 logger = logging.getLogger(__name__)
 
 SQLITE_MIGRATIONS_DIRECTORY = Path(__file__).parent / "migrations"
-# This migration replaces tables. A copy of the database is saved before it runs on an existing database.
 BACKUP_BEFORE_MIGRATION = "006_create_model_indexes"
+"""This migration replaces tables. A copy of the database is saved before it runs on an existing database."""
 CREATE_SCHEMA_MIGRATIONS_TABLE_SQL = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
     version TEXT PRIMARY KEY,
@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 class SqliteMigrator:
     """Apply the SQL migrations of the database schema, each one once."""
 
-    def __init__(self, database: SqliteDatabase):
+    def __init__(self, database: SqliteDatabase) -> None:
         self._database = database
 
     def migrate(self) -> None:
