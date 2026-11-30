@@ -114,7 +114,7 @@ uv sync
 
 ```bash
 ostra init                    # choose the model, the folders and the indexing settings step by step
-ostra index                   # process the configured folders
+ostra index                   # process the current folder
 ostra search "solar system" --limit 3
 ```
 
@@ -128,7 +128,7 @@ ostra search "solar system" --limit 3
 
 It shows a summary and saves the settings only when you confirm. Press Ctrl-C at any time to stop without saving. Run `ostra init` again later to change the settings. `ostra init --defaults --directory ~/notes` saves the settings without questions, for scripts.
 
-ostra indexes only when you run `ostra index`. A change of the model, the folders, the subfolder setting, the chunk settings or the database needs a run of `ostra index` to reach the index. The summary of `ostra init` lists these changes, and after saving it offers to index right away. A plain `ostra index` is enough: it embeds the new chunks, removes the outdated chunks of each file it reads, and removes the files that were deleted, moved or are no longer in the configured folders. `ostra index --directory PATH` removes only the missing files under `PATH`. The files of a configured folder that does not exist, such as a drive that is not connected, are kept. `--reindex` is only needed to embed unchanged chunks again. After a model change, searches find nothing until `ostra index` has filled the index of the new model.
+ostra indexes only when you run `ostra index`. A change of the model, the folders, the subfolder setting, the chunk settings or the database needs a run of `ostra index` to reach the index. The summary of `ostra init` lists these changes, and after saving it offers to index all configured folders right away. A plain `ostra index` updates only the current folder and adds it to the `directories` list: it embeds the new chunks, removes the outdated chunks of each file it reads, and removes the files under the folder that were deleted or moved. `ostra index --directory PATH` does the same for `PATH`. `ostra index --all` indexes every configured folder, and also removes the files of the folders that are no longer configured. The files of a configured folder that does not exist, such as a drive that is not connected, are kept. `--reindex` is only needed to embed unchanged chunks again. After a model change, searches find nothing until `ostra index` has filled the index of the new model.
 
 ## Configuration
 
@@ -139,7 +139,7 @@ The config file is `config.json` in your user config folder, for example `~/.con
 | `database_path` | `ostra.db` in your user data folder, for example `~/.local/share/ostra/ostra.db` on Linux | SQLite database. |
 | `directories` | none | Folders to process. Add at least one before the first run. The top-level `.txt`, `.md`, `.csv` and `.pdf` files are read, and the subfolders too when `recursive` is set. |
 | `recursive` | `false` | Read the files in the subfolders of each folder too. Hidden subfolders, such as `.git`, are skipped. `ostra index --recursive` and `--no-recursive` override it for one run. |
-| `chunk_size_tokens` | not set | Tokens per chunk. When not set, the default of the embedding model applies (510 for every supported model). The value must fit the model input after its special tokens. |
+| `chunk_size_tokens` | not set | Tokens per chunk. When not set, the default of the embedding model applies: 128 for `potion-multilingual-128m`, 510 for `mxbai-embed-large` and `bge-m3`. After a change, run `ostra index` to chunk the files again. The value must fit the model input after its special tokens. |
 | `chunk_overlap_tokens` | `50` | Tokens shared by consecutive chunks |
 | `embedding_model` | `potion-multilingual-128m` | The embedding model. The model decides where it runs; see the table below. Each model has its own index in the database. `ostra index --model ID` and `ostra search --model ID` override it for one run. |
 | `ollama_base_url` | not set | Address of the Ollama server, for example `http://192.168.1.20:11434`. It wins over `OLLAMA_BASE_URL`. The text of your files is sent to this server. Only the Ollama models use it. |
@@ -179,9 +179,10 @@ The similarity is the Jaccard similarity of the sets of 3-word shingles of the t
 |---|---|
 | `ostra init` | Set up the model, the Ollama connection, the folders and the indexing settings step by step |
 | `ostra init --defaults` | Save the current settings, or the defaults, without questions. Add `--directory PATH` to add a folder |
-| `ostra index` | Embed and store the new or changed chunks of the configured folders |
-| `ostra index PATH [PATH ...]` | Index the given folders instead of the configured ones |
-| `ostra index --directory PATH` | Index one or more folders instead of the configured ones. Repeat the option for more folders. |
+| `ostra index` | Embed and store the new or changed chunks of the current folder, and add the folder to the `directories` list of the config file |
+| `ostra index PATH [PATH ...]` | Index the given folders instead of the current folder, and add them to the `directories` list |
+| `ostra index --directory PATH` | Index one or more folders instead of the current folder, and add them to the `directories` list. Repeat the option for more folders. |
+| `ostra index --all` | Index every configured folder, and remove the files of the folders that are no longer configured |
 | `ostra index --reindex` | Embed every chunk again, even those already stored |
 | `ostra search "query"` | In a terminal, list the matching files and open the one you pick. See [Opening results](#opening-results) |
 | `ostra search "query" --limit 5` | Show at most 5 files in the list, or print 5 chunks when the output is not a terminal |
@@ -256,9 +257,9 @@ make check            # lint, format check, type check, complexity check and tes
 | `make typecheck` | Check the types with mypy |
 | `make complexity` | Check the cognitive complexity of each function with complexipy. The limit is 15 |
 | `make check` | Run the lint, format check, type check, complexity check and tests |
-| `make evals v2-potion-multilingual` | Run the retrieval evals of a run folder, here `evals/runs/v2-potion-multilingual`. `v1-baseline` needs Ollama |
+| `make evals v2-potion-multilingual` | Run the retrieval evals of a run folder, here `evals/runs/v2-potion-multilingual`. `v1-baseline`, `v6-bge-m3`, `v11-mixed-mxbai` and `v12-mixed-bge-m3` need Ollama. `make evals` without a name runs every folder and lists the failed runs at the end |
 
-The suite runs 473 tests. The tests call neither Ollama nor Hugging Face: they use fake embedding models and local tokenizer files. The `ostra init` tests answer the questions with a scripted prompter.
+The suite runs 485 tests. The tests call neither Ollama nor Hugging Face: they use fake embedding models and local tokenizer files. The `ostra init` tests answer the questions with a scripted prompter.
 
 CI runs the same checks as `make check` on Linux, macOS and Windows for each push to `master` and for each pull request.
 

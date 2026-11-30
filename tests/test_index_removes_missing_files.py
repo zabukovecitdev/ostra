@@ -26,9 +26,9 @@ class Workspace:
         monkeypatch.setattr(main, "load_config", lambda: self.config)
 
     def index(self, *arguments: str) -> str:
-        """Run ostra index and return what it printed."""
+        """Run ostra index with the arguments, or with --all when there are none, and return what it printed."""
         self._capsys.readouterr()
-        main.main(["index", *arguments])
+        main.main(["index", *(arguments or ("--all",))])
         return self._capsys.readouterr().out
 
     def search(self) -> str:

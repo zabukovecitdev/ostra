@@ -8,6 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). ost
 
 ### Added
 
+- `ostra index --all` indexes every configured folder and removes the files of the folders that are no longer configured.
+- The `mixed-sl-en-v1` eval dataset: 25 documents and 76 questions in Slovene and English. Each task has a `group`, such as `sl-en`, and `output.json` totals each group in `groups`. The runs `v6-bge-m3` to `v12-mixed-bge-m3` compare models and chunk sizes.
+- An eval run with an Ollama model checks the server and the model before it indexes, and stops with a clear message.
+- `make evals` without a run name runs every run folder and lists the failed runs at the end.
 - `ostra status` shows the config file, the configured folders (marking the missing ones), the number of indexed files and chunks of each model with the time of the last indexing (the current model first), how many files in the folders are indexed, not indexed yet or no longer there, the size of the database, and the Ollama address with whether the server answers and has the model. It changes nothing, and does not create the database. `--json` prints the same overview for scripts.
 - PDF files are indexed. ostra reads their text layer with pypdfium2, page by page. A damaged, password-protected or scanned PDF is skipped with a warning and does not stop the run.
 - `ostra index` skips a new chunk that is almost the same as a stored chunk of another file. The chunk is not embedded and not stored. The run prints each skipped chunk under its file, with the matched file and the estimated similarity, and the count at the end. The detection uses MinHash signatures of 3-word shingles and LSH (`datasketch`). The signature of each stored chunk is kept in the database. The `near_duplicate_detection` and `near_duplicate_threshold` config keys control it. (#23)
@@ -26,6 +30,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). ost
 
 ### Changed
 
+- `ostra index` without folders indexes the current folder instead of the configured folders. `ostra index` adds each folder that it indexes to the `directories` list of the config file. Use `ostra index --all` for the configured folders.
+- The default chunk size of `potion-multilingual-128m` is 128 tokens instead of 510. In the evals, 128-token chunks raised hit@1 from 77% to 93%. Run `ostra index --all` to chunk the files again.
 - `potion-multilingual-128m` is the default embedding model. Config files that name `mxbai-embed-large` keep using it and its existing index. (#4)
 - The model decides where it runs. The `embedding_provider` config key is ignored. (#4)
 

@@ -1,0 +1,8 @@
+{
+  "dataset": "wiki-v1",
+  "embedding_model": "potion-multilingual-128m",
+  "chunk_size_tokens": 128,
+  "chunk_overlap_tokens": 50,
+  "search_limit": 50,
+  "near_duplicate_detection": false
+}

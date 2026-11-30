@@ -4,6 +4,7 @@ The evals measure how well the search finds the right document for a question.
 
 ```bash
 make evals v1-baseline        # same as: uv run python -m evals.runner v1-baseline
+make evals                    # every folder of evals/runs, one after the other
 ```
 
 A run with the default model `potion-multilingual-128m` needs nothing else: the model downloads on first use. A run with an Ollama model needs Ollama running with that model pulled (`ollama pull mxbai-embed-large`).
@@ -59,7 +60,7 @@ Change one thing per run, so you know what moved the score.
 |---|---|---|
 | `dataset` | Folder name in `evals/datasets/`. Required | |
 | `embedding_model` | `potion-multilingual-128m`, `mxbai-embed-large` or `bge-m3` | `potion-multilingual-128m` |
-| `chunk_size_tokens` | Chunk size in tokens | default of the model (510) |
+| `chunk_size_tokens` | Chunk size in tokens | default of the model: 128 for potion, 510 for the Ollama models |
 | `chunk_overlap_tokens` | Tokens shared by two neighbor chunks | 50 |
 | `search_limit` | Chunks returned by each search. The expected file must be among them to get a rank | 50 |
 | `ollama_base_url` | Address of the Ollama server, for the Ollama models | `OLLAMA_BASE_URL`, or `http://localhost:11434` |
@@ -72,7 +73,8 @@ A run always uses its own `ostra.db` and its dataset's `data/`, so it never touc
 ### tasks.json
 
 A list of tasks. `expected` is the file name in `data/` that holds the answer. `answer` is not used for scoring yet;
-it documents the task and is ready for answer-generation evals later.
+it documents the task and is ready for answer-generation evals later. `group` is optional: tasks with the same
+`group` also get a summary of their own in `output.json`.
 
 ```json
 [
@@ -130,6 +132,9 @@ The `summary` totals the run:
 | `mrr` | Mean reciprocal rank: the mean of 1/rank (0 when not found). 1.0 means every expected file came first |
 | `not_found` | Tasks whose expected file was not in the results at all |
 | `mean_seconds`, `median_seconds`, `max_seconds` | Search times |
+
+When the tasks have a `group`, `groups` holds the same totals for each group, for example `groups["sl-en"]`.
+It is empty when no task has a group.
 
 ### Which code ran a run
 
@@ -203,3 +208,26 @@ Results of 5 runs each, on one machine:
 
 With the detection off, `ipcc_edited.txt` is the first result of task 26, and `ipcc.txt` drops to rank 2. With the
 detection on, the copy is not in the index, and the scores are the same as the scores of wiki-v1.
+
+## Dataset mixed-sl-en-v1
+
+25 documents and 76 questions in Slovene and English. It tests whether a question finds the right document when the
+question and the document use different languages.
+
+The documents are the 15 English documents of wiki-v1 and 10 articles of the Slovene Wikipedia, taken through the
+Wikipedia API on 22 November 2026 as plain text, without the reference sections: Blejsko jezero, France Prešeren,
+Ivan Cankar, Ljubljana, Maribor, Postojnska jama, Soča, Triglav, Triglavski narodni park and Zgodovina Slovenije.
+The text is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); the authors are the
+Wikipedia contributors of each article. Some Slovene articles are close in topic (Ljubljana and Maribor, Triglav and
+the Triglav National Park, Lake Bled and the park, whose office is in Bled), so a wrong file can look right.
+
+Each task has a `group`: the language of the question, then the language of the document.
+
+| group | Questions | Meaning |
+|---|---|---|
+| `sl-sl` | 20 | A Slovene question about a Slovene article |
+| `en-sl` | 11 | An English question about a Slovene article |
+| `sl-en` | 15 | A Slovene question about an English article. These are translations of wiki-v1 questions |
+| `en-en` | 30 | The 30 questions of wiki-v1, unchanged, so the effect of the extra Slovene documents shows |
+
+The groups are small: in `en-sl` one question is 9 percentage points. Use them to find large gaps, not small ones.

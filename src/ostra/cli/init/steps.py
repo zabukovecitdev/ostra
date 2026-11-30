@@ -62,7 +62,7 @@ def choose_folders(context: SetupContext) -> None:
     _add_unique(draft.directories, context.given_directories)
     _add_folders(context)
     if not draft.directories:
-        print("No folders yet. Run ostra init again or pass folders to ostra index.")
+        print("No folders yet. Run ostra index in a folder to index it and add it to the list.")
 
     draft.recursive = prompter.confirm("Index the files in subfolders too?", default=draft.recursive)
 

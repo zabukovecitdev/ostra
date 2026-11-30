@@ -10,6 +10,7 @@ from ostra.constants import DEFAULT_CHUNK_OVERLAP_TOKENS, DEFAULT_DATABASE_PATH
 from ostra.models.app_config import AppConfig
 from ostra.repositories.config_repository import (
     DEFAULT_CONFIG_PATH,
+    add_directory,
     default_config_path,
     load_config,
     read_config_file,
@@ -342,3 +343,49 @@ def test_app_config__near_duplicate_threshold_out_of_range__raises_validation_er
     """Accept only a near-duplicate threshold above 0 and at most 1, and not a boolean."""
     with pytest.raises(ValidationError, match="near_duplicate_threshold"):
         AppConfig(near_duplicate_threshold=threshold)
+
+
+def test_add_directory__folder_not_in_list__appends_it_and_keeps_other_settings(tmp_path: Path) -> None:
+    """Append the folder after the existing folders and keep the other keys of the file."""
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps({"directories": ["/notes"], "recursive": True}))
+
+    added = add_directory(Path("/work"), config_path)
+
+    assert added
+    values = json.loads(config_path.read_text())
+    assert (values["directories"], values["recursive"]) == ([str(Path("/notes")), str(Path("/work"))], True)
+
+
+def test_add_directory__folder_already_in_list__leaves_file_unchanged(tmp_path: Path) -> None:
+    """Do not add the same folder twice."""
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps({"directories": ["/notes"]}))
+    before = config_path.read_text()
+
+    added = add_directory(Path("/notes"), config_path)
+
+    assert not added
+    assert config_path.read_text() == before
+
+
+def test_add_directory__environment_variable_set__does_not_write_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Keep a temporary OSTRA_ environment variable out of the config file."""
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps({"directories": []}))
+    monkeypatch.setenv("OSTRA_RECURSIVE", "true")
+
+    add_directory(Path("/work"), config_path)
+
+    assert json.loads(config_path.read_text())["recursive"] is False
+
+
+def test_add_directory__file_missing__creates_it_with_the_folder(tmp_path: Path) -> None:
+    """Create the config file with the default settings and the folder."""
+    config_path = tmp_path / "ostra" / "config.json"
+
+    add_directory(Path("/work"), config_path)
+
+    assert json.loads(config_path.read_text())["directories"] == [str(Path("/work"))]
