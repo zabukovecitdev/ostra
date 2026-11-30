@@ -1,0 +1,136 @@
+import json
+from dataclasses import asdict
+
+from ostra.models.model_index_statistics import ModelIndexStatistics
+from ostra.providers.embeddings.ollama_embedding_provider import pull_command
+from ostra.services.status_service import AppStatus, IndexStatus, OllamaConnection
+
+LABEL_WIDTH = 12
+"""The width of the section labels, so that the values line up."""
+INDENT = " " * LABEL_WIDTH
+"""The indent of the lines under a section label."""
+SIZE_UNITS = ("B", "KB", "MB", "GB", "TB")
+"""The units of a file size, each 1024 times the one before."""
+
+
+def print_status(status: AppStatus, as_json: bool) -> None:
+    """Print the overview of the settings, the index and the Ollama connection.
+
+    Args:
+        status: The overview.
+        as_json: Print the overview as JSON for scripts instead of aligned text.
+    """
+    if as_json:
+        print(json.dumps(asdict(status), indent=2, default=str))
+        return
+
+    print("\n\n".join(_sections(status)))
+
+
+def format_size(size: int) -> str:
+    """Write a file size with the largest unit that keeps the number at 1 or more.
+
+    Args:
+        size: The size in bytes.
+
+    Returns:
+        The size, such as "512 B" or "12.4 MB".
+    """
+    value = float(size)
+    for unit in SIZE_UNITS[:-1]:
+        if value < 1024:
+            return f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
+        value /= 1024
+
+    return f"{value:.1f} {SIZE_UNITS[-1]}"
+
+
+def _line(label: str, value: str) -> str:
+    """Write a section label and its value, with the value at the label width."""
+    return f"{label:<{LABEL_WIDTH}}{value}"
+
+
+def _sections(status: AppStatus) -> list[str]:
+    """Return the text of each section: settings, folders, index and Ollama."""
+    model_line = f"{status.embedding_model} ({_where_model_runs(status.ollama)})"
+    settings = [_line("Config", str(status.config_path)), _line("Model", model_line)]
+    return [
+        "\n".join(settings),
+        "\n".join(_folder_lines(status)),
+        "\n".join(_index_lines(status.index, status.embedding_model)),
+        "\n".join(_ollama_lines(status.ollama, status.embedding_model)),
+    ]
+
+
+def _where_model_runs(ollama: OllamaConnection) -> str:
+    """Say where the model runs: on Ollama, or in the ostra process."""
+    return "runs on Ollama" if ollama.model is not None else "runs in ostra on the CPU"
+
+
+def _folder_lines(status: AppStatus) -> list[str]:
+    """Write the number of folders, the subfolder setting and each folder, marking the missing ones."""
+    if not status.folders:
+        return [_line("Folders", "none configured. Add folders with ostra init.")]
+
+    subfolders = "subfolders included" if status.recursive else "top level only"
+    count = len(status.folders)
+    header = _line("Folders", f"{count} configured, {subfolders}")
+    folders = [f"{INDENT}{folder.path}{'' if folder.exists else ' (not found)'}" for folder in status.folders]
+    return [header, *folders]
+
+
+def _index_lines(index: IndexStatus, current_model: str) -> list[str]:
+    """Write the database location and size, then one line for each model index.
+
+    An empty index of another model is left out. Every database has one for mxbai-embed-large, which an early version
+    created.
+    """
+    if index.database_bytes is None:
+        return [_line("Index", f"{index.database_path}"), f"{INDENT}Not created yet. Run ostra index to create it."]
+
+    header = _line("Index", f"{index.database_path}, {format_size(index.database_bytes)}")
+    if index.error is not None:
+        return [header, f"{INDENT}Could not be read: {index.error}"]
+
+    shown = [statistics for statistics in index.indexes if statistics.chunks or statistics.model_id == current_model]
+    lines = [header, *_model_index_lines(shown, current_model)]
+    if current_model not in {statistics.model_id for statistics in shown}:
+        lines.append(f"{INDENT}No index for {current_model} yet. Run ostra index to create it.")
+
+    return lines
+
+
+def _model_index_lines(indexes: list[ModelIndexStatistics], current_model: str) -> list[str]:
+    """Write one aligned line for each model index, and mark the index of the current model."""
+    width = max((len(statistics.model_id) for statistics in indexes), default=0)
+    lines = []
+    for statistics in indexes:
+        files = f"{statistics.files:>7,} files"
+        chunks = f"{statistics.chunks:>9,} chunks"
+        when = f"last indexed {_format_time(statistics.last_indexed)}" if statistics.last_indexed else "empty"
+        mark = "  (current)" if statistics.model_id == current_model else ""
+        lines.append(f"{INDENT}{statistics.model_id:<{width}} {files} {chunks}   {when}{mark}")
+
+    return lines
+
+
+def _format_time(stored: str) -> str:
+    """Shorten a stored UTC time such as "2026-11-30 13:05:12" to "2026-11-30 13:05 UTC"."""
+    return f"{stored[:16]} UTC"
+
+
+def _ollama_lines(ollama: OllamaConnection, current_model: str) -> list[str]:
+    """Write the Ollama address and whether the server answers and has the model."""
+    header = _line("Ollama", ollama.base_url)
+    if ollama.model is None:
+        state = "Connected" if ollama.status.reachable else "Not reachable"
+        return [header, f"{INDENT}{state} (not needed by {current_model})"]
+
+    if not ollama.status.reachable:
+        return [header, f"{INDENT}Not reachable. {current_model} needs this server. {ollama.status.error}".rstrip()]
+
+    if not ollama.status.model_present:
+        command = pull_command(ollama.model)
+        return [header, f"{INDENT}Connected, but the server does not have {current_model}. Run: {command}"]
+
+    return [header, f"{INDENT}Connected, has {current_model}"]

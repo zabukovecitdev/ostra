@@ -189,6 +189,8 @@ The similarity is the Jaccard similarity of the sets of 3-word shingles of the t
 | `ostra search "query" --max-distance 0.4` | Hide chunks whose cosine distance is above 0.4 (0 is the same direction, 2 is opposite) |
 | `ostra search "query" --full` | Print the whole text of each chunk |
 | `ostra search "query" --json` | Print the chunks as a JSON list with the full text |
+| `ostra status` | Show the config file, the folders (marking missing ones), the indexed files and chunks of each model, the database size and whether the Ollama server answers and has the model. Changes nothing |
+| `ostra status --json` | Print the same overview as JSON, for scripts |
 | `ostra index --database PATH` / `ostra search "query" --database PATH` | Use another SQLite database file for one run instead of `database_path` from the config |
 
 Run `ostra --help` or `ostra index --help` for the full list of options.
@@ -256,7 +258,7 @@ make check            # lint, format check, type check, complexity check and tes
 | `make check` | Run the lint, format check, type check, complexity check and tests |
 | `make evals v2-potion-multilingual` | Run the retrieval evals of a run folder, here `evals/runs/v2-potion-multilingual`. `v1-baseline` needs Ollama |
 
-The suite runs 428 tests. The tests call neither Ollama nor Hugging Face: they use fake embedding models and local tokenizer files. The `ostra init` tests answer the questions with a scripted prompter.
+The suite runs 455 tests. The tests call neither Ollama nor Hugging Face: they use fake embedding models and local tokenizer files. The `ostra init` tests answer the questions with a scripted prompter.
 
 CI runs the same checks as `make check` on Linux, macOS and Windows for each push to `master` and for each pull request.
 

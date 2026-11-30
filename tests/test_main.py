@@ -22,6 +22,7 @@ from ostra.models.embedding_model_registry import MXBAI_EMBED_LARGE
 from ostra.providers.embeddings.embedding_provider import EmbeddingProvider
 from ostra.services import index_session
 from ostra.services.embedding.embedding_model import EmbeddingModel
+from ostra.services.setup.ollama_check import OllamaStatus
 
 NOTE = " ".join(f"word{number}" for number in range(200))
 
@@ -591,6 +592,21 @@ def test_main__search_ollama_model_missing__exits_with_pull_command(
         "Error: The Ollama server at http://127.0.0.1:11434 does not have the model mxbai-embed-large. "
         "Download it on that server with: ollama pull mxbai-embed-large"
     )
+
+
+def test_main__status__prints_overview_without_creating_the_database(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Print the overview and create no database."""
+    monkeypatch.setattr(commands, "load_config", lambda path: AppConfig(database_path=tmp_path / "ostra.db"))
+    monkeypatch.setattr("ostra.services.status_service.check_ollama", lambda url, model: OllamaStatus(reachable=False))
+
+    main.main(["status"])
+
+    output = capsys.readouterr().out
+    assert output.startswith("Config      ")
+    assert "Not created yet. Run ostra index to create it." in output
+    assert not (tmp_path / "ostra.db").exists()
 
 
 def _index_text(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> Path:

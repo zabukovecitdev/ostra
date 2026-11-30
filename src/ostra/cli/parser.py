@@ -1,17 +1,18 @@
 import argparse
 from pathlib import Path
 
-from ostra.cli.commands import run_index, run_init, run_search
+from ostra.cli.commands import run_index, run_init, run_search, run_status
 from ostra.models.embedding_model_registry import EMBEDDING_MODELS
 
 DEFAULT_SEARCH_LIMIT = 5
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Build the command line parser with the init, index and search commands.
+    """Build the command line parser with the init, index, search and status commands.
 
     Returns:
-        The parser. Each command has its own options. The --model and --database options work with index and search.
+        The parser. Each command has its own options. The --model and --database options work with index, search and
+        status.
     """
     parser = argparse.ArgumentParser(
         prog="ostra",
@@ -123,5 +124,15 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Print the chunks as a JSON list, with the full text.",
     )
+
+    status = commands.add_parser(
+        "status",
+        parents=[shared],
+        help="Show the folders, the index, its size and the Ollama connection.",
+        description="Show the config file, the folders, the indexed files and chunks of each model, the size of the "
+        "database and whether the Ollama server answers. Changes nothing.",
+    )
+    status.set_defaults(handler=run_status, needs_index=False)
+    status.add_argument("--json", action="store_true", help="Print the overview as JSON, for scripts.")
 
     return parser

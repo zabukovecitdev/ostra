@@ -1,0 +1,223 @@
+import json
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from ostra.cli.status_output import format_size, print_status
+from ostra.models.app_config import AppConfig
+from ostra.models.document_record import DocumentRecord
+from ostra.models.embedded_chunk import EmbeddedChunk
+from ostra.models.embedding_model_registry import POTION_MULTILINGUAL_128M
+from ostra.models.vector import Vector
+from ostra.repositories.sqlite.sqlite_chunk_store import SqliteChunkStore
+from ostra.repositories.sqlite.sqlite_index_statistics import read_index_statistics
+from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
+from ostra.services.setup.ollama_check import OllamaStatus
+from ostra.services.status_service import AppStatus, collect_status
+
+UNREACHABLE = OllamaStatus(reachable=False, error="Failed to connect.")
+"""The answer of an Ollama server that does not run."""
+CONNECTED_WITH_MODEL = OllamaStatus(reachable=True, model_present=True)
+"""The answer of an Ollama server that runs and has the model."""
+CONNECTED_WITHOUT_MODEL = OllamaStatus(reachable=True, model_present=False)
+"""The answer of an Ollama server that runs but does not have the model."""
+OLLAMA_URL = "http://ollama.test:11434"
+"""The Ollama address of the test config, so that OLLAMA_BASE_URL in the environment does not change the output."""
+POTION_VECTOR = (1.0,) + (0.0,) * (POTION_MULTILINGUAL_128M.dimensions - 1)
+"""A vector with the dimensions of the default model."""
+
+
+def status_for(
+    database_path: Path,
+    answer: OllamaStatus = UNREACHABLE,
+    model_id: str | None = None,
+    directories: list[Path] | None = None,
+    recursive: bool = False,
+) -> AppStatus:
+    """Collect the status of a config, with a fake Ollama answer."""
+    config = AppConfig(
+        database_path=database_path, directories=directories or [], recursive=recursive, ollama_base_url=OLLAMA_URL
+    )
+    return collect_status(config, Path("/config.json"), model_id=model_id, check=lambda url, model: answer)
+
+
+def text_of(status: AppStatus, capsys: pytest.CaptureFixture[str]) -> str:
+    """Print the status as text and return the output."""
+    print_status(status, as_json=False)
+    return capsys.readouterr().out
+
+
+def save_file(index: SqliteModelIndex, name: str, chunk_count: int, model_id: str = "test-model") -> None:
+    """Store a file with the given number of chunks in the index of the model."""
+    values = POTION_VECTOR if model_id == POTION_MULTILINGUAL_128M.model_id else (1.0, 0.0, 0.0, 0.0)
+    chunks = [
+        EmbeddedChunk(digest=f"{name}-{n}", text=f"text {n}", embedding=Vector(model_id, values))
+        for n in range(chunk_count)
+    ]
+    record = DocumentRecord(document_id=name, source="filesystem", title=name)
+    index.save_document(record, chunks, current_digests={chunk.digest for chunk in chunks})
+
+
+@pytest.fixture
+def potion_index(store: SqliteChunkStore) -> SqliteModelIndex:
+    """Provide the index of the default model, which the status reports on."""
+    return store.model_index(POTION_MULTILINGUAL_128M, create=True)
+
+
+def test_read_index_statistics__stored_files__counts_files_and_chunks(
+    index: SqliteModelIndex, database_path: Path
+) -> None:
+    """Count the files and the chunks of each model index, and the time of the newest chunk."""
+    save_file(index, "a.txt", 3)
+    save_file(index, "b.txt", 2)
+
+    statistics = {stats.model_id: stats for stats in read_index_statistics(database_path)}
+
+    assert (statistics["test-model"].files, statistics["test-model"].chunks) == (2, 5)
+    assert statistics["test-model"].last_indexed is not None
+    assert statistics["mxbai-embed-large"].chunks == 0
+
+
+def test_read_index_statistics__any_database__leaves_it_unchanged(index: SqliteModelIndex, database_path: Path) -> None:
+    """Open the database read-only, so that reading changes no byte of it."""
+    save_file(index, "a.txt", 1)
+    before = database_path.read_bytes()
+
+    read_index_statistics(database_path)
+
+    assert database_path.read_bytes() == before
+
+
+def test_read_index_statistics__database_without_index_registry__raises_sqlite_error(tmp_path: Path) -> None:
+    """Report a database that an older version wrote, instead of updating it."""
+    database_path = tmp_path / "old.db"
+    sqlite3.connect(database_path).close()
+
+    with pytest.raises(sqlite3.Error):
+        read_index_statistics(database_path)
+
+
+def test_collect_status__no_database__reports_it_and_creates_none(tmp_path: Path) -> None:
+    """Report a missing database and leave it missing."""
+    status = status_for(tmp_path / "ostra.db")
+
+    assert status.index.database_bytes is None
+    assert not (tmp_path / "ostra.db").exists()
+
+
+def test_collect_status__folders__marks_missing_ones(tmp_path: Path) -> None:
+    """Mark each configured folder as found or not found."""
+    status = status_for(tmp_path / "ostra.db", directories=[tmp_path, tmp_path / "gone"])
+
+    assert [(folder.path, folder.exists) for folder in status.folders] == [(tmp_path, True), (tmp_path / "gone", False)]
+
+
+def test_collect_status__ollama_model__checks_the_server_for_the_model(tmp_path: Path) -> None:
+    """Ask the server for the Ollama name of an Ollama model."""
+    checked: list[tuple[str, str]] = []
+    config = AppConfig(database_path=tmp_path / "ostra.db", ollama_base_url="http://gpu:11434")
+
+    def check(url: str, model: str) -> OllamaStatus:
+        checked.append((url, model))
+        return UNREACHABLE
+
+    status = collect_status(config, tmp_path / "c.json", model_id="bge-m3", check=check)
+
+    assert checked == [("http://gpu:11434", "bge-m3:latest")]
+    assert status.ollama.model == "bge-m3:latest"
+
+
+def test_collect_status__model_in_process__needs_no_ollama_model(tmp_path: Path) -> None:
+    """Check only the connection when the model runs in the ostra process."""
+    status = status_for(tmp_path / "ostra.db", model_id="potion-multilingual-128m")
+
+    assert status.ollama.model is None
+
+
+def test_print_status__indexed_files__shows_counts_size_and_current_model(
+    potion_index: SqliteModelIndex, database_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Show the files and chunks of the current model and the database size, and leave out empty indexes."""
+    save_file(potion_index, "a.txt", 1200, model_id="potion-multilingual-128m")
+
+    output = text_of(status_for(database_path), capsys)
+
+    assert f"Index       {database_path}, " in output
+    assert "potion-multilingual-128m       1 files     1,200 chunks   last indexed " in output
+    assert "UTC  (current)" in output
+    assert "mxbai-embed-large" not in output
+
+
+def test_print_status__no_database__says_how_to_create_it(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Tell the user to run ostra index when there is no database yet."""
+    output = text_of(status_for(tmp_path / "ostra.db"), capsys)
+
+    assert "Not created yet. Run ostra index to create it." in output
+
+
+def test_print_status__folders__shows_count_setting_and_missing_folder(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Show the number of folders, the subfolder setting and which folder is missing."""
+    output = text_of(
+        status_for(tmp_path / "ostra.db", directories=[tmp_path, tmp_path / "gone"], recursive=True), capsys
+    )
+
+    assert "Folders     2 configured, subfolders included" in output
+    assert f"{tmp_path / 'gone'} (not found)" in output
+
+
+def test_print_status__no_folders__points_to_init(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Point to ostra init when no folder is configured."""
+    assert "none configured. Add folders with ostra init." in text_of(status_for(tmp_path / "ostra.db"), capsys)
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        (CONNECTED_WITH_MODEL, "Connected, has bge-m3"),
+        (CONNECTED_WITHOUT_MODEL, "Connected, but the server does not have bge-m3. Run: ollama pull bge-m3"),
+        (UNREACHABLE, "Not reachable. bge-m3 needs this server. Failed to connect."),
+    ],
+)
+def test_print_status__ollama_model__shows_address_and_state(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], answer: OllamaStatus, expected: str
+) -> None:
+    """Show the Ollama address and whether the server answers and has the model."""
+    output = text_of(status_for(tmp_path / "ostra.db", answer=answer, model_id="bge-m3"), capsys)
+
+    assert f"Ollama      {OLLAMA_URL}" in output
+    assert expected in output
+
+
+def test_print_status__model_in_process__says_ollama_is_not_needed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Say that the current model does not need the Ollama server."""
+    output = text_of(status_for(tmp_path / "ostra.db", model_id="potion-multilingual-128m"), capsys)
+
+    assert "Not reachable (not needed by potion-multilingual-128m)" in output
+
+
+def test_print_status__json__prints_the_overview_for_scripts(
+    potion_index: SqliteModelIndex, database_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Print every field as JSON, with paths as text."""
+    save_file(potion_index, "a.txt", 2, model_id="potion-multilingual-128m")
+
+    print_status(status_for(database_path), as_json=True)
+
+    overview = json.loads(capsys.readouterr().out)
+    assert overview["index"]["database_path"] == str(database_path)
+    potion = overview["index"]["indexes"][-1]
+    assert (potion["model_id"], potion["files"], potion["chunks"]) == ("potion-multilingual-128m", 1, 2)
+    assert overview["ollama"]["status"]["reachable"] is False
+
+
+@pytest.mark.parametrize(
+    ("size", "expected"), [(512, "512 B"), (2048, "2.0 KB"), (13_000_000, "12.4 MB"), (5 * 1024**4, "5.0 TB")]
+)
+def test_format_size__sizes__uses_the_largest_fitting_unit(size: int, expected: str) -> None:
+    """Write a size with the largest unit that keeps the number at 1 or more."""
+    assert format_size(size) == expected
