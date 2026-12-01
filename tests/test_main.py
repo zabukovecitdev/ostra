@@ -6,18 +6,17 @@ from typing import Never
 import pytest
 from conftest import WordTokenizer, make_fake_model
 from pdf_factory import make_pdf
-from test_search_picker import PickingPrompter
 
 from ostra.cli import commands, main
 from ostra.cli.init.prompter import SetupCancelled
 from ostra.cli.init.wizard import SetupResult
 from ostra.cli.parser import build_parser
 from ostra.cli.search_output import MAX_SHORT_TEXT_CHARACTERS
-from ostra.cli.search_picker import QUIT
 from ostra.constants import NO_DIRECTORIES_MESSAGE
 from ostra.errors.ollama_model_missing_error import OllamaModelMissingError
 from ostra.errors.ollama_unavailable_error import OllamaUnavailableError
 from ostra.models.app_config import AppConfig, FileConfig
+from ostra.models.chunk_match import ChunkMatch
 from ostra.models.embedding_model_registry import MXBAI_EMBED_LARGE
 from ostra.providers.embeddings.embedding_provider import EmbeddingProvider
 from ostra.services import index_session
@@ -277,31 +276,32 @@ def test_main__search_json_flag__prints_list_with_full_text(
     assert len(chunks[0]["text"]) > MAX_SHORT_TEXT_CHARACTERS
 
 
-def test_main__search_interactive_flag__lists_files_to_open(
+def test_main__search_interactive_flag__browses_chunks_with_their_files(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    """List each matching file once, instead of printing the chunks, when --interactive is given."""
+    """Show every matching chunk in the browser, instead of printing them, when --interactive is given."""
     file_path = _index_text(monkeypatch, tmp_path, " ".join(["word"] * 600))
     capsys.readouterr()
-    prompter = _pick_quit(monkeypatch)
+    browsed = _record_browse(monkeypatch)
 
-    main.main(["search", "word", "--interactive"])
+    main.main(["search", "word", "--interactive", "--limit", "2"])
 
-    assert [choice.value for choice in prompter.choices[0]] == [str(file_path), QUIT]
+    assert [query for query, _ in browsed] == ["word"]
+    assert [match.document_id for match in browsed[0][1]] == [str(file_path), str(file_path)]
     assert capsys.readouterr().out == ""
 
 
-def test_main__search_in_terminal__lists_files_to_open(
+def test_main__search_in_terminal__browses_chunks(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    """List the files without a flag when a person runs the search in a terminal."""
+    """Show the browser without a flag when a person runs the search in a terminal."""
     _index_text(monkeypatch, tmp_path, "alpha beta\n")
-    prompter = _pick_quit(monkeypatch)
+    browsed = _record_browse(monkeypatch)
     monkeypatch.setattr(commands, "_is_terminal", lambda: True)
 
     main.main(["search", "alpha"])
 
-    assert len(prompter.choices) == 1
+    assert len(browsed) == 1
 
 
 @pytest.mark.parametrize("flags", [["--full"], ["--json"], ["--no-interactive"], ["--interactive", "--json"]])
@@ -311,12 +311,12 @@ def test_main__search_in_terminal_with_print_flag__prints_chunks(
     """Print the chunks in a terminal when --full, --json or --no-interactive asks for them."""
     _index_text(monkeypatch, tmp_path, "alpha beta\n")
     capsys.readouterr()
-    prompter = _pick_quit(monkeypatch)
+    browsed = _record_browse(monkeypatch)
     monkeypatch.setattr(commands, "_is_terminal", lambda: True)
 
     main.main(["search", "alpha", *flags])
 
-    assert prompter.choices == []
+    assert browsed == []
     assert "alpha beta" in capsys.readouterr().out
 
 
@@ -774,11 +774,11 @@ def _run_init_with_folder(
     return prompter
 
 
-def _pick_quit(monkeypatch: pytest.MonkeyPatch) -> PickingPrompter:
-    """Answer the file list of the search with Quit, and return the prompter to inspect its questions."""
-    prompter = PickingPrompter([QUIT])
-    monkeypatch.setattr(commands, "QuestionaryPrompter", lambda: prompter)
-    return prompter
+def _record_browse(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, list[ChunkMatch]]]:
+    """Replace the search browser with a recorder, and return the query and chunks of each call."""
+    browsed: list[tuple[str, list[ChunkMatch]]] = []
+    monkeypatch.setattr(commands, "browse_results", lambda query, matches: browsed.append((query, matches)))
+    return browsed
 
 
 def _use_unavailable_ollama(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -10,8 +10,8 @@ from ostra.cli.init.prompter import DefaultsPrompter, Prompter, SetupCancelled
 from ostra.cli.init.questionary_prompter import QuestionaryPrompter
 from ostra.cli.init.wizard import SetupResult, run_setup
 from ostra.cli.progress import ProgressReporter
+from ostra.cli.search_browser import browse_results
 from ostra.cli.search_output import SearchOutputOptions, print_search_results
-from ostra.cli.search_picker import pick_and_open
 from ostra.cli.status_output import print_status
 from ostra.constants import NO_DIRECTORIES_MESSAGE
 from ostra.models.app_config import AppConfig
@@ -112,7 +112,7 @@ def run_status(arguments: argparse.Namespace) -> None:
 
 
 def run_search(arguments: argparse.Namespace, config: AppConfig, session: IndexSession) -> None:
-    """Search the index: list the matching files to open, or print the closest chunks, nearest first.
+    """Search the index: browse the closest chunks and open their files, or print them, nearest first.
 
     Args:
         arguments: The parsed search arguments.
@@ -120,12 +120,11 @@ def run_search(arguments: argparse.Namespace, config: AppConfig, session: IndexS
         session: The open embedding model and its index.
     """
     service = ChunkSearchService(embedding_provider=session.embedding_model.provider, model_index=session.model_index)
-    if _should_pick(arguments):
-        files = service.search_files(query=arguments.query, limit=arguments.limit, max_distance=arguments.max_distance)
-        pick_and_open(files, QuestionaryPrompter())
+    matches = service.search(query=arguments.query, limit=arguments.limit, max_distance=arguments.max_distance)
+    if _should_browse(arguments):
+        browse_results(arguments.query, matches)
         return
 
-    matches = service.search(query=arguments.query, limit=arguments.limit, max_distance=arguments.max_distance)
     print_search_results(matches, SearchOutputOptions(full_text=arguments.full, as_json=arguments.json))
 
 
@@ -311,8 +310,8 @@ def _index_again_after_removal(
     _run_indexing(config, session, selected, False, progress, detector)
 
 
-def _should_pick(arguments: argparse.Namespace) -> bool:
-    """Decide whether the search lists the files to open, or prints the chunks.
+def _should_browse(arguments: argparse.Namespace) -> bool:
+    """Decide whether the search shows the chunks in the full-screen list, or prints them.
 
     --json always prints. --interactive and --no-interactive decide when given. Otherwise the list is shown when a
     person can answer it in a terminal and --full does not ask for the chunk texts.
