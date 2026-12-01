@@ -1,5 +1,6 @@
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from typing import Protocol
 
@@ -20,7 +21,8 @@ def launch_quietly(url: str, wait: bool = False, locate: bool = False) -> int:
 
     On Linux, click.launch starts xdg-open with the terminal as its output, so the opened application writes its
     warnings, such as Gtk-WARNING lines, into the search results while they are on screen and breaks their redraw.
-    Here xdg-open runs in its own session, without the terminal as its input or output. macOS and Windows keep
+    Here xdg-open runs in its own session, without the terminal as its input or output. A background thread waits
+    for it, so that a finished xdg-open does not stay behind as a zombie process. macOS and Windows keep
     click.launch.
 
     Args:
@@ -46,7 +48,11 @@ def launch_quietly(url: str, wait: bool = False, locate: bool = False) -> int:
     except OSError:
         return 1
 
-    return process.wait() if wait else 0
+    if wait:
+        return process.wait()
+
+    threading.Thread(target=process.wait, daemon=True).start()
+    return 0
 
 
 def open_result(path: Path, launch: Launcher = launch_quietly) -> str:

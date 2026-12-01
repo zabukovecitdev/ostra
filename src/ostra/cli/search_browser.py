@@ -105,15 +105,21 @@ class SearchBrowser(App[None]):
         self.action_open()
 
     def action_open(self) -> None:
-        """Open the file of the highlighted chunk and tell the user what was opened."""
+        """Open the file of the highlighted chunk and tell the user what was opened.
+
+        The message is shown as plain text, because a path can hold square brackets that Textual reads as markup.
+        """
         index = self.query_one("#results", ListView).index
         if index is None:
             return
 
-        self.notify(self._open_file(Path(self._matches[index].document_id)))
+        self.notify(self._open_file(Path(self._matches[index].document_id)), markup=False)
 
     def _show_preview(self, index: int) -> None:
-        """Show the file, the similarity and the whole text of a chunk, with the query words marked."""
+        """Show the file, the similarity and the whole text of a chunk, with the query words marked.
+
+        A query without marked words skips the marking, because an empty word list matches at every character.
+        """
         match = self._matches[index]
         heading = Text(display_path(match.document_id), style="bold")
         heading.append(f"\n{_percent(match)} similar", style="dim")
@@ -122,7 +128,9 @@ class SearchBrowser(App[None]):
             heading.append(f" · {count} of the results are from this file", style="dim")
 
         body = Text(match.text)
-        body.highlight_words(query_words(self._query), style="bold reverse", case_sensitive=False)
+        words = query_words(self._query)
+        if words:
+            body.highlight_words(words, style="bold reverse", case_sensitive=False)
         self.query_one("#preview-text", Static).update(Text("\n\n").join([heading, body]))
         self.query_one("#preview", VerticalScroll).scroll_home(animate=False)
 

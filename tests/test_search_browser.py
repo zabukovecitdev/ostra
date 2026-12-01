@@ -99,6 +99,32 @@ def test_browser__list__shows_each_chunk_with_its_file() -> None:
     run_browser(browser, steps)
 
 
+def test_browser__path_with_square_brackets__notifies_as_plain_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Show the opened path as plain text, because Textual reads "[/draft]" in a file name as a broken markup tag."""
+    notices: list[tuple[str, object]] = []
+    browser = SearchBrowser("plan", [chunk("/notes/[/draft] plan.md", "The plan.")], OpenRecorder())
+    monkeypatch.setattr(browser, "notify", lambda message, **kwargs: notices.append((message, kwargs.get("markup"))))
+
+    async def steps(pilot: Pilot[None]) -> None:
+        await pilot.press("enter")
+
+    run_browser(browser, steps)
+
+    assert notices == [(f"opened {Path('/notes/[/draft] plan.md')}", False)]
+
+
+def test_browser__query_without_long_words__marks_nothing() -> None:
+    """Leave the preview unmarked when no query word is long enough."""
+    browser = SearchBrowser("AI", MATCHES, OpenRecorder())
+
+    async def steps(pilot: Pilot[None]) -> None:
+        body = browser.query_one("#preview-text", Static).render()
+        assert "The solar system has eight planets." in str(body)
+        assert not [span for span in getattr(body, "spans", []) if span.style == "bold reverse"]
+
+    run_browser(browser, steps)
+
+
 @pytest.mark.parametrize("key", ["q", "escape"])
 def test_browser__quit_key__closes_without_opening(key: str) -> None:
     """Close the browser with q or Escape."""

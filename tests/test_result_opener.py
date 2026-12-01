@@ -1,4 +1,5 @@
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
@@ -23,11 +24,13 @@ class FakePopen:
     """Stand in for subprocess.Popen and remember the command and its options."""
 
     calls: list[tuple[list[str], dict[str, object]]] = []
+    waits = 0
 
     def __init__(self, command: list[str], **kwargs: object) -> None:
         FakePopen.calls.append((command, kwargs))
 
     def wait(self) -> int:
+        FakePopen.waits += 1
         return 3
 
 
@@ -40,6 +43,7 @@ def missing_xdg_open(command: list[str], **kwargs: object) -> None:
 def linux_popen(monkeypatch: pytest.MonkeyPatch) -> type[FakePopen]:
     """Run launch_quietly as on Linux, with a fake Popen."""
     FakePopen.calls = []
+    FakePopen.waits = 0
     monkeypatch.setattr(result_opener.sys, "platform", "linux")
     monkeypatch.setattr(result_opener.subprocess, "Popen", FakePopen)
     return FakePopen
@@ -100,11 +104,21 @@ def test_launch_quietly__linux__runs_xdg_open_without_the_terminal(linux_popen: 
     assert options["start_new_session"] is True
 
 
+def test_launch_quietly__no_wait__reaps_xdg_open_in_background(linux_popen: type[FakePopen]) -> None:
+    """Wait for xdg-open in a background thread, so that it does not stay a zombie process."""
+    launch_quietly("/notes/a.md")
+
+    for thread in threading.enumerate():
+        if thread is not threading.current_thread() and thread.daemon:
+            thread.join(timeout=1)
+    assert linux_popen.waits == 1
+
+
 def test_launch_quietly__locate__opens_the_folder(linux_popen: type[FakePopen]) -> None:
     """Open the folder of the file when asked to locate it."""
     launch_quietly("/notes/a.md", locate=True)
 
-    assert linux_popen.calls[0][0] == ["xdg-open", "/notes"]
+    assert linux_popen.calls[0][0] == ["xdg-open", str(Path("/notes"))]
 
 
 def test_launch_quietly__wait__returns_exit_code(linux_popen: type[FakePopen]) -> None:
