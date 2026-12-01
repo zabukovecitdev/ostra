@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). ost
 
 ## [Unreleased]
 
+### Changed
+
+- `ostra search` in a terminal shows a full-screen list of the closest chunks instead of a list of files. Each row shows the file and the start of the chunk, and the whole text of the highlighted chunk shows below the list with the query words marked. Enter or a click opens the file, q or Escape quits. The list uses Textual. `--limit` now counts chunks in both modes.
+
+### Fixed
+
+- On Linux, the application that opens a search result no longer writes to the terminal. Its messages, such as `Gtk-WARNING` lines, broke the redraw of the result list, which then showed the list several times.
+
 ### Added
 
 - `ostra index --all` indexes every configured folder and removes the files of the folders that are no longer configured.

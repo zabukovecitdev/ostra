@@ -952,6 +952,7 @@ dependencies = [
     { name = "pypdfium2" },
     { name = "questionary" },
     { name = "sqlite-vec" },
+    { name = "textual" },
     { name = "tokenizers" },
     { name = "tqdm" },
 ]
@@ -978,6 +979,7 @@ requires-dist = [
     { name = "pypdfium2", specifier = ">=5.15.2" },
     { name = "questionary", specifier = ">=2.1.1" },
     { name = "sqlite-vec", specifier = ">=0.1.9" },
+    { name = "textual", specifier = ">=8.2.8" },
     { name = "tokenizers", specifier = ">=0.23.3" },
     { name = "tqdm", specifier = ">=4.70.1" },
 ]

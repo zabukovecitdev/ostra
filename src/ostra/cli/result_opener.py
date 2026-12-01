@@ -1,7 +1,12 @@
+import subprocess
+import sys
 from pathlib import Path
 from typing import Protocol
 
 import click
+
+CLICK_PLATFORMS = ("darwin", "win32")
+"""The platforms where click.launch opens files without writing to the terminal. Elsewhere it runs xdg-open."""
 
 
 class Launcher(Protocol):
@@ -10,10 +15,44 @@ class Launcher(Protocol):
     def __call__(self, url: str, wait: bool = False, locate: bool = False) -> int: ...
 
 
-def open_result(path: Path, launch: Launcher = click.launch) -> str:
+def launch_quietly(url: str, wait: bool = False, locate: bool = False) -> int:
+    """Open a file or folder in its default application, and keep that application away from the terminal.
+
+    On Linux, click.launch starts xdg-open with the terminal as its output, so the opened application writes its
+    warnings, such as Gtk-WARNING lines, into the search results while they are on screen and breaks their redraw.
+    Here xdg-open runs in its own session, without the terminal as its input or output. macOS and Windows keep
+    click.launch.
+
+    Args:
+        url: The file or folder to open.
+        wait: Wait until xdg-open ends and return its exit code.
+        locate: Open the folder of the file instead of the file.
+
+    Returns:
+        0 when xdg-open started, its exit code when waited for, and 1 when xdg-open is missing.
+    """
+    if sys.platform in CLICK_PLATFORMS:
+        return click.launch(url, wait=wait, locate=locate)
+
+    target = str(Path(url).parent) if locate else url
+    try:
+        process = subprocess.Popen(
+            ["xdg-open", target],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    except OSError:
+        return 1
+
+    return process.wait() if wait else 0
+
+
+def open_result(path: Path, launch: Launcher = launch_quietly) -> str:
     """Open a file of a search in its default application, or its folder when the file cannot be opened.
 
-    click.launch picks the command of the platform: open on macOS, the Windows shell, and xdg-open elsewhere.
+    The default launcher uses open on macOS, the Windows shell on Windows, and a detached xdg-open elsewhere.
 
     Args:
         path: The file to open.

@@ -97,9 +97,9 @@ def build_parser() -> argparse.ArgumentParser:
     search = commands.add_parser(
         "search",
         parents=[shared],
-        help="Find the files closest to a query.",
-        description="Find the files closest to a query. In a terminal, list the matching files and open the one you "
-        "pick. Otherwise print the closest chunks, nearest first.",
+        help="Find the chunks closest to a query.",
+        description="Find the chunks closest to a query, nearest first. In a terminal, list them with their files, "
+        "show the text of the highlighted chunk, and open the file you pick. Otherwise print them.",
     )
     search.set_defaults(handler=run_search, needs_index=True, create_index=False)
     search.add_argument("query", help="The text to search for.")
@@ -107,14 +107,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--limit",
         type=int,
         default=DEFAULT_SEARCH_LIMIT,
-        help=f"Number of chunks to print, or of files to list in the interactive mode. Default is "
-        f"{DEFAULT_SEARCH_LIMIT}.",
+        help=f"Number of chunks to show. Default is {DEFAULT_SEARCH_LIMIT}.",
     )
     search.add_argument(
         "--interactive",
         action=argparse.BooleanOptionalAction,
-        help="List the matching files and open the one you pick, or print the chunks. By default the list is shown "
-        "when the command runs in a terminal without --json or --full.",
+        help="List the chunks with their files and open the one you pick, or print the chunks. By default the list "
+        "is shown when the command runs in a terminal without --json or --full.",
     )
     search.add_argument(
         "--max-distance",

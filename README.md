@@ -184,8 +184,8 @@ The similarity is the Jaccard similarity of the sets of 3-word shingles of the t
 | `ostra index --directory PATH` | Index one or more folders instead of the current folder, and add them to the `directories` list. Repeat the option for more folders. |
 | `ostra index --all` | Index every configured folder, and remove the files of the folders that are no longer configured |
 | `ostra index --reindex` | Embed every chunk again, even those already stored |
-| `ostra search "query"` | In a terminal, list the matching files and open the one you pick. See [Opening results](#opening-results) |
-| `ostra search "query" --limit 5` | Show at most 5 files in the list, or print 5 chunks when the output is not a terminal |
+| `ostra search "query"` | In a terminal, list the closest chunks with their files, show the text of the highlighted chunk, and open the file you pick. See [Opening results](#opening-results) |
+| `ostra search "query" --limit 5` | Show at most 5 chunks |
 | `ostra search "query" --no-interactive` | Print the chunks closest to the query, with a similarity percentage and a short preview, instead of the list |
 | `ostra search "query" --max-distance 0.4` | Hide chunks whose cosine distance is above 0.4 (0 is the same direction, 2 is opposite) |
 | `ostra search "query" --full` | Print the whole text of each chunk |
@@ -198,14 +198,15 @@ Run `ostra --help` or `ostra index --help` for the full list of options.
 
 ### Opening results
 
-When you run `ostra search` in a terminal, it lists each matching file once, nearest first, with its similarity and its number of matching chunks. The nearest chunk of the highlighted file shows below the list.
+When you run `ostra search` in a terminal, it opens a full-screen list of the closest chunks, nearest first. Each row shows the similarity and the file of a chunk, and the start of its text. A file with several close chunks has a row for each. The whole text of the highlighted chunk shows below the list, with the file, the similarity, how many of the results come from the same file, and the words of the query marked.
 
-- Press Enter to open the file in its default application. The list stays open, so you can open more files. Pick Quit or press Ctrl-C to stop.
+- Move with the arrow keys or the mouse. Press Enter, or click a row, to open its file in its default application. The list stays open, so you can open more files. Press q or Escape to quit.
+- The opened application runs apart from the terminal, so its messages, such as `Gtk-WARNING` lines, do not appear in the list.
 - When no application opens the file, ostra shows it in its folder in the file manager. This works on macOS and Windows. On Linux, ostra does not wait for `xdg-open`, so it cannot tell when no application opens the file.
 - When the file was deleted after indexing, ostra opens its folder.
-- On a server without a desktop, where `xdg-open` is missing, ostra prints the path instead.
+- On a server without a desktop, where `xdg-open` is missing, ostra says so and names the path.
 
-Files open with `click.launch`: `open` on macOS, the Windows shell on Windows and `xdg-open` on Linux. The output of `--json` and `--full`, and any output to a pipe or file, stays the plain chunk list. `--interactive` and `--no-interactive` choose the mode yourself.
+Files open with `open` on macOS (through `click.launch`), the Windows shell on Windows and a detached `xdg-open` on Linux. The output of `--json` and `--full`, and any output to a pipe or file, stays the plain chunk list. `--interactive` and `--no-interactive` choose the mode yourself.
 
 Makefile shortcuts:
 
@@ -220,7 +221,7 @@ make help             # list every target
 
 ```
 src/ostra/
-├── cli/                   command line: parser, command handlers, search output and file picker, progress bar
+├── cli/                   command line: parser, command handlers, search output and result browser, progress bar
 │   └── init/              ostra init: the setup steps, and the Prompter with its questionary implementation
 ├── services/
 │   ├── ingestion/         pipeline, runner, text chunker, near-duplicate detector, source factory, run_indexing

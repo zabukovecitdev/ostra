@@ -1,6 +1,10 @@
+import subprocess
 from pathlib import Path
 
-from ostra.cli.result_opener import open_result
+import pytest
+
+from ostra.cli import result_opener
+from ostra.cli.result_opener import launch_quietly, open_result
 
 
 class FakeLauncher:
@@ -13,6 +17,32 @@ class FakeLauncher:
     def __call__(self, url: str, wait: bool = False, locate: bool = False) -> int:
         self.calls.append((url, locate))
         return self._exit_codes.pop(0) if self._exit_codes else 0
+
+
+class FakePopen:
+    """Stand in for subprocess.Popen and remember the command and its options."""
+
+    calls: list[tuple[list[str], dict[str, object]]] = []
+
+    def __init__(self, command: list[str], **kwargs: object) -> None:
+        FakePopen.calls.append((command, kwargs))
+
+    def wait(self) -> int:
+        return 3
+
+
+def missing_xdg_open(command: list[str], **kwargs: object) -> None:
+    """Fail like Popen on a computer without xdg-open."""
+    raise FileNotFoundError(command[0])
+
+
+@pytest.fixture
+def linux_popen(monkeypatch: pytest.MonkeyPatch) -> type[FakePopen]:
+    """Run launch_quietly as on Linux, with a fake Popen."""
+    FakePopen.calls = []
+    monkeypatch.setattr(result_opener.sys, "platform", "linux")
+    monkeypatch.setattr(result_opener.subprocess, "Popen", FakePopen)
+    return FakePopen
 
 
 def test_open_result__file_exists__opens_file(tmp_path: Path) -> None:
@@ -58,3 +88,43 @@ def test_open_result__folder_deleted__opens_nothing(tmp_path: Path) -> None:
 
     assert launch.calls == []
     assert message == f"The file and its folder no longer exist: {path}"
+
+
+def test_launch_quietly__linux__runs_xdg_open_without_the_terminal(linux_popen: type[FakePopen]) -> None:
+    """Keep the output of the opened application, such as Gtk warnings, out of the search results."""
+    assert launch_quietly("/notes/a.md") == 0
+
+    command, options = linux_popen.calls[0]
+    assert command == ["xdg-open", "/notes/a.md"]
+    assert options["stdin"] == options["stdout"] == options["stderr"] == subprocess.DEVNULL
+    assert options["start_new_session"] is True
+
+
+def test_launch_quietly__locate__opens_the_folder(linux_popen: type[FakePopen]) -> None:
+    """Open the folder of the file when asked to locate it."""
+    launch_quietly("/notes/a.md", locate=True)
+
+    assert linux_popen.calls[0][0] == ["xdg-open", "/notes"]
+
+
+def test_launch_quietly__wait__returns_exit_code(linux_popen: type[FakePopen]) -> None:
+    """Return the exit code of xdg-open when waiting for it."""
+    assert launch_quietly("/notes/a.md", wait=True) == 3
+
+
+def test_launch_quietly__no_xdg_open__returns_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Report a failure, not a traceback, on a server without xdg-open."""
+    monkeypatch.setattr(result_opener.sys, "platform", "linux")
+    monkeypatch.setattr(result_opener.subprocess, "Popen", missing_xdg_open)
+
+    assert launch_quietly("/notes/a.md") == 1
+
+
+def test_launch_quietly__macos__uses_click_launch(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Leave macOS and Windows to click.launch, which does not write to the terminal there."""
+    launch = FakeLauncher(0)
+    monkeypatch.setattr(result_opener.sys, "platform", "darwin")
+    monkeypatch.setattr(result_opener.click, "launch", launch)
+
+    assert launch_quietly("/notes/a.md", locate=True) == 0
+    assert launch.calls == [("/notes/a.md", True)]
