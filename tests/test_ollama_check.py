@@ -2,9 +2,12 @@ import httpx
 import pytest
 from ollama import ListResponse
 
+from ostra.errors.ollama_model_missing_error import OllamaModelMissingError
+from ostra.errors.ollama_unavailable_error import OllamaUnavailableError
+from ostra.models.app_config import AppConfig
 from ostra.providers.embeddings.ollama_embedding_provider import pull_command
 from ostra.services.setup import ollama_check
-from ostra.services.setup.ollama_check import check_ollama
+from ostra.services.setup.ollama_check import check_ollama, require_ollama_model
 
 
 class FakeClient:
@@ -71,3 +74,33 @@ def test_check_ollama__server_down__reports_unreachable(error: Exception) -> Non
 def test_pull_command__latest_tag__leaves_tag_out() -> None:
     """Print the short model name for the latest tag."""
     assert pull_command("mxbai-embed-large:latest") == "ollama pull mxbai-embed-large"
+
+
+def test_require_ollama_model__model_pulled__passes() -> None:
+    """Pass when the server of the configured Ollama model has it."""
+    FakeClient.models = ["bge-m3:latest"]
+
+    require_ollama_model(AppConfig(embedding_model="bge-m3", ollama_base_url="http://server:11434"))
+
+    assert FakeClient.hosts == ["http://server:11434"]
+
+
+def test_require_ollama_model__server_down__raises_unavailable() -> None:
+    """Raise the error that tells how to point ostra to a running server."""
+    FakeClient.error = ConnectionError("refused")
+
+    with pytest.raises(OllamaUnavailableError):
+        require_ollama_model(AppConfig(embedding_model="bge-m3"))
+
+
+def test_require_ollama_model__model_missing__raises_with_pull_command() -> None:
+    """Raise the error that names the command which downloads the model."""
+    with pytest.raises(OllamaModelMissingError, match="ollama pull bge-m3"):
+        require_ollama_model(AppConfig(embedding_model="bge-m3"))
+
+
+def test_require_ollama_model__local_model__asks_no_server() -> None:
+    """Skip the check for a model that runs in the ostra process."""
+    require_ollama_model(AppConfig(embedding_model="potion-multilingual-128m"))
+
+    assert FakeClient.hosts == []
