@@ -1,0 +1,58 @@
+import hashlib
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+TASKS_FILE = "tasks.json"
+"""The file of a dataset that holds the questions."""
+DATA_DIRECTORY = "data"
+"""The folder of a dataset that holds the documents to index."""
+
+
+@dataclass(frozen=True)
+class Task:
+    """Hold one question and the name of the document file that answers it.
+
+    Attributes:
+        group: An optional label such as sl-en, so that the result also totals each kind of task on its own.
+    """
+
+    id: int | str
+    question: str
+    expected: str
+    group: str | None = None
+
+
+def load_tasks(dataset_directory: Path) -> list[Task]:
+    """Read the tasks file of a dataset.
+
+    Args:
+        dataset_directory: The dataset folder.
+
+    Returns:
+        The tasks in file order.
+    """
+    entries = json.loads((dataset_directory / TASKS_FILE).read_text())
+    return [
+        Task(id=entry["id"], question=entry["question"], expected=entry["expected"], group=entry.get("group"))
+        for entry in entries
+    ]
+
+
+def dataset_fingerprint(dataset_directory: Path) -> str:
+    """Hash the tasks and the documents of a dataset, so that two runs show whether they used the same data.
+
+    Args:
+        dataset_directory: The dataset folder.
+
+    Returns:
+        The SHA-256 hex digest over tasks.json and the name and bytes of each document, in sorted order.
+    """
+    digest = hashlib.sha256()
+    files = [dataset_directory / TASKS_FILE, *sorted((dataset_directory / DATA_DIRECTORY).iterdir())]
+    for path in files:
+        if path.is_file():
+            digest.update(path.relative_to(dataset_directory).as_posix().encode("utf-8") + b"\0")
+            digest.update(path.read_bytes() + b"\0")
+
+    return digest.hexdigest()

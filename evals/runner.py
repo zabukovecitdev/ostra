@@ -8,123 +8,77 @@ A dataset holds the documents and the questions. It stays the same once runs use
 A run holds the settings of one experiment and its results:
 
     evals/runs/<run>/config.json          the dataset name and the settings (model, chunk size, search limit)
-    evals/runs/<run>/ostra.db             the database of the run, written by the run
-    evals/runs/<run>/output.json          the results of the run, written by the run
+    evals/runs/<run>/ostra.db             the database of the last run, rebuilt by every run
+    evals/runs/<run>/results/             one file for each run, named after its time, run, commit and label
 
-Run it with `make evals <run>`, for example `make evals v1-baseline`.
+Run it with `make evals <run>`, for example `make evals v1-baseline`, or `make evals v1-baseline LABEL=new-chunker`.
 """
 
 import argparse
-import hashlib
 import json
-import statistics
+import re
 import sys
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import urlparse
+
+from ollama import ResponseError
 
 from evals.code_version import CodeVersion, code_version, describe
-from ostra.enums.embedding_provider_name import EmbeddingProviderName
+from evals.dataset import DATA_DIRECTORY, TASKS_FILE, Task, dataset_fingerprint, load_tasks
+from evals.scoring import Summary, TaskResult, summarize, summarize_groups
 from ostra.models.app_config import AppConfig
-from ostra.models.chunk_match import ChunkMatch
-from ostra.models.embedding_model_registry import get_model_spec
 from ostra.models.near_duplicate_chunk import NearDuplicateChunk
-from ostra.providers.embeddings.ollama_embedding_provider import pull_command
 from ostra.repositories.model_index import ModelIndex
 from ostra.repositories.sqlite.sqlite_chunk_store import SqliteChunkStore
 from ostra.services.chunk_search_service import ChunkSearchService
 from ostra.services.embedding.embedding_model import EmbeddingModel
-from ostra.services.embedding.embedding_model_factory import build_embedding_model, ollama_settings
+from ostra.services.embedding.embedding_model_factory import build_embedding_model
 from ostra.services.ingestion.indexing_service import build_detector, run_indexing
 from ostra.services.ingestion.source_factory import build_sources
-from ostra.services.setup.ollama_check import check_ollama
+from ostra.services.setup.ollama_check import require_ollama_model
 
 EVALS_DIRECTORY = Path(__file__).parent
+"""The folder of the evals."""
 DATASETS_DIRECTORY = EVALS_DIRECTORY / "datasets"
+"""The folder that holds the datasets."""
 RUNS_DIRECTORY = EVALS_DIRECTORY / "runs"
+"""The folder that holds the run folders."""
 CONFIG_FILE = "config.json"
-TASKS_FILE = "tasks.json"
-DATA_DIRECTORY = "data"
+"""The file of a run folder that holds its dataset name and settings."""
 DATABASE_FILE = "ostra.db"
-OUTPUT_FILE = "output.json"
+"""The database of a run folder, rebuilt by every run."""
 RESULTS_DIRECTORY = "results"
-"""The folder in a run folder that keeps the results of every run, each in its own file."""
+"""The folder of a run folder that keeps the result of every run, each in its own file."""
 RESULT_COMMIT_LENGTH = 12
 """The length of the commit hash in the name of a result file."""
 DEFAULT_SEARCH_LIMIT = 50
 """The number of chunks each search returns. The expected document must be among them to get a rank."""
-HIT_RANKS = (1, 3, 5)
-"""The ranks that the summary counts hits for, such as hit@1 and hit@3."""
+TOP_DOCUMENTS = 5
+"""The number of found documents that the result of each task lists."""
+STEPS = 7
+"""The number of steps of a run, for the progress lines such as [3/7]."""
+LABEL_PATTERN = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+"""The form of a label: lowercase words joined by hyphens, so that it fits in a file name."""
 
 ModelBuilder = Callable[[AppConfig], EmbeddingModel]
+"""Builds the embedding model from the settings. Tests pass one that builds a fake model."""
 CodeVersionReader = Callable[[], CodeVersion]
+"""Describes the code that runs. Tests pass one that returns a fixed version."""
 
 
 @dataclass(frozen=True)
-class TaskResult:
-    """Hold the outcome of one task.
+class RunSettings:
+    """Hold the settings of one run, read from its config.json.
 
     Attributes:
-        group: The group of the task, such as sl-en, or None when the task has no group.
+        app_config: The ostra settings, with the database in the run folder and the documents of the dataset.
+        search_limit: The number of chunks each search returns.
+        dataset_name: The folder name of the dataset in evals/datasets.
+        dataset_directory: The dataset folder.
     """
-
-    id: int | str
-    question: str
-    expected: str
-    seconds: float
-    first_result: str | None
-    first_distance: float | None
-    expected_rank: int | None
-    top_documents: list[str]
-    group: str | None = None
-
-
-@dataclass(frozen=True)
-class RunOutput:
-    """Hold the result of one run, which output.json and the file in results/ store.
-
-    The field order is the key order of output.json.
-
-    Attributes:
-        groups: The summary of each group of tasks, in the order the groups first appear. Empty when no task has a
-            group.
-    """
-
-    run: str
-    started_at: str
-    system: CodeVersion
-    dataset: DatasetSummary
-    config: RunConfig
-    indexing: IndexingSummary
-    summary: dict[str, int | float]
-    groups: dict[str, dict[str, int | float]]
-    tasks: list[TaskResult]
-
-    def to_json(self) -> str:
-        """Return the result as the indented JSON text of output.json, ending with a newline."""
-        return json.dumps(asdict(self), indent=2, ensure_ascii=False) + "\n"
-
-
-@dataclass(frozen=True)
-class EvalTask:
-    """Hold one question and the name of the document file that answers it.
-
-    Attributes:
-        group: An optional label such as sl-en, so that the output also totals each kind of task on its own.
-    """
-
-    id: int | str
-    question: str
-    expected: str
-    group: str | None = None
-
-
-@dataclass(frozen=True)
-class EvalSettings:
-    """Hold the settings of one run."""
 
     app_config: AppConfig
     search_limit: int
@@ -133,10 +87,13 @@ class EvalSettings:
 
 
 @dataclass(frozen=True)
-class IndexingResult:
-    """Hold the outcome of the indexing of a run.
+class Indexing:
+    """Hold the outcome of the indexing of a run: the indexing block of a result.
 
-    `near_duplicate_chunks` counts the chunks that were skipped as near-duplicates. It is 0 when the detection is off.
+    Attributes:
+        documents: The number of indexed documents.
+        seconds: The time to embed and store all documents, including the load of the near-duplicate detector.
+        near_duplicate_chunks: The chunks skipped as near-duplicates. 0 when the detection is off.
     """
 
     documents: int
@@ -145,48 +102,94 @@ class IndexingResult:
 
 
 @dataclass(frozen=True)
-class DatasetSummary:
-    """Describe the dataset of a run: the dataset block of output.json."""
+class RunOutput:
+    """Hold the result of one run, as its file in results/ stores it. The field order is the key order of the file.
+
+    Attributes:
+        name: The name of the result file without .json, which tells the result apart from every other one.
+        label: What this run tries, given on the command line, or None.
+        run: The name of the run folder.
+        started_at: When the run started, in UTC, in ISO 8601.
+        system: The version of the code and of the libraries.
+        dataset: The dataset name, its fingerprint and its number of documents and tasks.
+        config: The settings that the run actually used.
+        indexing: The indexing time and the skipped near-duplicate chunks.
+        summary: The totals of all tasks.
+        groups: The totals of each group of tasks. Empty when no task has a group.
+        tasks: The result of each task.
+    """
 
     name: str
-    fingerprint: str
-    documents: int
-    tasks: int
+    label: str | None
+    run: str
+    started_at: str
+    system: CodeVersion
+    dataset: dict[str, str | int]
+    config: dict[str, str | int | bool]
+    indexing: Indexing
+    summary: Summary
+    groups: dict[str, Summary]
+    tasks: list[TaskResult]
+
+    def to_json(self) -> str:
+        """Return the result as indented JSON text, ending with a newline."""
+        return json.dumps(asdict(self), indent=2, ensure_ascii=False) + "\n"
 
 
-@dataclass(frozen=True)
-class RunConfig:
-    """Hold the settings that a run used: the config block of output.json."""
+def run_evals(
+    run_directory: Path,
+    label: str | None = None,
+    build_model: ModelBuilder = build_embedding_model,
+    datasets_directory: Path = DATASETS_DIRECTORY,
+    read_code_version: CodeVersionReader = code_version,
+) -> RunOutput:
+    """Run one eval. Each step prints one line, so the output shows how far the run got.
 
-    embedding_model: str
-    chunk_size_tokens: int
-    chunk_overlap_tokens: int
-    search_limit: int
-    near_duplicate_detection: bool
-
-
-@dataclass(frozen=True)
-class IndexingSummary:
-    """Hold the indexing time and the skipped near-duplicate chunks: the indexing block of output.json."""
-
-    seconds: float
-    near_duplicate_chunks: int
-
-
-def result_file_name(started: datetime, version: CodeVersion) -> str:
-    """Name the file that keeps the result of one run: the start time, the commit and a mark for uncommitted changes.
+    1. Read config.json of the run folder and find its dataset.
+    2. Read the questions of the dataset.
+    3. Load the embedding model. For an Ollama model, check first that the server has it.
+    4. Create an empty database in the run folder, replacing the one of the last run.
+    5. Index the documents of the dataset into it.
+    6. Search for each question and find the rank of the document that answers it.
+    7. Score the run and save the result in a new file in results/.
 
     Args:
-        started: When the run started, in UTC.
-        version: The code version of the run.
+        run_directory: The run folder.
+        label: What this run tries, such as new-chunker. It goes in the name of the result file.
+        build_model: Builds the embedding model from the settings.
+        datasets_directory: The folder that holds the datasets.
+        read_code_version: Describes the code that runs.
 
     Returns:
-        A name such as 20261126T231245Z-b7d489ac643b.json, with -uncommitted before the extension when files that
-        affect the results had uncommitted changes, or 20261126T231245Z-unknown.json when the commit is not known.
+        The result of the run, as written to its file in results/.
     """
-    commit = version.commit[:RESULT_COMMIT_LENGTH] if version.commit else "unknown"
-    mark = "-uncommitted" if version.uncommitted_changes else ""
-    return f"{started.strftime('%Y%m%dT%H%M%SZ')}-{commit}{mark}.json"
+    started = datetime.now(UTC).replace(microsecond=0)
+    system = read_code_version()
+    settings = _read_config(run_directory, datasets_directory)
+    tasks = _read_tasks(settings)
+    model = _load_model(settings, build_model)
+    with _empty_database(run_directory) as store:
+        model_index = store.model_index(model.spec, create=True)
+        indexing = _index_documents(settings, model_index, model)
+        search = ChunkSearchService(embedding_provider=model.provider, model_index=model_index)
+        results = _ask_questions(search, tasks, settings.search_limit)
+
+    name = result_name(started, run_directory.name, system, label)
+    output = RunOutput(
+        name=name,
+        label=label,
+        run=run_directory.name,
+        started_at=started.isoformat(),
+        system=system,
+        dataset=_describe_dataset(settings, indexing.documents, len(tasks)),
+        config=_describe_config(settings, model),
+        indexing=indexing,
+        summary=summarize(results),
+        groups=summarize_groups(results),
+        tasks=results,
+    )
+    _save(run_directory, output)
+    return output
 
 
 def resolve_run_directory(name: str) -> Path:
@@ -208,8 +211,86 @@ def resolve_run_directory(name: str) -> Path:
     raise FileNotFoundError(f"Run folder with a {CONFIG_FILE} not found. Name={name}")
 
 
-def load_settings(run_directory: Path, datasets_directory: Path = DATASETS_DIRECTORY) -> EvalSettings:
-    """Read the config file of a run folder and find its dataset.
+def result_name(started: datetime, run: str, version: CodeVersion, label: str | None = None) -> str:
+    """Name the result of one run: the start time, the run, the commit, a mark for uncommitted changes and the label.
+
+    The start time comes first, so that the files of a folder sort from the oldest to the newest.
+
+    Args:
+        started: When the run started, in UTC.
+        run: The name of the run folder.
+        version: The code version of the run.
+        label: What the run tries, or None.
+
+    Returns:
+        A name such as 20261126T231245Z-v1-baseline-b7d489ac643b-new-chunker, with -uncommitted after the commit
+        when files that affect the results had uncommitted changes, and unknown in place of the commit when it is
+        not known.
+    """
+    commit = version.commit[:RESULT_COMMIT_LENGTH] if version.commit else "unknown"
+    parts = [started.strftime("%Y%m%dT%H%M%SZ"), run, commit]
+    if version.uncommitted_changes:
+        parts.append("uncommitted")
+    if label:
+        parts.append(label)
+
+    return "-".join(parts)
+
+
+def parse_label(text: str) -> str:
+    """Check a label from the command line.
+
+    Args:
+        text: The label, such as new-chunker.
+
+    Returns:
+        The label.
+
+    Raises:
+        argparse.ArgumentTypeError: When the label is not lowercase words joined by hyphens.
+    """
+    if not LABEL_PATTERN.fullmatch(text):
+        raise argparse.ArgumentTypeError(
+            f"Use lowercase letters, digits and hyphens, such as new-chunker. Label={text}"
+        )
+
+    return text
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Run the evals of the run folder named on the command line.
+
+    Args:
+        argv: Command line arguments without the program name. Read sys.argv when None.
+    """
+    parser = argparse.ArgumentParser(prog="evals", description="Run the retrieval evals of one run folder.")
+    parser.add_argument("run", help="Run folder inside evals/runs, such as v1-baseline, or a path to one.")
+    parser.add_argument("--label", type=parse_label, help="What this run tries, such as new-chunker.")
+    arguments = parser.parse_args(argv)
+    try:
+        run_evals(resolve_run_directory(arguments.run), label=arguments.label)
+    except (OSError, ValueError, ResponseError) as error:
+        sys.exit(str(error))
+
+
+def _step(number: int, text: str) -> None:
+    """Print the progress line of one step, such as [3/7] Loaded model bge-m3."""
+    print(f"[{number}/{STEPS}] {text}", flush=True)
+
+
+def _scores(summary: Summary) -> str:
+    """Write the main scores of a summary in one line, such as tasks=30 hit@1=0.73 hit@3=0.97 mrr=0.844."""
+    if not summary["tasks"]:
+        return "tasks=0"
+
+    return (
+        f"tasks={summary['tasks']} hit@1={summary['hit_at_1']:.2f} hit@3={summary['hit_at_3']:.2f} "
+        f"mrr={summary['mrr']:.3f} not_found={summary['not_found']}"
+    )
+
+
+def _read_config(run_directory: Path, datasets_directory: Path) -> RunSettings:
+    """Step 1: read config.json of the run folder and find its dataset.
 
     The database always lives in the run folder and the documents always come from the dataset, so a run never
     touches the database of the config file in the home folder, even when OSTRA_ environment variables are set.
@@ -235,88 +316,141 @@ def load_settings(run_directory: Path, datasets_directory: Path = DATASETS_DIREC
 
     search_limit = int(values.pop("search_limit", DEFAULT_SEARCH_LIMIT))
     app_config = AppConfig(**values).model_copy(
-        update={
-            "database_path": run_directory / DATABASE_FILE,
-            "directories": [dataset_directory / DATA_DIRECTORY],
-        }
+        update={"database_path": run_directory / DATABASE_FILE, "directories": [dataset_directory / DATA_DIRECTORY]}
     )
-    return EvalSettings(
-        app_config=app_config,
-        search_limit=search_limit,
-        dataset_name=dataset_name,
-        dataset_directory=dataset_directory,
-    )
+    _step(1, f"Run {run_directory.name}: dataset {dataset_name}, model {app_config.embedding_model}")
+    return RunSettings(app_config, search_limit, dataset_name, dataset_directory)
 
 
-def load_tasks(dataset_directory: Path) -> list[EvalTask]:
-    """Read the tasks file of a dataset.
+def _read_tasks(settings: RunSettings) -> list[Task]:
+    """Step 2: read the questions of the dataset.
 
     Args:
-        dataset_directory: The dataset folder.
+        settings: The settings of the run.
 
     Returns:
         The tasks in file order.
     """
-    entries = json.loads((dataset_directory / TASKS_FILE).read_text())
-    return [
-        EvalTask(id=entry["id"], question=entry["question"], expected=entry["expected"], group=entry.get("group"))
-        for entry in entries
-    ]
+    tasks = load_tasks(settings.dataset_directory)
+    _step(2, f"Read {len(tasks)} questions")
+    return tasks
 
 
-def dataset_fingerprint(dataset_directory: Path) -> str:
-    """Hash the tasks and the documents of a dataset, so that two runs show whether they used the same data.
+def _load_model(settings: RunSettings, build_model: ModelBuilder) -> EmbeddingModel:
+    """Step 3: load the embedding model. For an Ollama model, check first that the server answers and has it.
 
     Args:
-        dataset_directory: The dataset folder.
+        settings: The settings of the run.
+        build_model: Builds the embedding model from the settings.
 
     Returns:
-        The SHA-256 hex digest over tasks.json and the name and bytes of each document, in sorted order.
+        The embedding model.
     """
-    digest = hashlib.sha256()
-    files = [dataset_directory / TASKS_FILE, *sorted((dataset_directory / DATA_DIRECTORY).iterdir())]
-    for path in files:
-        if path.is_file():
-            digest.update(path.relative_to(dataset_directory).as_posix().encode("utf-8") + b"\0")
-            digest.update(path.read_bytes() + b"\0")
-
-    return digest.hexdigest()
+    require_ollama_model(settings.app_config)
+    model = build_model(settings.app_config)
+    _step(3, f"Loaded model {model.spec.model_id}")
+    return model
 
 
-def setup(run_directory: Path) -> Path:
-    """Create an empty database in the run folder. Delete the database of an earlier run first.
+def _empty_database(run_directory: Path) -> SqliteChunkStore:
+    """Step 4: create an empty database in the run folder, after deleting the database of the last run.
 
     Args:
         run_directory: The run folder.
 
     Returns:
-        The location of the new database.
+        The open store of the new database.
     """
     database_path = run_directory / DATABASE_FILE
     for suffix in ("", "-wal", "-shm", "-journal"):
         Path(f"{database_path}{suffix}").unlink(missing_ok=True)
 
-    SqliteChunkStore.open(database_path).close()
-    return database_path
+    _step(4, f"Created an empty database {database_path}")
+    return SqliteChunkStore.open(database_path)
 
 
-def ranked_documents(matches: list[ChunkMatch]) -> list[str]:
-    """List the documents of the matched chunks, each once, in the order of their best chunk.
+def _index_documents(settings: RunSettings, model_index: ModelIndex, model: EmbeddingModel) -> Indexing:
+    """Step 5: index the documents of the dataset, with near-duplicate detection when it is on, and time it.
+
+    The time includes the load of the near-duplicate detector, because ostra index loads it too.
 
     Args:
-        matches: The chunks of a search, nearest first.
+        settings: The settings of the run.
+        model_index: The index of the run database.
+        model: The embedding model.
 
     Returns:
-        The file names of the documents, nearest first.
+        The number of documents, the seconds and the number of skipped near-duplicate chunks.
     """
-    return list(dict.fromkeys(match.title for match in matches))
+    config = settings.app_config
+    skipped: list[NearDuplicateChunk] = []
+    started = time.perf_counter()
+    detector = build_detector(model_index, config.near_duplicate_threshold) if config.near_duplicate_detection else None
+    documents = run_indexing(
+        chunk_size_tokens=config.chunk_size_tokens,
+        chunk_overlap_tokens=config.chunk_overlap_tokens,
+        model_index=model_index,
+        embedding_model=model,
+        sources=build_sources(config),
+        detector=detector,
+        on_near_duplicate=skipped.append,
+    )
+    indexing = Indexing(documents, round(time.perf_counter() - started, 3), len(skipped))
+    _step(5, f"Indexed {documents} documents in {indexing.seconds:.1f} s, skipped {len(skipped)} near-duplicate chunks")
+    return indexing
 
 
-def run_task(service: ChunkSearchService, task: EvalTask, search_limit: int) -> TaskResult:
-    """Search for the question of a task and find the rank of the expected document.
+def _ask_questions(search: ChunkSearchService, tasks: list[Task], search_limit: int) -> list[TaskResult]:
+    """Step 6: search for each question and find the rank of the document that answers it. Print one line each.
 
     Args:
-        service: The search over the indexed chunks.
+        search: The search over the indexed chunks.
+        tasks: The tasks to run.
+        search_limit: The number of chunks each search returns.
+
+    Returns:
+        The result of each task, in task order.
+    """
+    _step(6, f"Asking {len(tasks)} questions")
+    results = [_ask(search, task, search_limit) for task in tasks]
+    for result in results:
+        mark = "ok  " if result.expected_rank == 1 else "MISS"
+        rank = result.expected_rank or "-"
+        print(f"      {mark} rank={rank!s:>2} {result.seconds:.3f}s  first={result.first_result}  {result.question}")
+
+    return results
+
+
+def _save(run_directory: Path, output: RunOutput) -> Path:
+    """Step 7: print the scores and save the result in a new file in results/.
+
+    Args:
+        run_directory: The run folder.
+        output: The result of the run.
+
+    Returns:
+        The location of the result file.
+    """
+    path = run_directory / RESULTS_DIRECTORY / f"{output.name}.json"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(output.to_json(), encoding="utf-8")
+    _step(7, f"Scored: {_scores(output.summary)}")
+    for group, summary in output.groups.items():
+        print(f"      {group:>8}: {_scores(summary)}")
+
+    print(f"      {describe(output.system)}")
+    print(f"      Saved {path}")
+    return path
+
+
+def _ask(search: ChunkSearchService, task: Task, search_limit: int) -> TaskResult:
+    """Search for the question of one task and find the rank of the expected document.
+
+    The chunks are grouped by document, so a document with three matching chunks counts once, at the position of
+    its best chunk.
+
+    Args:
+        search: The search over the indexed chunks.
         task: The task to run.
         search_limit: The number of chunks the search returns.
 
@@ -324,9 +458,9 @@ def run_task(service: ChunkSearchService, task: EvalTask, search_limit: int) -> 
         The time of the search, the first document and the rank of the expected document.
     """
     started = time.perf_counter()
-    matches = service.search(query=task.question, limit=search_limit)
+    matches = search.search(query=task.question, limit=search_limit)
     seconds = time.perf_counter() - started
-    documents = ranked_documents(matches)
+    documents = list(dict.fromkeys(match.title for match in matches))
     return TaskResult(
         id=task.id,
         question=task.question,
@@ -335,248 +469,27 @@ def run_task(service: ChunkSearchService, task: EvalTask, search_limit: int) -> 
         first_result=documents[0] if documents else None,
         first_distance=round(matches[0].distance, 4) if matches else None,
         expected_rank=documents.index(task.expected) + 1 if task.expected in documents else None,
-        top_documents=documents[:5],
+        top_documents=documents[:TOP_DOCUMENTS],
         group=task.group,
     )
 
 
-def summarize(results: list[TaskResult]) -> dict:
-    """Compute the totals of a run.
-
-    Args:
-        results: The results of every task.
-
-    Returns:
-        The hit rate at each rank of HIT_RANKS, the mean reciprocal rank and the search times.
-    """
-    if not results:
-        return {"tasks": 0}
-
-    ranks = [result.expected_rank for result in results]
-    seconds = [result.seconds for result in results]
-    hits = {f"hit_at_{cutoff}": _hit_rate(ranks, cutoff) for cutoff in HIT_RANKS}
-    return {
-        "tasks": len(results),
-        **hits,
-        "mrr": round(statistics.fmean(_reciprocal_rank(rank) for rank in ranks), 4),
-        "not_found": ranks.count(None),
-        "mean_seconds": round(statistics.fmean(seconds), 4),
-        "median_seconds": round(statistics.median(seconds), 4),
-        "max_seconds": round(max(seconds), 4),
-    }
+def _describe_dataset(settings: RunSettings, documents: int, tasks: int) -> dict[str, str | int]:
+    """Return the dataset block of a result: the name, the fingerprint and the number of documents and tasks."""
+    fingerprint = dataset_fingerprint(settings.dataset_directory)
+    return {"name": settings.dataset_name, "fingerprint": fingerprint, "documents": documents, "tasks": tasks}
 
 
-def summarize_groups(results: list[TaskResult]) -> dict[str, dict]:
-    """Compute the totals of each group of tasks.
-
-    Args:
-        results: The results of every task.
-
-    Returns:
-        The summary of each group, in the order the groups first appear. Empty when no task has a group.
-    """
-    groups: dict[str, list[TaskResult]] = {}
-    for result in results:
-        if result.group is not None:
-            groups.setdefault(result.group, []).append(result)
-
-    return {name: summarize(members) for name, members in groups.items()}
-
-
-def run_evals(
-    run_directory: Path,
-    build_model: ModelBuilder = build_embedding_model,
-    datasets_directory: Path = DATASETS_DIRECTORY,
-    read_code_version: CodeVersionReader = code_version,
-) -> RunOutput:
-    """Index the dataset of a run into a new database in the run folder, run every task and write output.json.
-
-    Args:
-        run_directory: The run folder.
-        build_model: Builds the embedding model from the settings. Tests pass a fake model.
-        datasets_directory: The folder that holds the datasets.
-        read_code_version: Describes the code that runs, before the run writes any file. Tests pass a fixed one.
-
-    Returns:
-        The result of the run, as written to output.json.
-    """
-    settings = load_settings(run_directory, datasets_directory)
-    tasks = load_tasks(settings.dataset_directory)
+def _describe_config(settings: RunSettings, model: EmbeddingModel) -> dict[str, str | int | bool]:
+    """Return the config block of a result: the settings that the run actually used, with the real chunk size."""
     config = settings.app_config
-    embedding_model = build_model(config)
-    started = datetime.now(UTC).replace(microsecond=0)
-    system = read_code_version()
-    database_path = setup(run_directory)
-
-    with SqliteChunkStore.open(database_path) as store:
-        model_index = store.model_index(embedding_model.spec, create=True)
-        indexing = index_dataset(config, model_index, embedding_model)
-        service = ChunkSearchService(embedding_provider=embedding_model.provider, model_index=model_index)
-        results = [run_task(service, task, settings.search_limit) for task in tasks]
-
-    output = RunOutput(
-        run=run_directory.name,
-        started_at=started.isoformat(),
-        system=system,
-        dataset=DatasetSummary(
-            name=settings.dataset_name,
-            fingerprint=dataset_fingerprint(settings.dataset_directory),
-            documents=indexing.documents,
-            tasks=len(tasks),
-        ),
-        config=RunConfig(
-            embedding_model=embedding_model.spec.model_id,
-            chunk_size_tokens=embedding_model.chunk_size_tokens(config.chunk_size_tokens),
-            chunk_overlap_tokens=config.chunk_overlap_tokens,
-            search_limit=settings.search_limit,
-            near_duplicate_detection=config.near_duplicate_detection,
-        ),
-        indexing=IndexingSummary(
-            seconds=round(indexing.seconds, 3),
-            near_duplicate_chunks=indexing.near_duplicate_chunks,
-        ),
-        summary=summarize(results),
-        groups=summarize_groups(results),
-        tasks=results,
-    )
-    write_output(run_directory, output, result_file_name(started, system))
-    return output
-
-
-def index_dataset(config: AppConfig, model_index: ModelIndex, embedding_model: EmbeddingModel) -> IndexingResult:
-    """Index the documents of the dataset and measure the time, with near-duplicate detection when it is on.
-
-    The time includes the load of the near-duplicate detector, because ostra index loads it too.
-
-    Args:
-        config: The settings of the run.
-        model_index: The index of the run database.
-        embedding_model: The embedding model.
-
-    Returns:
-        The number of documents, the seconds and the number of skipped near-duplicate chunks.
-    """
-    skipped: list[NearDuplicateChunk] = []
-    started = time.perf_counter()
-    detection = config.near_duplicate_detection
-    detector = build_detector(model_index, config.near_duplicate_threshold) if detection else None
-    documents = run_indexing(
-        chunk_size_tokens=config.chunk_size_tokens,
-        chunk_overlap_tokens=config.chunk_overlap_tokens,
-        model_index=model_index,
-        embedding_model=embedding_model,
-        sources=build_sources(config),
-        detector=detector,
-        on_near_duplicate=skipped.append,
-    )
-    seconds = time.perf_counter() - started
-    return IndexingResult(documents=documents, seconds=seconds, near_duplicate_chunks=len(skipped))
-
-
-def write_output(run_directory: Path, output: RunOutput, file_name: str) -> Path:
-    """Write the result of a run twice: as output.json, which the next run replaces, and in results/ for good.
-
-    Args:
-        run_directory: The run folder.
-        output: The result of the run.
-        file_name: The name of the file in the results folder.
-
-    Returns:
-        The location of the file in the results folder.
-    """
-    text = output.to_json()
-    (run_directory / OUTPUT_FILE).write_text(text, encoding="utf-8")
-    result_path = run_directory / RESULTS_DIRECTORY / file_name
-    result_path.parent.mkdir(exist_ok=True)
-    result_path.write_text(text, encoding="utf-8")
-    return result_path
-
-
-def check_ollama_server(config: AppConfig) -> None:
-    """Check the Ollama server of a run before the indexing starts. Skip models that do not use Ollama.
-
-    The address comes from ollama_base_url in the run config, or from the OLLAMA_BASE_URL environment variable.
-    A run never reads the config file in the home folder.
-
-    Args:
-        config: The settings of the run.
-
-    Raises:
-        ValueError: When the address is not an http or https address, the server does not answer, or the server
-            lacks the model.
-    """
-    spec = get_model_spec(config.embedding_model)
-    if spec.provider is not EmbeddingProviderName.OLLAMA:
-        return
-
-    address = ollama_settings(config).base_url
-    parsed = urlparse(address)
-    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-        raise ValueError(
-            f"The Ollama address is not valid. Use an address such as http://localhost:11434. Address={address}"
-        )
-
-    status = check_ollama(address, spec.provider_model)
-    if not status.reachable:
-        raise ValueError(
-            f"Cannot reach the Ollama server. Address={address} Error={status.error}\n"
-            f"Set OLLAMA_BASE_URL to the address of your server, or add ollama_base_url to {CONFIG_FILE}."
-        )
-
-    if not status.model_present:
-        command = pull_command(spec.provider_model)
-        raise ValueError(f"The Ollama server has no model {spec.provider_model}. Address={address}\nRun: {command}")
-
-
-def print_report(output: RunOutput) -> None:
-    """Print one line for each task and the summary of a run.
-
-    Args:
-        output: The result of the run.
-    """
-    for task in output.tasks:
-        rank = task.expected_rank or "-"
-        mark = "ok  " if task.expected_rank == 1 else "MISS"
-        print(f"{mark} rank={rank!s:>2} {task.seconds:.3f}s  first={task.first_result}  {task.question}")
-
-    print(describe(output.system))
-    print(json.dumps(output.summary, indent=2))
-    for name, summary in output.groups.items():
-        print(f"{name:>8}: tasks={summary['tasks']} hit@1={summary['hit_at_1']:.2f} mrr={summary['mrr']:.3f}")
-
-
-def main(argv: list[str] | None = None) -> None:
-    """Run the evals of the run folder named on the command line.
-
-    Args:
-        argv: Command line arguments without the program name. Read sys.argv when None.
-    """
-    parser = argparse.ArgumentParser(prog="evals", description="Run the retrieval evals of one run folder.")
-    parser.add_argument("run", help="Run folder inside evals/runs, such as v1-baseline, or a path to one.")
-    arguments = parser.parse_args(argv)
-    try:
-        run_directory = resolve_run_directory(arguments.run)
-        check_ollama_server(load_settings(run_directory).app_config)
-        output = run_evals(run_directory)
-    except (FileNotFoundError, ValueError) as error:
-        sys.exit(str(error))
-
-    print_report(output)
-    file_name = result_file_name(datetime.fromisoformat(output.started_at), output.system)
-    print(f"Wrote {run_directory / OUTPUT_FILE} and {run_directory / RESULTS_DIRECTORY / file_name}")
-
-
-def _reciprocal_rank(rank: int | None) -> float:
-    """Return 1 / rank, or 0 when the expected document was not found."""
-    if rank is None:
-        return 0.0
-
-    return 1 / rank
-
-
-def _hit_rate(ranks: list[int | None], cutoff: int) -> float:
-    """Return the share of the tasks whose expected document ranks at the cutoff or better, rounded to 4 decimals."""
-    return round(sum(1 for rank in ranks if rank is not None and rank <= cutoff) / len(ranks), 4)
+    return {
+        "embedding_model": model.spec.model_id,
+        "chunk_size_tokens": model.chunk_size_tokens(config.chunk_size_tokens),
+        "chunk_overlap_tokens": config.chunk_overlap_tokens,
+        "search_limit": settings.search_limit,
+        "near_duplicate_detection": config.near_duplicate_detection,
+    }
 
 
 if __name__ == "__main__":

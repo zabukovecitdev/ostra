@@ -8,6 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). ost
 
 ### Changed
 
+- The eval runner reads as its seven steps, and prints one line for each step as it runs: read the config, read the questions, load the model, create an empty database, index, ask the questions, score and save. The dataset and the scoring code moved to `evals/dataset.py` and `evals/scoring.py`.
+- Every eval result has a descriptive name: the start time, the run, the commit, `uncommitted` when the code had uncommitted changes, and an optional label, such as `20261206T101500Z-v4-potion-wiki-v2-3ace3fc1e395-new-chunker.json`. The result holds the same `name` and the `label`. Give a label with `make evals <run> LABEL=new-chunker`. A run no longer writes `output.json`: the newest file in `results/` is the last result. The old `output.json` files moved to `results/`, and the old result files were renamed.
+- The `system` block of an eval result says whether there were uncommitted changes, but no longer hashes them.
+- The Ollama check before an eval run moved to `ostra.services.setup.ollama_check.require_ollama_model`, and stops with the same messages as `ostra index`.
+
 - `ostra search` in a terminal shows a full-screen list of the closest chunks instead of a list of files. Each row shows the file and the start of the chunk, and the whole text of the highlighted chunk shows below the list with the query words marked. Enter or a click opens the file, q or Escape quits. The list uses Textual. `--limit` now counts chunks in both modes.
 
 ### Fixed

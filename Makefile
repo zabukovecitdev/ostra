@@ -5,6 +5,9 @@ DIRECTORY_FLAG = $(if $(DIRECTORY),--directory $(DIRECTORY))
 # Set RECURSIVE=1 to index the files in subfolders too, e.g. make run DIRECTORY=~/notes RECURSIVE=1
 RECURSIVE ?=
 RECURSIVE_FLAG = $(if $(RECURSIVE),--recursive)
+# Optional label of make evals, the change that the runs try, e.g. make evals v1-baseline LABEL=new-chunker
+LABEL ?=
+LABEL_FLAG = $(if $(LABEL),--label $(LABEL))
 # The run folder of make evals, e.g. make evals v1-baseline. The word after evals is the run, not a target.
 ifeq (evals,$(firstword $(MAKECMDGOALS)))
   RUN ?= $(word 2,$(MAKECMDGOALS))
@@ -36,13 +39,13 @@ search: ## Browse the chunks closest to QUERY and open their files, e.g. make se
 	@test -n "$(QUERY)" || { echo 'Set QUERY, e.g. make search QUERY="solar system"'; exit 1; }
 	uv run ostra search "$(QUERY)" --limit $(LIMIT)
 
-evals: ## Run an eval run folder, e.g. make evals v1-baseline. Without a name, run every folder
+evals: ## Run an eval run folder, e.g. make evals v1-baseline LABEL=new-chunker. Without a name, run every folder
 	@runs="$(RUN)"; \
 	test -n "$$runs" || runs=$$(ls evals/runs); \
 	failed=""; \
 	for run in $$runs; do \
 		echo "== $$run"; \
-		uv run python -m evals.runner $$run || failed="$$failed $$run"; \
+		uv run python -m evals.runner $$run $(LABEL_FLAG) || failed="$$failed $$run"; \
 	done; \
 	test -z "$$failed" || { echo "Failed runs:$$failed"; exit 1; }
 

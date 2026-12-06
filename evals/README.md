@@ -4,6 +4,7 @@ The evals measure how well the search finds the right document for a question.
 
 ```bash
 make evals v1-baseline        # same as: uv run python -m evals.runner v1-baseline
+make evals v1-baseline LABEL=new-chunker   # the same, with a label that names what this run tries
 make evals                    # every folder of evals/runs, one after the other
 ```
 
@@ -16,7 +17,9 @@ tried against one dataset, with its results.
 
 ```
 evals/
-  runner.py                     the code that runs a run folder
+  runner.py                     the steps of a run, in order
+  dataset.py                    reads the questions of a dataset and hashes it
+  scoring.py                    hit@k, MRR and the totals of each group
   code_version.py               records which version of the code ran a run
   datasets/
     wiki-v1/
@@ -26,25 +29,24 @@ evals/
     v1-baseline/
       config.json               the dataset name and the settings
       ostra.db                  the database of the last run (written by the run, not committed)
-      output.json               the results of the last run (written by the run)
       results/                  the results of every run, one file each (written by the run)
-        20261126T231245Z-b7d489ac643b.json
+        20261126T231245Z-v1-baseline-b7d489ac643b.json
 ```
 
 **Do not edit a dataset once runs use it.** Runs compare only when they used the same data. To change the documents
 or the questions, copy the dataset to a new name (`wiki-v2`) and change the copy. A new dataset starts a new
 baseline: run your current best settings on it first, then compare new settings against that.
 
-Every `output.json` records a `fingerprint` of its dataset: a SHA-256 hash of `tasks.json` and every document. Two
+Every result records a `fingerprint` of its dataset: a SHA-256 hash of `tasks.json` and every document. Two
 runs are comparable only when their fingerprints are the same. If they differ, the dataset changed between them.
 
-Every `output.json` also records a `system` block: the git commit of the code that ran it. When two runs on the same
+Every result also records a `system` block: the git commit of the code that ran it. When two runs on the same
 dataset score differently, compare their commits to see whether the code changed between them. See
 [Which code ran a run](#which-code-ran-a-run).
 
 ## Trying a change
 
-Copy a run, change one setting, run both, and compare their `output.json`:
+Copy a run, change one setting, run both, and compare their newest files in `results/`:
 
 ```bash
 cp -r evals/runs/v1-baseline evals/runs/v1-chunk256
@@ -64,7 +66,7 @@ Change one thing per run, so you know what moved the score.
 | `chunk_overlap_tokens` | Tokens shared by two neighbor chunks | 50 |
 | `search_limit` | Chunks returned by each search. The expected file must be among them to get a rank | 50 |
 | `ollama_base_url` | Address of the Ollama server, for the Ollama models | `OLLAMA_BASE_URL`, or `http://localhost:11434` |
-| `near_duplicate_detection` | Skip a new chunk that is almost the same as a stored chunk of another document, as `ostra index` does. `output.json` records the setting and the number of skipped chunks | `true` |
+| `near_duplicate_detection` | Skip a new chunk that is almost the same as a stored chunk of another document, as `ostra index` does. The result records the setting and the number of skipped chunks | `true` |
 | `near_duplicate_threshold` | The lowest estimated similarity that counts as a near-duplicate | 0.85 |
 
 A run always uses its own `ostra.db` and its dataset's `data/`, so it never touches your own index, even when
@@ -74,7 +76,7 @@ A run always uses its own `ostra.db` and its dataset's `data/`, so it never touc
 
 A list of tasks. `expected` is the file name in `data/` that holds the answer. `answer` is not used for scoring yet;
 it documents the task and is ready for answer-generation evals later. `group` is optional: tasks with the same
-`group` also get a summary of their own in `output.json`.
+`group` also get a summary of their own in the result.
 
 ```json
 [
@@ -89,30 +91,58 @@ it documents the task and is ready for answer-generation evals later. `group` is
 
 ## What a run does
 
-1. `setup()` deletes the database of the previous run and creates an empty one in the run folder.
-2. Every file in the dataset's `data/` is chunked, embedded and stored in that database.
-3. Each question is embedded and searched. The chunks are grouped by file, so a file that has three matching
-   chunks counts once, at the position of its best chunk.
-4. The results go to `output.json` in the run folder and to a file of their own in its `results/` folder, and a short
-   report is printed.
+`run_evals` in `runner.py` lists the steps in order, and each step prints one line as it runs:
 
-### output.json and results/
+```
+[1/7] Run v4-potion-wiki-v2: dataset wiki-v2, model potion-multilingual-128m
+[2/7] Read 30 questions
+[3/7] Loaded model potion-multilingual-128m
+[4/7] Created an empty database evals/runs/v4-potion-wiki-v2/ostra.db
+[5/7] Indexed 16 documents in 3.9 s, skipped 0 near-duplicate chunks
+[6/7] Asking 30 questions
+      ok   rank= 1 0.002s  first=normans.txt  Which king signed the treaty of Saint-Clair-sur-Epte with Rollo?
+      ...
+[7/7] Scored: tasks=30 hit@1=0.73 hit@3=0.97 mrr=0.844 not_found=0
+      Code: 3ace3fc1e395 on master
+      Saved evals/runs/v4-potion-wiki-v2/results/20261129T134611Z-v4-potion-wiki-v2-3ace3fc1e395.json
+```
 
-`output.json` is replaced by every run, so it always holds the last result. Every run also writes the same content to
-a file in `results/` that no later run replaces. The name of the file is the start time (UTC), the first 12 characters
-of the git commit and, when files that affect the results had uncommitted changes, `-uncommitted`:
+1. **Read the config.** `config.json` of the run folder names the dataset and the settings.
+2. **Read the questions.** `tasks.json` of the dataset.
+3. **Load the model.** For an Ollama model, first check that the server answers and has the model.
+4. **Create an empty database** in the run folder, replacing the one of the last run.
+5. **Index** every file in the dataset's `data/`: chunk, embed and store.
+6. **Ask the questions.** Each question is embedded and searched. The chunks are grouped by file, so a file that has
+   three matching chunks counts once, at the position of its best chunk.
+7. **Score and save** the result in a new file in `results/`.
 
-| File | Meaning |
+### The result files
+
+Every run writes a new file to `results/`, and no later run replaces it. The newest file is the last result. The
+name tells the result apart from every other one, and the file holds the same name in its `name` field:
+
+```
+20261206T101500Z-v4-potion-wiki-v2-3ace3fc1e395-uncommitted-new-chunker.json
+└─ start (UTC) ─┘ └──── run ──────┘ └─ commit ─┘ └─ if dirty ┘ └─ label ─┘
+```
+
+| Part | Meaning |
 |---|---|
-| `20261126T231245Z-b7d489ac643b.json` | Run on 26 November 2026 at 23:12:45 UTC, on a clean commit `b7d489ac643b` |
-| `20261126T231245Z-b7d489ac643b-uncommitted.json` | The same, but with uncommitted changes. Treat it as a draft |
-| `20261126T231245Z-unknown.json` | The commit is not known: not a git repository, or git is not installed |
+| start time | When the run started, in UTC. It comes first, so the files sort from the oldest to the newest |
+| run | The run folder, so a file still says which settings it used once it is copied elsewhere |
+| commit | The first 12 characters of the git commit, or `unknown` when it is not known |
+| `uncommitted` | Files that affect the results had uncommitted changes. Treat the result as a draft |
+| label | Optional: what this run tries, from `make evals <run> LABEL=new-chunker`. Lowercase words joined by hyphens |
 
-To compare versions of the code, compare two files of `results/`. Commit the files you want to keep. Two runs that
-start in the same second on the same commit replace each other's file.
+Use a label to tell apart two runs of the same folder on the same commit, for example before and after a change you
+have not committed yet. The label is also in the `label` field of the file. Commit the files you want to keep.
 
-`system` holds the version of the code that ran (see [Which code ran a run](#which-code-ran-a-run)). `dataset` holds the dataset's `name`, `fingerprint`, and its number of `documents` and `tasks`. `config` holds the
-settings the run actually used. `indexing.seconds` is the time to embed and store all documents.
+Results written before the steps refactor have no `name` and no `label` field. Their `system` block may hold an
+`uncommitted_changes_hash`, and the oldest files have no `system` block at all.
+
+`name` and `label` come first. `system` holds the version of the code that ran (see [Which code ran a run](#which-code-ran-a-run)). `dataset` holds the dataset's `name`, `fingerprint`, and its number of `documents` and `tasks`. `config` holds the
+settings the run actually used. `indexing` holds the number of `documents`, the `seconds` to embed and store them all,
+and the skipped `near_duplicate_chunks`.
 
 For each task:
 
@@ -138,7 +168,7 @@ It is empty when no task has a group.
 
 ### Which code ran a run
 
-The `system` block of `output.json` records the version of the code and the machine:
+The `system` block of a result records the version of the code and the machine:
 
 | Field | Meaning |
 |---|---|
@@ -146,22 +176,19 @@ The `system` block of `output.json` records the version of the code and the mach
 | `commit` | Full git commit hash of the code that ran. This is the real version of the code |
 | `branch` | Git branch that was checked out. `HEAD` when no branch was checked out, as in CI |
 | `uncommitted_changes` | `true` when the code differed from the commit: a file was edited or added and not committed yet |
-| `uncommitted_changes_hash` | SHA-256 of those changes, `null` when there are none |
 | `python`, `platform` | Python version and operating system. Search times depend on them |
 | `packages` | Versions of `fastembed`, `ollama`, `sqlite-vec` and `tokenizers`. An upgrade can change the scores |
 
 A commit alone does not say which code ran when there were changes that were not committed yet: two runs on the same
-commit can then run different code. `uncommitted_changes` tells you that happened, and `uncommitted_changes_hash`
-tells you whether two such runs had the same changes (same hash) or different ones. Only files that can change the
-results count as changes: `src/`, `evals/runner.py`, `evals/code_version.py`, `pyproject.toml` and `uv.lock`.
-Editing a run's `config.json` or rewriting its `output.json` does not count, because the settings are already in
-`output.json`.
+commit can then run different code. `uncommitted_changes` tells you that happened. Only files that can change the
+results count as changes: `src/`, the Python files of `evals/`, `pyproject.toml` and `uv.lock`. Editing a run's
+`config.json` or adding a result file does not count, because the settings are already in the result.
 
 Treat a run with `uncommitted_changes: true` as a draft. Commit the code, then run again, before you keep the result
 as a baseline. The git fields are `null` when the code is not in a git repository or git is not installed.
 
 The report printed after a run shows the same in one line, for example
-`Code: f57e2af6260e on master, uncommitted changes 935b3c404818`.
+`Code: f57e2af6260e on master, with uncommitted changes`.
 
 ## How big should a dataset be?
 

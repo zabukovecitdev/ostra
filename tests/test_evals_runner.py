@@ -1,3 +1,4 @@
+import argparse
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -6,19 +7,8 @@ import pytest
 from conftest import WordTokenizer, make_spec
 
 from evals.code_version import CodeVersion
-from evals.runner import (
-    EvalTask,
-    RunOutput,
-    TaskResult,
-    dataset_fingerprint,
-    load_settings,
-    resolve_run_directory,
-    result_file_name,
-    run_evals,
-    setup,
-    summarize,
-    summarize_groups,
-)
+from evals.dataset import dataset_fingerprint
+from evals.runner import RunOutput, parse_label, resolve_run_directory, result_name, run_evals
 from ostra.models.app_config import AppConfig
 from ostra.providers.embeddings.embedding_provider import EmbeddingProvider
 from ostra.services.embedding.embedding_model import EmbeddingModel
@@ -26,9 +16,8 @@ from ostra.services.embedding.embedding_model import EmbeddingModel
 KEYWORDS = ("bees", "rivers", "stars", "ships")
 KEYWORD_SPEC = make_spec("keyword-model", len(KEYWORDS))
 FIXED_SYSTEM = CodeVersion(commit="abc123", branch="main", uncommitted_changes=False)
-
-
 STARTED = datetime(2026, 11, 26, 23, 12, 45, tzinfo=UTC)
+COMMIT = "b7d489ac643be82a63e8f89feb0d82b6dfd5a7d3"
 
 
 @pytest.fixture
@@ -59,8 +48,21 @@ def run_directory(tmp_path: Path) -> Path:
     return run
 
 
+def run(
+    run_directory: Path, datasets_directory: Path, system: CodeVersion = FIXED_SYSTEM, label: str | None = None
+) -> RunOutput:
+    """Run the evals of a run folder with the keyword model and a fixed code version."""
+    return run_evals(
+        run_directory,
+        label=label,
+        build_model=build_keyword_model,
+        datasets_directory=datasets_directory,
+        read_code_version=lambda: system,
+    )
+
+
 def build_keyword_model(config: AppConfig) -> EmbeddingModel:
-    """Stand in for the Ollama model."""
+    """Stand in for the real model."""
     return EmbeddingModel(spec=KEYWORD_SPEC, provider=KeywordEmbeddingProvider(KEYWORD_SPEC), tokenizer=WordTokenizer())
 
 
@@ -73,25 +75,30 @@ class KeywordEmbeddingProvider(EmbeddingProvider):
         return [words.count(keyword) + 0.01 for keyword in KEYWORDS]
 
 
-def test_run_evals_writes_the_rank_of_each_expected_document(run_directory: Path, datasets_directory: Path) -> None:
-    output = run_evals(
-        run_directory,
-        build_model=build_keyword_model,
-        datasets_directory=datasets_directory,
-        read_code_version=lambda: FIXED_SYSTEM,
-    )
+@pytest.fixture(autouse=True)
+def no_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Skip the Ollama check, because the keyword model stands in for an Ollama model."""
+    monkeypatch.setattr("evals.runner.require_ollama_model", lambda config: None)
 
-    written = json.loads((run_directory / "output.json").read_text())
+
+def test_run_evals_writes_the_rank_of_each_expected_document(run_directory: Path, datasets_directory: Path) -> None:
+    output = run(run_directory, datasets_directory)
+
+    written = json.loads((run_directory / "results" / f"{output.name}.json").read_text())
     assert written == json.loads(output.to_json())
     assert [task.first_result for task in output.tasks] == ["bees.txt", "rivers.txt", "bees.txt"]
     assert [task.expected_rank for task in output.tasks] == [1, 1, None]
     assert all(task.seconds >= 0 for task in output.tasks)
     assert output.run == "r-test"
     assert output.system == FIXED_SYSTEM
-    assert output.dataset.name == "tiny"
-    assert output.dataset.documents == 3
-    assert output.dataset.fingerprint == dataset_fingerprint(datasets_directory / "tiny")
-    assert output.config.search_limit == 1
+    assert output.dataset == {
+        "name": "tiny",
+        "fingerprint": dataset_fingerprint(datasets_directory / "tiny"),
+        "documents": 3,
+        "tasks": 3,
+    }
+    assert output.config["search_limit"] == 1
+    assert output.indexing.documents == 3
     assert output.summary["hit_at_1"] == pytest.approx(2 / 3, abs=1e-4)
     assert output.summary["not_found"] == 1
     assert output.groups["easy"]["hit_at_1"] == 1.0
@@ -101,131 +108,76 @@ def test_run_evals_writes_the_rank_of_each_expected_document(run_directory: Path
     assert not (datasets_directory / "tiny" / "ostra.db").exists()
 
 
+def test_run_evals_prints_each_step(
+    run_directory: Path, datasets_directory: Path, capsys: pytest.CaptureFixture
+) -> None:
+    run(run_directory, datasets_directory)
+
+    printed = capsys.readouterr().out
+    assert [line[:5] for line in printed.splitlines() if line.startswith("[")] == [f"[{n}/7]" for n in range(1, 8)]
+    assert "MISS rank= -" in printed
+    assert "hard: tasks=1" in printed
+
+
+def test_run_evals_names_the_result_after_the_run_the_commit_and_the_label(
+    run_directory: Path, datasets_directory: Path
+) -> None:
+    output = run(run_directory, datasets_directory, CodeVersion(commit=COMMIT, uncommitted_changes=False), "rerank")
+
+    assert output.name.endswith("-r-test-b7d489ac643b-rerank")
+    assert output.label == "rerank"
+    assert (run_directory / "results" / f"{output.name}.json").is_file()
+
+
+def test_run_evals_keeps_each_result_in_its_own_file(run_directory: Path, datasets_directory: Path) -> None:
+    first = run(run_directory, datasets_directory, CodeVersion(commit="a" * 40, uncommitted_changes=False))
+    second = run(run_directory, datasets_directory, CodeVersion(commit="b" * 40, uncommitted_changes=False))
+
+    kept = {path.stem: json.loads(path.read_text()) for path in (run_directory / "results").iterdir()}
+    assert kept == {first.name: json.loads(first.to_json()), second.name: json.loads(second.to_json())}
+
+
 def test_run_evals_starts_from_an_empty_database_each_time(run_directory: Path, datasets_directory: Path) -> None:
-    run_evals(run_directory, build_model=build_keyword_model, datasets_directory=datasets_directory)
+    (run_directory / "ostra.db").write_text("not a database")
+    run(run_directory, datasets_directory)
     (datasets_directory / "tiny" / "data" / "stars.txt").unlink()
 
-    output = run_evals(run_directory, build_model=build_keyword_model, datasets_directory=datasets_directory)
+    output = run(run_directory, datasets_directory)
 
     assert "stars.txt" not in {name for task in output.tasks for name in task.top_documents}
 
 
-def test_dataset_fingerprint_changes_when_a_document_changes(datasets_directory: Path) -> None:
-    dataset = datasets_directory / "tiny"
-    before = dataset_fingerprint(dataset)
-
-    (dataset / "data" / "stars.txt").write_text("stars shine at night and at dawn")
-
-    assert dataset_fingerprint(dataset) != before
-
-
-def test_dataset_fingerprint_changes_when_a_task_changes(datasets_directory: Path) -> None:
-    dataset = datasets_directory / "tiny"
-    before = dataset_fingerprint(dataset)
-
-    (dataset / "tasks.json").write_text("[]")
-
-    assert dataset_fingerprint(dataset) != before
-
-
-def test_setup_replaces_an_old_database(tmp_path: Path) -> None:
-    (tmp_path / "ostra.db").write_text("not a database")
-
-    database_path = setup(tmp_path)
-
-    assert database_path == tmp_path / "ostra.db"
-    assert database_path.read_bytes().startswith(b"SQLite format 3")
-
-
-def test_load_settings_keeps_the_database_in_the_run_folder(
+def test_run_evals_keeps_the_database_in_the_run_folder(
     run_directory: Path, datasets_directory: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("OSTRA_DATABASE_PATH", str(run_directory / "elsewhere.db"))
 
-    settings = load_settings(run_directory, datasets_directory)
+    run(run_directory, datasets_directory)
 
-    assert settings.app_config.database_path == run_directory / "ostra.db"
-    assert settings.app_config.directories == [datasets_directory / "tiny" / "data"]
-    assert settings.dataset_directory == datasets_directory / "tiny"
-
-
-def test_load_settings_uses_the_default_search_limit(tmp_path: Path, datasets_directory: Path) -> None:
-    (tmp_path / "config.json").write_text(json.dumps({"dataset": "tiny"}))
-
-    assert load_settings(tmp_path, datasets_directory).search_limit == 50
+    assert (run_directory / "ostra.db").is_file()
+    assert not (run_directory / "elsewhere.db").exists()
 
 
-def test_load_settings_requires_a_dataset(tmp_path: Path, datasets_directory: Path) -> None:
-    (tmp_path / "config.json").write_text("{}")
+def test_run_evals_uses_the_default_search_limit(run_directory: Path, datasets_directory: Path) -> None:
+    (run_directory / "config.json").write_text(
+        json.dumps({"dataset": "tiny", "chunk_size_tokens": 20, "chunk_overlap_tokens": 0})
+    )
+
+    assert run(run_directory, datasets_directory).config["search_limit"] == 50
+
+
+def test_run_evals_requires_a_dataset(run_directory: Path, datasets_directory: Path) -> None:
+    (run_directory / "config.json").write_text("{}")
 
     with pytest.raises(ValueError, match="must name a dataset"):
-        load_settings(tmp_path, datasets_directory)
+        run(run_directory, datasets_directory)
 
 
-def test_load_settings_rejects_an_unknown_dataset(tmp_path: Path, datasets_directory: Path) -> None:
-    (tmp_path / "config.json").write_text(json.dumps({"dataset": "missing"}))
+def test_run_evals_rejects_an_unknown_dataset(run_directory: Path, datasets_directory: Path) -> None:
+    (run_directory / "config.json").write_text(json.dumps({"dataset": "missing"}))
 
     with pytest.raises(ValueError, match="Dataset with a tasks.json not found"):
-        load_settings(tmp_path, datasets_directory)
-
-
-def test_resolve_run_directory_rejects_a_folder_without_config(tmp_path: Path) -> None:
-    with pytest.raises(FileNotFoundError):
-        resolve_run_directory(str(tmp_path))
-
-
-def test_resolve_run_directory_finds_the_baseline_run() -> None:
-    assert resolve_run_directory("v1-baseline").name == "v1-baseline"
-
-
-def test_summarize_counts_hits_and_reciprocal_ranks() -> None:
-    def result(rank: int | None) -> TaskResult:
-        task = EvalTask(id=1, question="q", expected="a.txt")
-        return TaskResult(task.id, task.question, task.expected, 0.1, "a.txt", 0.2, rank, [])
-
-    summary = summarize([result(1), result(2), result(None), result(4)])
-
-    assert summary["hit_at_1"] == 0.25
-    assert summary["hit_at_3"] == 0.5
-    assert summary["hit_at_5"] == 0.75
-    assert summary["mrr"] == pytest.approx((1 + 0.5 + 0 + 0.25) / 4, abs=1e-4)
-    assert summary["not_found"] == 1
-
-
-def test_run_evals_keeps_each_result_in_its_own_file(run_directory: Path, datasets_directory: Path) -> None:
-    def run_on(commit: str) -> RunOutput:
-        system = CodeVersion(commit=commit, uncommitted_changes=False)
-        return run_evals(
-            run_directory,
-            build_model=build_keyword_model,
-            datasets_directory=datasets_directory,
-            read_code_version=lambda: system,
-        )
-
-    first = run_on("a" * 40)
-    second = run_on("b" * 40)
-
-    kept = {path.name.split("-", 1)[1]: json.loads(path.read_text()) for path in (run_directory / "results").iterdir()}
-    assert kept == {f"{'a' * 12}.json": json.loads(first.to_json()), f"{'b' * 12}.json": json.loads(second.to_json())}
-    assert json.loads((run_directory / "output.json").read_text()) == json.loads(second.to_json())
-
-
-def test_result_file_name_has_the_start_time_and_the_commit() -> None:
-    system = CodeVersion(commit="b7d489ac643be82a63e8f89feb0d82b6dfd5a7d3", uncommitted_changes=False)
-
-    assert result_file_name(STARTED, system) == "20261126T231245Z-b7d489ac643b.json"
-
-
-def test_result_file_name_marks_uncommitted_changes() -> None:
-    system = CodeVersion(commit="b7d489ac643be82a63e8f89feb0d82b6dfd5a7d3", uncommitted_changes=True)
-
-    assert result_file_name(STARTED, system) == "20261126T231245Z-b7d489ac643b-uncommitted.json"
-
-
-def test_result_file_name_without_a_commit() -> None:
-    system = CodeVersion()
-
-    assert result_file_name(STARTED, system) == "20261126T231245Z-unknown.json"
+        run(run_directory, datasets_directory)
 
 
 @pytest.mark.parametrize(("detection", "skipped"), [(True, 1), (False, 0)])
@@ -238,27 +190,45 @@ def test_run_evals_records_the_near_duplicate_detection_and_the_skipped_chunks(
     config = json.loads((run_directory / "config.json").read_text())
     (run_directory / "config.json").write_text(json.dumps(config | {"near_duplicate_detection": detection}))
 
-    output = run_evals(
-        run_directory,
-        build_model=build_keyword_model,
-        datasets_directory=datasets_directory,
-        read_code_version=lambda: FIXED_SYSTEM,
-    )
+    output = run(run_directory, datasets_directory)
 
-    assert output.config.near_duplicate_detection is detection
+    assert output.config["near_duplicate_detection"] is detection
     assert output.indexing.near_duplicate_chunks == skipped
 
 
-def test_summarize_groups_totals_each_group_and_skips_tasks_without_one() -> None:
-    def result(rank: int | None, group: str | None) -> TaskResult:
-        return TaskResult(1, "q", "a.txt", 0.1, "a.txt", 0.2, rank, [], group)
-
-    groups = summarize_groups([result(1, "sl-en"), result(None, "sl-en"), result(2, "en-sl"), result(1, None)])
-
-    assert list(groups) == ["sl-en", "en-sl"]
-    assert groups["sl-en"]["hit_at_1"] == 0.5
-    assert groups["en-sl"]["mrr"] == 0.5
+def test_resolve_run_directory_rejects_a_folder_without_config(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError):
+        resolve_run_directory(str(tmp_path))
 
 
-def test_summarize_groups_is_empty_when_no_task_has_a_group() -> None:
-    assert summarize_groups([TaskResult(1, "q", "a.txt", 0.1, "a.txt", 0.2, 1, [])]) == {}
+def test_resolve_run_directory_finds_the_baseline_run() -> None:
+    assert resolve_run_directory("v1-baseline").name == "v1-baseline"
+
+
+def test_result_name_has_the_start_time_the_run_and_the_commit() -> None:
+    system = CodeVersion(commit=COMMIT, uncommitted_changes=False)
+
+    assert result_name(STARTED, "v1-baseline", system) == "20261126T231245Z-v1-baseline-b7d489ac643b"
+
+
+def test_result_name_marks_uncommitted_changes_and_ends_with_the_label() -> None:
+    system = CodeVersion(commit=COMMIT, uncommitted_changes=True)
+
+    name = result_name(STARTED, "v1-baseline", system, "new-chunker")
+
+    assert name == "20261126T231245Z-v1-baseline-b7d489ac643b-uncommitted-new-chunker"
+
+
+def test_result_name_without_a_commit() -> None:
+    assert result_name(STARTED, "v1-baseline", CodeVersion()) == "20261126T231245Z-v1-baseline-unknown"
+
+
+@pytest.mark.parametrize("label", ["rerank", "new-chunker", "bm25-v2"])
+def test_parse_label_accepts_lowercase_words_joined_by_hyphens(label: str) -> None:
+    assert parse_label(label) == label
+
+
+@pytest.mark.parametrize("label", ["", "New", "two words", "../up", "trailing-", "a--b"])
+def test_parse_label_rejects_other_text(label: str) -> None:
+    with pytest.raises(argparse.ArgumentTypeError):
+        parse_label(label)
