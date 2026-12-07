@@ -11,14 +11,16 @@ from ostra.models.vector import Vector
 from ostra.repositories.model_index import ModelIndex
 from ostra.repositories.sqlite.table_name import checked_table_name
 
+BINARY_EMBEDDING_COLUMN = "embedding_binary"
+"""The bit column of a vector table that keeps the binary quantized vector of each chunk."""
+
 
 class SqliteModelIndex(ModelIndex):
     """Keep the chunks of one embedding model in a chunk table and a vec0 vector table.
 
     The vector table uses the chunk ID of the chunk table as its row ID. The MinHash signature of a chunk is a
-    column of the chunk table, so it is deleted together with the chunk. The binary vector table, when the index has
-    one, keeps the binary quantized vector of each chunk under the same row ID, and is written and deleted together
-    with the vector table.
+    column of the chunk table, so it is deleted together with the chunk. When the vector table has a binary column,
+    each row also keeps the binary quantized vector of the chunk there.
     """
 
     def __init__(
@@ -28,14 +30,14 @@ class SqliteModelIndex(ModelIndex):
         dimensions: int,
         chunks_table: str,
         vectors_table: str,
-        binary_vectors_table: str | None = None,
+        binary_column: bool = False,
     ) -> None:
         self._connection = connection
         self._model_id = model_id
         self._dimensions = dimensions
         self._chunks_table = chunks_table
         self._vectors_table = vectors_table
-        self._binary_vectors_table = binary_vectors_table
+        self._binary_column = binary_column
 
     def search(self, query: Vector, limit: int) -> list[ChunkMatch]:
         """Return the stored chunks that are closest to a query vector.
@@ -155,29 +157,16 @@ class SqliteModelIndex(ModelIndex):
             document_ids: The IDs of the documents to delete.
         """
         for document_id in document_ids:
-            for table in self._vector_tables():
-                self._connection.execute(
-                    f"DELETE FROM {table} WHERE rowid IN "
-                    f"(SELECT chunk_id FROM {self._chunks_table} WHERE document_id = ?)",
-                    (document_id,),
-                )
-
+            self._connection.execute(
+                f"DELETE FROM {self._vectors_table} WHERE rowid IN "
+                f"(SELECT chunk_id FROM {self._chunks_table} WHERE document_id = ?)",
+                (document_id,),
+            )
             self._connection.execute(f"DELETE FROM {self._chunks_table} WHERE document_id = ?", (document_id,))
             if not self._indexed_by_any_model(document_id):
                 self._connection.execute("DELETE FROM documents WHERE document_id = ?", (document_id,))
 
         self._connection.commit()
-
-    def _vector_tables(self) -> list[str]:
-        """Return the tables that keep a vector of each chunk under its chunk ID.
-
-        Returns:
-            The vector table, and the binary vector table when the index has one.
-        """
-        if self._binary_vectors_table is None:
-            return [self._vectors_table]
-
-        return [self._vectors_table, self._binary_vectors_table]
 
     def _checked(self, vector: Vector) -> list[float]:
         """Check that a vector belongs to the model of this index and has its size.
@@ -235,21 +224,31 @@ class SqliteModelIndex(ModelIndex):
             f"SELECT chunk_id FROM {self._chunks_table} WHERE document_id = ? AND digest = ?",
             (document_id, chunk.digest),
         ).fetchone()[0]
-        for table in self._vector_tables():
-            connection.execute(f"DELETE FROM {table} WHERE rowid = ?", (chunk_id,))
-
-        connection.execute(
-            f"INSERT INTO {self._vectors_table} (rowid, embedding) VALUES (?, ?)",
-            (chunk_id, embedding),
-        )
-        if self._binary_vectors_table is not None:
-            connection.execute(
-                f"INSERT INTO {self._binary_vectors_table} (rowid, embedding) "
-                "VALUES (?, vec_quantize_binary(vec_f32(?)))",
-                (chunk_id, embedding),
-            )
-
+        connection.execute(f"DELETE FROM {self._vectors_table} WHERE rowid = ?", (chunk_id,))
+        self._insert_vector(chunk_id, embedding)
         connection.commit()
+
+    def _insert_vector(self, chunk_id: int, embedding: bytes) -> None:
+        """Insert the vector of a chunk into the vector table, without committing.
+
+        When the vector table has a binary column, sqlite-vec also quantizes the vector into it, one bit for each
+        dimension, 1 when the value is positive.
+
+        Args:
+            chunk_id: The chunk ID, used as the row ID.
+            embedding: The vector, serialized as float32.
+        """
+        if not self._binary_column:
+            self._connection.execute(
+                f"INSERT INTO {self._vectors_table} (rowid, embedding) VALUES (?, ?)", (chunk_id, embedding)
+            )
+            return
+
+        self._connection.execute(
+            f"INSERT INTO {self._vectors_table} (rowid, embedding, {BINARY_EMBEDDING_COLUMN}) "
+            "VALUES (?, ?, vec_quantize_binary(vec_f32(?)))",
+            (chunk_id, embedding, embedding),
+        )
 
     def _delete_stale_chunks(self, document_id: str, current_digests: Set[str]) -> None:
         """Delete the stored chunks and vectors of a document whose digest is not current.
@@ -268,9 +267,7 @@ class SqliteModelIndex(ModelIndex):
         if not stale:
             return
 
-        for table in self._vector_tables():
-            self._connection.executemany(f"DELETE FROM {table} WHERE rowid = ?", [(row[0],) for row in stale])
-
+        self._connection.executemany(f"DELETE FROM {self._vectors_table} WHERE rowid = ?", [(row[0],) for row in stale])
         self._connection.executemany(
             f"DELETE FROM {self._chunks_table} WHERE chunk_id = ?", [(row[0],) for row in stale]
         )
