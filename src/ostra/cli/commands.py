@@ -119,7 +119,12 @@ def run_search(arguments: argparse.Namespace, config: AppConfig, session: IndexS
         config: The application settings.
         session: The open embedding model and its index.
     """
-    service = ChunkSearchService(embedding_provider=session.embedding_model.provider, model_index=session.model_index)
+    binary_search = config.binary_search if arguments.binary_search is None else arguments.binary_search
+    service = ChunkSearchService(
+        embedding_provider=session.embedding_model.provider,
+        model_index=session.model_index,
+        binary_search=binary_search,
+    )
     matches = service.search(query=arguments.query, limit=arguments.limit, max_distance=arguments.max_distance)
     if _should_browse(arguments):
         browse_results(arguments.query, matches)

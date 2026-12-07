@@ -40,6 +40,7 @@ def test_load_config__config_file_missing__creates_config_file_with_defaults(tmp
         "embedding_model": "potion-multilingual-128m",
         "near_duplicate_detection": True,
         "near_duplicate_threshold": 0.85,
+        "binary_search": True,
     }
 
 

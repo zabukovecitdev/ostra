@@ -174,7 +174,11 @@ def run_evals(
     with _empty_database(run_directory) as store:
         model_index = store.model_index(model.spec, create=True)
         indexing = _index_documents(settings, model_index, model)
-        search = ChunkSearchService(embedding_provider=model.provider, model_index=model_index)
+        search = ChunkSearchService(
+            embedding_provider=model.provider,
+            model_index=model_index,
+            binary_search=settings.app_config.binary_search,
+        )
         results = _ask_questions(search, tasks, settings.search_limit)
 
     indexing = replace(indexing, database_bytes=_database_bytes(run_directory))
@@ -507,6 +511,7 @@ def _describe_config(settings: RunSettings, model: EmbeddingModel) -> dict[str, 
         "chunk_overlap_tokens": config.chunk_overlap_tokens,
         "search_limit": settings.search_limit,
         "near_duplicate_detection": config.near_duplicate_detection,
+        "binary_search": config.binary_search,
     }
 
 

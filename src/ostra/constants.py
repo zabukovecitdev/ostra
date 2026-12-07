@@ -7,6 +7,8 @@ MODEL_CACHE_DIRECTORY = user_cache_path(APP_NAME) / "models"
 DEFAULT_DATABASE_PATH = DATA_DIRECTORY / "ostra.db"
 DEFAULT_CHUNK_OVERLAP_TOKENS = 50
 DEFAULT_NEAR_DUPLICATE_THRESHOLD = 0.85
+BINARY_SEARCH_CANDIDATES = 20
+"""The chunks that the binary search takes by Hamming distance before it reranks them by the full vector."""
 OWNER_ONLY_DIRECTORY_MODE = 0o700
 OWNER_ONLY_FILE_MODE = 0o600
 

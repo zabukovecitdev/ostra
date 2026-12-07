@@ -78,6 +78,7 @@ Change one thing per run, so you know what moved the score.
 | `ollama_base_url` | Address of the Ollama server, for the Ollama models | `OLLAMA_BASE_URL`, or `http://localhost:11434` |
 | `near_duplicate_detection` | Skip a new chunk that is almost the same as a stored chunk of another document, as `ostra index` does. The result records the setting and the number of skipped chunks | `true` |
 | `near_duplicate_threshold` | The lowest estimated similarity that counts as a near-duplicate | 0.85 |
+| `binary_search` | Take 20 candidates by the binary quantized vectors, then rerank them by the full vectors, as `ostra search` does. `false` compares each question with every full vector. The result records the setting | `true` |
 
 A run always uses its own `ostra.db` and its dataset's `data/`, so it never touches your own index, even when
 `OSTRA_` environment variables are set.
