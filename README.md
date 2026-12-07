@@ -145,6 +145,7 @@ The config file is `config.json` in your user config folder, for example `~/.con
 | `ollama_base_url` | not set | Address of the Ollama server, for example `http://192.168.1.20:11434`. It wins over `OLLAMA_BASE_URL`. The text of your files is sent to this server. Only the Ollama models use it. |
 | `near_duplicate_detection` | `true` | Skip a new chunk that is almost the same as a stored chunk of another file. See [Near-duplicate chunks](#near-duplicate-chunks). |
 | `near_duplicate_threshold` | `0.85` | The lowest estimated similarity, above 0 and at most 1, that counts as a near-duplicate. A higher value skips fewer chunks. |
+| `binary_search` | `true` | Search in one query: take 20 candidates by the binary quantized vectors (Hamming distance), then rerank them by the full vectors (cosine distance). `false` compares the query with every full vector, which is exact but slower on a large index. `ostra search --no-binary-search` turns it off for one run. |
 
 | Model | Runs in | Languages | Dimensions | Notes |
 |---|---|---|---|---|
@@ -188,6 +189,7 @@ The similarity is the Jaccard similarity of the sets of 3-word shingles of the t
 | `ostra search "query" --limit 5` | Show at most 5 chunks |
 | `ostra search "query" --no-interactive` | Print the chunks closest to the query, with a similarity percentage and a short preview, instead of the list |
 | `ostra search "query" --max-distance 0.4` | Hide chunks whose cosine distance is above 0.4 (0 is the same direction, 2 is opposite) |
+| `ostra search "query" --no-binary-search` | Compare the query with every full vector instead of reranking 20 candidates of the binary search |
 | `ostra search "query" --full` | Print the whole text of each chunk |
 | `ostra search "query" --json` | Print the chunks as a JSON list with the full text |
 | `ostra status` | Show the config file, the folders (marking missing ones), the indexed files and chunks of each model (the current model first), how many files in the folders are indexed, new or gone, the database size and whether the Ollama server answers and has the model. Changes nothing |

@@ -3,6 +3,7 @@ from collections.abc import Iterable, Set
 
 import sqlite_vec
 
+from ostra.constants import BINARY_SEARCH_CANDIDATES
 from ostra.models.chunk_match import ChunkMatch
 from ostra.models.document_record import DocumentRecord
 from ostra.models.embedded_chunk import EmbeddedChunk
@@ -39,25 +40,28 @@ class SqliteModelIndex(ModelIndex):
         self._vectors_table = vectors_table
         self._binary_column = binary_column
 
-    def search(self, query: Vector, limit: int) -> list[ChunkMatch]:
+    def search(self, query: Vector, limit: int, binary_search: bool = True) -> list[ChunkMatch]:
         """Return the stored chunks that are closest to a query vector.
+
+        With the binary search, one query takes the closest candidates by the Hamming distance of the binary column,
+        then reranks them by the cosine distance of the full vectors. An index without a binary column always
+        compares the query with every full vector.
 
         Args:
             query: The embedding vector of the query.
             limit: The number of chunks to return.
+            binary_search: Take the candidates by the binary column first. False compares the query with every full
+                vector.
 
         Returns:
             The closest chunks, nearest first. Each match has a cosine distance, where 0 means the same direction.
         """
         query_values = sqlite_vec.serialize_float32(self._checked(query))
-        rows = self._connection.execute(
-            "SELECT c.document_id, COALESCE(d.source, ''), COALESCE(d.title, c.document_id), c.digest, "
-            f"c.chunk_text, v.distance FROM {self._vectors_table} v "
-            f"JOIN {self._chunks_table} c ON c.chunk_id = v.rowid "
-            "LEFT JOIN documents d ON d.document_id = c.document_id "
-            "WHERE v.embedding MATCH ? AND k = ? ORDER BY v.distance",
-            (query_values, limit),
-        ).fetchall()
+        if binary_search and self._binary_column:
+            rows = self._binary_search_rows(query_values, limit)
+        else:
+            rows = self._full_search_rows(query_values, limit)
+
         return [
             ChunkMatch(document_id=document_id, source=source, title=title, digest=digest, text=text, distance=distance)
             for document_id, source, title, digest, text, distance in rows
@@ -167,6 +171,53 @@ class SqliteModelIndex(ModelIndex):
                 self._connection.execute("DELETE FROM documents WHERE document_id = ?", (document_id,))
 
         self._connection.commit()
+
+    def _binary_search_rows(self, query_values: bytes, limit: int) -> list[tuple[str, str, str, str, str, float]]:
+        """Take the candidates by the binary column and rerank them by the full vectors, in one query.
+
+        The candidates CTE runs a KNN query on the binary column, which ranks by Hamming distance. It takes
+        BINARY_SEARCH_CANDIDATES chunks, or `limit` when that is larger, so that the search can still return
+        `limit` chunks. The outer query computes the cosine distance of each candidate's full vector to the query
+        and keeps the closest.
+
+        Args:
+            query_values: The query vector, serialized as float32.
+            limit: The number of chunks to return.
+
+        Returns:
+            The document ID, source, title, digest, text and cosine distance of each chunk, nearest first.
+        """
+        return self._connection.execute(
+            "WITH candidates AS ("
+            f"SELECT rowid FROM {self._vectors_table} "
+            f"WHERE {BINARY_EMBEDDING_COLUMN} MATCH vec_quantize_binary(vec_f32(:query)) AND k = :candidates) "
+            "SELECT c.document_id, COALESCE(d.source, ''), COALESCE(d.title, c.document_id), c.digest, "
+            "c.chunk_text, vec_distance_cosine(v.embedding, :query) AS distance FROM candidates "
+            f"JOIN {self._vectors_table} v ON v.rowid = candidates.rowid "
+            f"JOIN {self._chunks_table} c ON c.chunk_id = candidates.rowid "
+            "LEFT JOIN documents d ON d.document_id = c.document_id "
+            "ORDER BY distance LIMIT :limit",
+            {"query": query_values, "candidates": max(BINARY_SEARCH_CANDIDATES, limit), "limit": limit},
+        ).fetchall()
+
+    def _full_search_rows(self, query_values: bytes, limit: int) -> list[tuple[str, str, str, str, str, float]]:
+        """Compare the query with every full vector and return the closest chunks.
+
+        Args:
+            query_values: The query vector, serialized as float32.
+            limit: The number of chunks to return.
+
+        Returns:
+            The document ID, source, title, digest, text and cosine distance of each chunk, nearest first.
+        """
+        return self._connection.execute(
+            "SELECT c.document_id, COALESCE(d.source, ''), COALESCE(d.title, c.document_id), c.digest, "
+            f"c.chunk_text, v.distance FROM {self._vectors_table} v "
+            f"JOIN {self._chunks_table} c ON c.chunk_id = v.rowid "
+            "LEFT JOIN documents d ON d.document_id = c.document_id "
+            "WHERE v.embedding MATCH ? AND k = ? ORDER BY v.distance",
+            (query_values, limit),
+        ).fetchall()
 
     def _checked(self, vector: Vector) -> list[float]:
         """Check that a vector belongs to the model of this index and has its size.
