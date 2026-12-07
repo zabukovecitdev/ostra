@@ -4,7 +4,7 @@ from ostra.errors.model_index_mismatch_error import ModelIndexMismatchError
 from ostra.errors.model_not_indexed_error import ModelNotIndexedError
 from ostra.models.embedding_model_spec import EmbeddingModelSpec
 from ostra.repositories.sqlite.sqlite_database import SqliteDatabase
-from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
+from ostra.repositories.sqlite.sqlite_model_index import BINARY_EMBEDDING_COLUMN, SqliteModelIndex
 from ostra.repositories.sqlite.table_name import checked_table_name
 
 RegistryRow = tuple[int, int, str | None, str, str]
@@ -25,7 +25,8 @@ class SqliteModelIndexRegistry:
 
         A new index gets its own chunk table and its own vector table, sized for the model. Only a call with
         `create` set can change the schema. It also adds the signature column to a chunk table from an earlier
-        version. The index of the first model has no fingerprint until a call with
+        version, and rebuilds a vector table from an earlier version with a binary column. The index of the first
+        model has no fingerprint until a call with
         `create` set stores it.
 
         Args:
@@ -59,6 +60,7 @@ class SqliteModelIndexRegistry:
 
         if create:
             _add_signature_column(connection, checked_table_name(chunks_table))
+            _add_binary_column(connection, checked_table_name(vectors_table), spec.dimensions)
 
         return SqliteModelIndex(
             connection,
@@ -66,6 +68,7 @@ class SqliteModelIndexRegistry:
             dimensions=spec.dimensions,
             chunks_table=checked_table_name(chunks_table),
             vectors_table=checked_table_name(vectors_table),
+            binary_column=_has_binary_column(connection, checked_table_name(vectors_table)),
         )
 
     def _find_index(self, connection: sqlite3.Connection, model_id: str) -> RegistryRow | None:
@@ -139,16 +142,48 @@ class SqliteModelIndexRegistry:
                 "chunk_id INTEGER PRIMARY KEY, document_id TEXT NOT NULL, digest TEXT NOT NULL, chunk_text TEXT, "
                 "processed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, signature BLOB, UNIQUE (document_id, digest))"
             )
-            connection.execute(
-                f"CREATE VIRTUAL TABLE {vectors_table} USING "
-                f"vec0(embedding float[{int(spec.dimensions)}] distance_metric=cosine)"
-            )
+            connection.execute(_create_vectors_table_sql(vectors_table, spec.dimensions))
             connection.commit()
         except BaseException:
             connection.rollback()
             raise
 
         return model_index_id, spec.dimensions, spec.fingerprint, chunks_table, vectors_table
+
+
+def _has_binary_column(connection: sqlite3.Connection, vectors_table: str) -> bool:
+    """Check whether a vector table has the binary column.
+
+    Args:
+        connection: An open connection.
+        vectors_table: The checked name of the vector table.
+
+    Returns:
+        True when the table has the column.
+    """
+    columns = {row[1] for row in connection.execute(f"PRAGMA table_info({vectors_table})")}
+    return BINARY_EMBEDDING_COLUMN in columns
+
+
+def _create_vectors_table_sql(vectors_table: str, dimensions: int) -> str:
+    """Return the statement that creates the vec0 vector table of a model.
+
+    The table has a float column for the vector, compared by cosine distance. When the dimensions are a multiple
+    of 8, it also has a bit column for the binary quantized vector, one bit for each dimension, which a KNN query
+    ranks by Hamming distance. sqlite-vec packs eight dimensions into a byte, so other dimensions get no bit column.
+
+    Args:
+        vectors_table: The checked name of the vector table.
+        dimensions: The dimensions of the model.
+
+    Returns:
+        The SQL of the CREATE VIRTUAL TABLE statement.
+    """
+    columns = f"embedding float[{int(dimensions)}] distance_metric=cosine"
+    if dimensions % 8 == 0:
+        columns += f", {BINARY_EMBEDDING_COLUMN} bit[{int(dimensions)}]"
+
+    return f"CREATE VIRTUAL TABLE {vectors_table} USING vec0({columns})"
 
 
 def _add_signature_column(connection: sqlite3.Connection, chunks_table: str) -> None:
@@ -167,3 +202,41 @@ def _add_signature_column(connection: sqlite3.Connection, chunks_table: str) -> 
 
     connection.execute(f"ALTER TABLE {chunks_table} ADD COLUMN signature BLOB")
     connection.commit()
+
+
+def _add_binary_column(connection: sqlite3.Connection, vectors_table: str, dimensions: int) -> None:
+    """Rebuild a vector table from an earlier version with the binary column, and keep its vectors.
+
+    A vec0 table cannot get a new column, so the vectors are copied to a temporary table, the vector table is
+    dropped and created again with the same name, and the vectors are copied back with their binary quantized
+    copy. This runs in one write transaction, so a failure leaves the old table as it was and two processes cannot
+    both rebuild it.
+
+    Args:
+        connection: An open connection.
+        vectors_table: The checked name of the vector table.
+        dimensions: The dimensions of the model.
+    """
+    if dimensions % 8 != 0 or _has_binary_column(connection, vectors_table):
+        return
+
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        if _has_binary_column(connection, vectors_table):
+            connection.rollback()
+            return
+
+        connection.execute(
+            f"CREATE TEMP TABLE rebuilt_vectors AS SELECT rowid AS chunk_id, embedding FROM {vectors_table}"
+        )
+        connection.execute(f"DROP TABLE {vectors_table}")
+        connection.execute(_create_vectors_table_sql(vectors_table, dimensions))
+        connection.execute(
+            f"INSERT INTO {vectors_table} (rowid, embedding, {BINARY_EMBEDDING_COLUMN}) "
+            "SELECT chunk_id, embedding, vec_quantize_binary(embedding) FROM rebuilt_vectors"
+        )
+        connection.execute("DROP TABLE temp.rebuilt_vectors")
+        connection.commit()
+    except BaseException:
+        connection.rollback()
+        raise

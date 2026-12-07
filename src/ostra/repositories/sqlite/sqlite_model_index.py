@@ -11,22 +11,33 @@ from ostra.models.vector import Vector
 from ostra.repositories.model_index import ModelIndex
 from ostra.repositories.sqlite.table_name import checked_table_name
 
+BINARY_EMBEDDING_COLUMN = "embedding_binary"
+"""The bit column of a vector table that keeps the binary quantized vector of each chunk."""
+
 
 class SqliteModelIndex(ModelIndex):
     """Keep the chunks of one embedding model in a chunk table and a vec0 vector table.
 
     The vector table uses the chunk ID of the chunk table as its row ID. The MinHash signature of a chunk is a
-    column of the chunk table, so it is deleted together with the chunk.
+    column of the chunk table, so it is deleted together with the chunk. When the vector table has a binary column,
+    each row also keeps the binary quantized vector of the chunk there.
     """
 
     def __init__(
-        self, connection: sqlite3.Connection, model_id: str, dimensions: int, chunks_table: str, vectors_table: str
+        self,
+        connection: sqlite3.Connection,
+        model_id: str,
+        dimensions: int,
+        chunks_table: str,
+        vectors_table: str,
+        binary_column: bool = False,
     ) -> None:
         self._connection = connection
         self._model_id = model_id
         self._dimensions = dimensions
         self._chunks_table = chunks_table
         self._vectors_table = vectors_table
+        self._binary_column = binary_column
 
     def search(self, query: Vector, limit: int) -> list[ChunkMatch]:
         """Return the stored chunks that are closest to a query vector.
@@ -214,11 +225,30 @@ class SqliteModelIndex(ModelIndex):
             (document_id, chunk.digest),
         ).fetchone()[0]
         connection.execute(f"DELETE FROM {self._vectors_table} WHERE rowid = ?", (chunk_id,))
-        connection.execute(
-            f"INSERT INTO {self._vectors_table} (rowid, embedding) VALUES (?, ?)",
-            (chunk_id, embedding),
-        )
+        self._insert_vector(chunk_id, embedding)
         connection.commit()
+
+    def _insert_vector(self, chunk_id: int, embedding: bytes) -> None:
+        """Insert the vector of a chunk into the vector table, without committing.
+
+        When the vector table has a binary column, sqlite-vec also quantizes the vector into it, one bit for each
+        dimension, 1 when the value is positive.
+
+        Args:
+            chunk_id: The chunk ID, used as the row ID.
+            embedding: The vector, serialized as float32.
+        """
+        if not self._binary_column:
+            self._connection.execute(
+                f"INSERT INTO {self._vectors_table} (rowid, embedding) VALUES (?, ?)", (chunk_id, embedding)
+            )
+            return
+
+        self._connection.execute(
+            f"INSERT INTO {self._vectors_table} (rowid, embedding, {BINARY_EMBEDDING_COLUMN}) "
+            "VALUES (?, ?, vec_quantize_binary(vec_f32(?)))",
+            (chunk_id, embedding, embedding),
+        )
 
     def _delete_stale_chunks(self, document_id: str, current_digests: Set[str]) -> None:
         """Delete the stored chunks and vectors of a document whose digest is not current.
