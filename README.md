@@ -242,6 +242,8 @@ A source reads documents in its own thread and puts them in a bounded queue. The
 
 The services depend on abstract classes (`DocumentSource`, `EmbeddingProvider`, `ChunkSearchIndex`, `ChunkWriteIndex`, `ChunkSignatureIndex`), not on SQLite or Ollama. A new embedding provider is one name in `EmbeddingProviderName` and one builder in `PROVIDER_BUILDERS` of `services/embedding/embedding_model_factory.py`. A new embedding model is one `EmbeddingModelSpec` in `models/embedding_model_registry.py`, which names its provider, plus its `tokenizer.json` file under `providers/tokenizers/data/`.
 
+Why ostra is built this way, and what each choice costs, is in [DESIGN.md](DESIGN.md).
+
 ## Development
 
 ```bash

@@ -21,6 +21,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). ost
 
 ### Added
 
+- `DESIGN.md` explains the main design decisions, why each was made and what it costs: the default model and its chunk size, SQLite with `sqlite-vec`, one index for each model, near-duplicate detection, the removal of missing files, the PDF reader, indexing on request, the command line interface and the evals.
 - `ostra index --all` indexes every configured folder and removes the files of the folders that are no longer configured.
 - The `mixed-sl-en-v1` eval dataset: 25 documents and 76 questions in Slovene and English. Each task has a `group`, such as `sl-en`, and `output.json` totals each group in `groups`. The runs `v6-bge-m3` to `v12-mixed-bge-m3` compare models and chunk sizes.
 - An eval run with an Ollama model checks the server and the model before it indexes, and stops with a clear message.
