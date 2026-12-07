@@ -16,17 +16,26 @@ class SqliteModelIndex(ModelIndex):
     """Keep the chunks of one embedding model in a chunk table and a vec0 vector table.
 
     The vector table uses the chunk ID of the chunk table as its row ID. The MinHash signature of a chunk is a
-    column of the chunk table, so it is deleted together with the chunk.
+    column of the chunk table, so it is deleted together with the chunk. The binary vector table, when the index has
+    one, keeps the binary quantized vector of each chunk under the same row ID, and is written and deleted together
+    with the vector table.
     """
 
     def __init__(
-        self, connection: sqlite3.Connection, model_id: str, dimensions: int, chunks_table: str, vectors_table: str
+        self,
+        connection: sqlite3.Connection,
+        model_id: str,
+        dimensions: int,
+        chunks_table: str,
+        vectors_table: str,
+        binary_vectors_table: str | None = None,
     ) -> None:
         self._connection = connection
         self._model_id = model_id
         self._dimensions = dimensions
         self._chunks_table = chunks_table
         self._vectors_table = vectors_table
+        self._binary_vectors_table = binary_vectors_table
 
     def search(self, query: Vector, limit: int) -> list[ChunkMatch]:
         """Return the stored chunks that are closest to a query vector.
@@ -146,16 +155,29 @@ class SqliteModelIndex(ModelIndex):
             document_ids: The IDs of the documents to delete.
         """
         for document_id in document_ids:
-            self._connection.execute(
-                f"DELETE FROM {self._vectors_table} WHERE rowid IN "
-                f"(SELECT chunk_id FROM {self._chunks_table} WHERE document_id = ?)",
-                (document_id,),
-            )
+            for table in self._vector_tables():
+                self._connection.execute(
+                    f"DELETE FROM {table} WHERE rowid IN "
+                    f"(SELECT chunk_id FROM {self._chunks_table} WHERE document_id = ?)",
+                    (document_id,),
+                )
+
             self._connection.execute(f"DELETE FROM {self._chunks_table} WHERE document_id = ?", (document_id,))
             if not self._indexed_by_any_model(document_id):
                 self._connection.execute("DELETE FROM documents WHERE document_id = ?", (document_id,))
 
         self._connection.commit()
+
+    def _vector_tables(self) -> list[str]:
+        """Return the tables that keep a vector of each chunk under its chunk ID.
+
+        Returns:
+            The vector table, and the binary vector table when the index has one.
+        """
+        if self._binary_vectors_table is None:
+            return [self._vectors_table]
+
+        return [self._vectors_table, self._binary_vectors_table]
 
     def _checked(self, vector: Vector) -> list[float]:
         """Check that a vector belongs to the model of this index and has its size.
@@ -213,11 +235,20 @@ class SqliteModelIndex(ModelIndex):
             f"SELECT chunk_id FROM {self._chunks_table} WHERE document_id = ? AND digest = ?",
             (document_id, chunk.digest),
         ).fetchone()[0]
-        connection.execute(f"DELETE FROM {self._vectors_table} WHERE rowid = ?", (chunk_id,))
+        for table in self._vector_tables():
+            connection.execute(f"DELETE FROM {table} WHERE rowid = ?", (chunk_id,))
+
         connection.execute(
             f"INSERT INTO {self._vectors_table} (rowid, embedding) VALUES (?, ?)",
             (chunk_id, embedding),
         )
+        if self._binary_vectors_table is not None:
+            connection.execute(
+                f"INSERT INTO {self._binary_vectors_table} (rowid, embedding) "
+                "VALUES (?, vec_quantize_binary(vec_f32(?)))",
+                (chunk_id, embedding),
+            )
+
         connection.commit()
 
     def _delete_stale_chunks(self, document_id: str, current_digests: Set[str]) -> None:
@@ -237,7 +268,9 @@ class SqliteModelIndex(ModelIndex):
         if not stale:
             return
 
-        self._connection.executemany(f"DELETE FROM {self._vectors_table} WHERE rowid = ?", [(row[0],) for row in stale])
+        for table in self._vector_tables():
+            self._connection.executemany(f"DELETE FROM {table} WHERE rowid = ?", [(row[0],) for row in stale])
+
         self._connection.executemany(
             f"DELETE FROM {self._chunks_table} WHERE chunk_id = ?", [(row[0],) for row in stale]
         )

@@ -7,6 +7,9 @@ from ostra.repositories.sqlite.sqlite_database import SqliteDatabase
 from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
 from ostra.repositories.sqlite.table_name import checked_table_name
 
+BINARY_VECTORS_TABLE_PREFIX = "binary_"
+"""The prefix that turns the name of a vector table into the name of its binary vector table."""
+
 RegistryRow = tuple[int, int, str | None, str, str]
 """A row of model_indexes: the model index ID, the dimensions, the fingerprint and the two table names.
 
@@ -25,7 +28,8 @@ class SqliteModelIndexRegistry:
 
         A new index gets its own chunk table and its own vector table, sized for the model. Only a call with
         `create` set can change the schema. It also adds the signature column to a chunk table from an earlier
-        version. The index of the first model has no fingerprint until a call with
+        version, and a binary vector table next to the vector table when the dimensions allow one. The tables that
+        exist are never rebuilt. The index of the first model has no fingerprint until a call with
         `create` set stores it.
 
         Args:
@@ -59,6 +63,7 @@ class SqliteModelIndexRegistry:
 
         if create:
             _add_signature_column(connection, checked_table_name(chunks_table))
+            _add_binary_vectors_table(connection, checked_table_name(vectors_table), spec.dimensions)
 
         return SqliteModelIndex(
             connection,
@@ -66,6 +71,7 @@ class SqliteModelIndexRegistry:
             dimensions=spec.dimensions,
             chunks_table=checked_table_name(chunks_table),
             vectors_table=checked_table_name(vectors_table),
+            binary_vectors_table=_existing_binary_vectors_table(connection, checked_table_name(vectors_table)),
         )
 
     def _find_index(self, connection: sqlite3.Connection, model_id: str) -> RegistryRow | None:
@@ -151,6 +157,22 @@ class SqliteModelIndexRegistry:
         return model_index_id, spec.dimensions, spec.fingerprint, chunks_table, vectors_table
 
 
+def _table_exists(connection: sqlite3.Connection, name: str) -> bool:
+    """Check whether the database has a table, including a virtual table.
+
+    Args:
+        connection: An open connection.
+        name: The name of the table.
+
+    Returns:
+        True when the table exists.
+    """
+    return (
+        connection.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)).fetchone()
+        is not None
+    )
+
+
 def _add_signature_column(connection: sqlite3.Connection, chunks_table: str) -> None:
     """Add the MinHash signature column to a chunk table that does not have it.
 
@@ -167,3 +189,53 @@ def _add_signature_column(connection: sqlite3.Connection, chunks_table: str) -> 
 
     connection.execute(f"ALTER TABLE {chunks_table} ADD COLUMN signature BLOB")
     connection.commit()
+
+
+def _add_binary_vectors_table(connection: sqlite3.Connection, vectors_table: str, dimensions: int) -> None:
+    """Add a binary vector table next to a vector table, and fill it from the vectors that are stored.
+
+    The binary vector table is a vec0 table with one `bit[dimensions]` column, so a vector takes one bit for each
+    dimension instead of 32. sqlite-vec quantizes each value to 1 when it is positive and to 0 otherwise, and a
+    KNN query on the table ranks by Hamming distance. The vector table itself is not changed, because a vec0 table
+    cannot get a new column without a rebuild. sqlite-vec packs eight dimensions into a byte, so a model whose
+    dimensions are not a multiple of 8 gets no binary vector table. The table is created and filled in one write
+    transaction, so two processes cannot both fill it.
+
+    Args:
+        connection: An open connection.
+        vectors_table: The checked name of the vector table.
+        dimensions: The dimensions of the model.
+    """
+    if dimensions % 8 != 0:
+        return
+
+    binary_table = BINARY_VECTORS_TABLE_PREFIX + vectors_table
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        if _table_exists(connection, binary_table):
+            connection.rollback()
+            return
+
+        connection.execute(f"CREATE VIRTUAL TABLE {binary_table} USING vec0(embedding bit[{int(dimensions)}])")
+        connection.execute(
+            f"INSERT INTO {binary_table} (rowid, embedding) "
+            f"SELECT rowid, vec_quantize_binary(embedding) FROM {vectors_table}"
+        )
+        connection.commit()
+    except BaseException:
+        connection.rollback()
+        raise
+
+
+def _existing_binary_vectors_table(connection: sqlite3.Connection, vectors_table: str) -> str | None:
+    """Return the name of the binary vector table of a vector table, when the table exists.
+
+    Args:
+        connection: An open connection.
+        vectors_table: The checked name of the vector table.
+
+    Returns:
+        The name of the binary vector table, or None when the index has none.
+    """
+    binary_table = BINARY_VECTORS_TABLE_PREFIX + vectors_table
+    return binary_table if _table_exists(connection, binary_table) else None
