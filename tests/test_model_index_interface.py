@@ -33,10 +33,14 @@ class RecordingIndex(ChunkWriteIndex):
 
 
 class FixedSearchIndex(ChunkSearchIndex):
-    """Return one fixed match."""
+    """Return one fixed match, and remember the binary search flag of each search."""
 
-    def search(self, query: Vector, limit: int) -> list[ChunkMatch]:
+    def __init__(self) -> None:
+        self.binary_searches: list[bool] = []
+
+    def search(self, query: Vector, limit: int, binary_search: bool = True) -> list[ChunkMatch]:
         """Return the same match for every query."""
+        self.binary_searches.append(binary_search)
         return [ChunkMatch(document_id="a.txt", source="s", title="a", digest="d", text="hit", distance=0.1)]
 
 
@@ -63,3 +67,15 @@ def test_chunk_search_service__in_memory_index__returns_its_matches() -> None:
     service = ChunkSearchService(embedding_provider=ConstantEmbeddingProvider(MXBAI), model_index=FixedSearchIndex())
 
     assert [match.text for match in service.search("q", limit=1)] == ["hit"]
+
+
+def test_chunk_search_service__binary_search_off__passes_the_flag_to_the_index() -> None:
+    """Ask the index for the full vector search when the service has the binary search off."""
+    index = FixedSearchIndex()
+    service = ChunkSearchService(
+        embedding_provider=ConstantEmbeddingProvider(MXBAI), model_index=index, binary_search=False
+    )
+
+    service.search("q", limit=1)
+
+    assert index.binary_searches == [False]

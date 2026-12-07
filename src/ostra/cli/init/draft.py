@@ -24,8 +24,8 @@ INDEX_SETTING_NAMES = {
 class SetupDraft:
     """The answers of the setup so far. Each step reads and changes it.
 
-    The setup does not ask about the near-duplicate settings. The draft keeps them, so that saving the answers does
-    not reset them.
+    The setup does not ask about the near-duplicate settings or the binary search. The draft keeps them, so that
+    saving the answers does not reset them.
     """
 
     embedding_model: str
@@ -37,6 +37,7 @@ class SetupDraft:
     chunk_overlap_tokens: int
     near_duplicate_detection: bool
     near_duplicate_threshold: float
+    binary_search: bool
 
     @classmethod
     def from_config(cls, config: AppConfig) -> SetupDraft:
@@ -61,6 +62,7 @@ class SetupDraft:
             chunk_overlap_tokens=config.chunk_overlap_tokens,
             near_duplicate_detection=config.near_duplicate_detection,
             near_duplicate_threshold=config.near_duplicate_threshold,
+            binary_search=config.binary_search,
         )
 
     def copy(self) -> SetupDraft:
@@ -83,6 +85,7 @@ class SetupDraft:
             chunk_overlap_tokens=self.chunk_overlap_tokens,
             near_duplicate_detection=self.near_duplicate_detection,
             near_duplicate_threshold=self.near_duplicate_threshold,
+            binary_search=self.binary_search,
         )
 
 
