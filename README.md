@@ -128,6 +128,14 @@ ostra search "solar system" --limit 3
 
 It shows a summary and saves the settings only when you confirm. Press Ctrl-C at any time to stop without saving. Run `ostra init` again later to change the settings. `ostra init --defaults --directory ~/notes` saves the settings without questions, for scripts.
 
+While it runs, `ostra index` prints a line with a check mark for each file whose chunks changed, and keeps a live line at the bottom with a spinner, the current file, a bar, the count and the elapsed time. Files that did not change are only counted, so a run over an indexed folder prints just the summary. Paths are shown from the current folder. The live line shows only in a terminal; the other lines are printed in a pipe too.
+
+```
+✓ notes/2024/meeting.md
+✓ papers/attention.pdf
+⠹ papers/rag-survey.pdf                     ━━━━━━━━━━━╺━━━━━━━  412/1280 0:00:41
+```
+
 ostra indexes only when you run `ostra index`. A change of the model, the folders, the subfolder setting, the chunk settings or the database needs a run of `ostra index` to reach the index. The summary of `ostra init` lists these changes, and after saving it offers to index all configured folders right away. A plain `ostra index` updates only the current folder and adds it to the `directories` list: it embeds the new chunks, removes the outdated chunks of each file it reads, and removes the files under the folder that were deleted or moved. `ostra index --directory PATH` does the same for `PATH`. `ostra index --all` indexes every configured folder, and also removes the files of the folders that are no longer configured. The files of a configured folder that does not exist, such as a drive that is not connected, are kept. `--reindex` is only needed to embed unchanged chunks again. After a model change, searches find nothing until `ostra index` has filled the index of the new model.
 
 ## Configuration
@@ -158,11 +166,12 @@ For the Ollama models, the server address comes from the `OLLAMA_BASE_URL` envir
 
 ### Near-duplicate chunks
 
-`ostra index` compares each new chunk with the stored chunks of the other files. When the estimated similarity is at least `near_duplicate_threshold`, the chunk is not embedded and not stored, and the run prints it under its file:
+`ostra index` compares each new chunk with the stored chunks of the other files. When the estimated similarity is at least `near_duplicate_threshold`, the chunk is not embedded and not stored, and the run prints it under its file. A file that stored nothing, because every new chunk was a near-duplicate, is marked with `≈` instead of `✓` and counts as unchanged:
 
 ```
-notes/meeting-copy.md
+≈ notes/meeting-copy.md
   ~ chunk 3 matches notes/meeting.md (similarity 0.91): "Agenda: review the Q3 budget and the hiring plan for..."
+Nothing to index: 24 files up to date.
 Skipped 1 near-duplicate chunk in 1 document.
 ```
 
@@ -221,7 +230,7 @@ make help             # list every target
 
 ```
 src/ostra/
-├── cli/                   command line: parser, command handlers, search output and result browser, progress bar
+├── cli/                   command line: parser, command handlers, search output and result browser, indexing progress
 │   └── init/              ostra init: the setup steps, and the Prompter with its questionary implementation
 ├── services/
 │   ├── ingestion/         pipeline, runner, text chunker, near-duplicate detector, source factory, run_indexing
