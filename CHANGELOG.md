@@ -18,6 +18,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). ost
 
 ### Fixed
 
+- Ctrl-C ends any command with `Stopped.` and exit status 130 instead of a `KeyboardInterrupt` traceback, also while ostra is still starting. The `ostra` command now starts at `ostra.cli.entry_point:run`, which catches it.
+- `ostra status`, and every other command, starts faster, because FastEmbed and onnxruntime are imported only when a model loads, Textual only when the search browser opens, and questionary only when `ostra init` asks. On the first run after an install, `ostra status` printed nothing for several seconds while Python compiled these packages: 5.8 s before and 2.2 s now on a test machine, and 1.1 s before and 0.8 s now on later runs.
 - On Linux, the application that opens a search result no longer writes to the terminal. Its messages, such as `Gtk-WARNING` lines, broke the redraw of the result list, which then showed the list several times.
 
 ### Added

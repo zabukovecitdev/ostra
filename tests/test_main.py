@@ -778,7 +778,7 @@ def _run_init_with_folder(
     config_path.write_text(json.dumps({"directories": [str(notes)], "database_path": str(tmp_path / "file.db")}))
     monkeypatch.setattr(commands.sys.stdin, "isatty", lambda: True)
     prompter = AnswerPrompter(answer)
-    monkeypatch.setattr(commands, "QuestionaryPrompter", lambda: prompter)
+    monkeypatch.setattr(commands, "questionary_prompter", lambda: prompter)
     monkeypatch.setattr(commands, "default_config_path", lambda: config_path)
     monkeypatch.setattr(
         commands,
@@ -792,7 +792,7 @@ def _run_init_with_folder(
 def _record_browse(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, list[ChunkMatch]]]:
     """Replace the search browser with a recorder, and return the query and chunks of each call."""
     browsed: list[tuple[str, list[ChunkMatch]]] = []
-    monkeypatch.setattr(commands, "browse_results", lambda query, matches: browsed.append((query, matches)))
+    monkeypatch.setattr(commands, "browse", lambda query, matches: browsed.append((query, matches)))
     return browsed
 
 

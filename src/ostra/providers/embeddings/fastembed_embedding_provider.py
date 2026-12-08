@@ -1,12 +1,32 @@
 import logging
 from pathlib import Path
-
-from fastembed import TextEmbedding
+from typing import TYPE_CHECKING
 
 from ostra.models.embedding_model_spec import EmbeddingModelSpec
 from ostra.providers.embeddings.embedding_provider import EmbeddingProvider
 
+if TYPE_CHECKING:
+    from fastembed import TextEmbedding
+
 logger = logging.getLogger(__name__)
+
+
+def load_text_embedding(model_name: str, cache_dir: str) -> TextEmbedding:
+    """Load a FastEmbed model, and import FastEmbed only now.
+
+    FastEmbed and onnxruntime take seconds to import on the first run after an install, so commands that embed
+    nothing, such as ostra status, do not import them.
+
+    Args:
+        model_name: The FastEmbed name of the model.
+        cache_dir: The folder of the downloaded model files.
+
+    Returns:
+        The loaded model.
+    """
+    from fastembed import TextEmbedding
+
+    return TextEmbedding(model_name=model_name, cache_dir=cache_dir)
 
 
 class FastEmbedEmbeddingProvider(EmbeddingProvider):
@@ -51,6 +71,8 @@ class FastEmbedEmbeddingProvider(EmbeddingProvider):
                 self._spec.provider_model,
                 self._cache_directory,
             )
-            self._model = TextEmbedding(model_name=self._spec.provider_model, cache_dir=str(self._cache_directory))
+            self._model = load_text_embedding(
+                model_name=self._spec.provider_model, cache_dir=str(self._cache_directory)
+            )
 
         return self._model

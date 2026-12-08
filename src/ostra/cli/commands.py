@@ -7,14 +7,13 @@ import httpx
 from ollama import ResponseError
 
 from ostra.cli.init.prompter import DefaultsPrompter, Prompter, SetupCancelled
-from ostra.cli.init.questionary_prompter import QuestionaryPrompter
 from ostra.cli.init.wizard import SetupResult, run_setup
 from ostra.cli.progress import ProgressReporter
-from ostra.cli.search_browser import browse_results
 from ostra.cli.search_output import SearchOutputOptions, print_search_results
 from ostra.cli.status_output import print_status
 from ostra.constants import NO_DIRECTORIES_MESSAGE
 from ostra.models.app_config import AppConfig
+from ostra.models.chunk_match import ChunkMatch
 from ostra.providers.sources.document_source import DocumentSource
 from ostra.providers.sources.selected_documents_source import SelectedDocumentsSource
 from ostra.repositories.config_repository import add_directory, default_config_path, load_config
@@ -81,7 +80,7 @@ def run_init(arguments: argparse.Namespace) -> None:
 
     given = arguments.directory or []
     _require_folders(given, command="ostra init")
-    prompter: Prompter = DefaultsPrompter() if arguments.defaults else QuestionaryPrompter()
+    prompter: Prompter = DefaultsPrompter() if arguments.defaults else questionary_prompter()
     config_path = default_config_path()
     result = run_setup(prompter, config_path, directories=given)
     if result is None and arguments.defaults:
@@ -122,10 +121,33 @@ def run_search(arguments: argparse.Namespace, config: AppConfig, session: IndexS
     service = ChunkSearchService(embedding_provider=session.embedding_model.provider, model_index=session.model_index)
     matches = service.search(query=arguments.query, limit=arguments.limit, max_distance=arguments.max_distance)
     if _should_browse(arguments):
-        browse_results(arguments.query, matches)
+        browse(arguments.query, matches)
         return
 
     print_search_results(matches, SearchOutputOptions(full_text=arguments.full, as_json=arguments.json))
+
+
+def questionary_prompter() -> Prompter:
+    """Return the prompter that asks in the terminal, and import questionary only now, because it is slow to import.
+
+    Returns:
+        The questionary prompter.
+    """
+    from ostra.cli.init.questionary_prompter import QuestionaryPrompter
+
+    return QuestionaryPrompter()
+
+
+def browse(query: str, matches: list[ChunkMatch]) -> None:
+    """Show the chunks in the full-screen list, and import Textual only now, because it is slow to import.
+
+    Args:
+        query: The search query.
+        matches: The closest chunks, nearest first.
+    """
+    from ostra.cli.search_browser import browse_results
+
+    browse_results(query, matches)
 
 
 def _index_with_progress(

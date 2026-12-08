@@ -34,7 +34,7 @@ dependencies = [
 ]
 
 [project.scripts]
-ostra = "ostra.cli.main:main"
+ostra = "ostra.cli.entry_point:run"
 
 [build-system]
 requires = ["uv_build>=0.11,<0.12"]

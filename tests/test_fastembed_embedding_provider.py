@@ -43,7 +43,7 @@ def fake_model(monkeypatch: pytest.MonkeyPatch) -> type[FakeTextEmbedding]:
     FakeTextEmbedding.loads = []
     FakeTextEmbedding.texts = []
     FakeTextEmbedding.vectors = [[0.5, 0.25, 0.125]]
-    monkeypatch.setattr(fastembed_embedding_provider, "TextEmbedding", FakeTextEmbedding)
+    monkeypatch.setattr(fastembed_embedding_provider, "load_text_embedding", FakeTextEmbedding)
     return FakeTextEmbedding
 
 
