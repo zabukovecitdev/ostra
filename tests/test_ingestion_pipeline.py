@@ -7,6 +7,7 @@ from ostra.models.document import Document
 from ostra.models.document_record import DocumentRecord
 from ostra.models.embedded_chunk import EmbeddedChunk
 from ostra.models.embedding_model_registry import MXBAI_EMBED_LARGE
+from ostra.models.processed_document import ProcessedDocument
 from ostra.models.vector import Vector
 from ostra.providers.embeddings.embedding_provider import EmbeddingProvider
 from ostra.providers.sources.file_system_source import FileSystemSource
@@ -314,8 +315,8 @@ def test_process_documents__document_from_any_source__stores_chunks_under_its_id
 
 
 def test_process_documents__callback_set__receives_each_document_id(index: SqliteModelIndex) -> None:
-    """Call the callback with the ID of each document after it is processed."""
-    seen: list[str] = []
+    """Call the callback with the ID of each document and its embedded chunks after it is processed."""
+    seen: list[ProcessedDocument] = []
     pipeline = IngestionPipeline(
         model_index=index,
         chunker=TextChunker(chunk_size_tokens=510, chunk_overlap_tokens=50, count_tokens=one_token_per_word),
@@ -327,7 +328,25 @@ def test_process_documents__callback_set__receives_each_document_id(index: Sqlit
 
     pipeline.process_documents(documents)
 
-    assert seen == ["note://1", "note://2"]
+    assert seen == [ProcessedDocument("note://1", embedded_chunks=1), ProcessedDocument("note://2", embedded_chunks=1)]
+
+
+def test_process_documents__second_run__reports_unchanged_and_removed_chunks(index: SqliteModelIndex) -> None:
+    """Report no change for an unchanged document, and the removed chunks of a shortened one."""
+    seen: list[ProcessedDocument] = []
+    chunker = TextChunker(chunk_size_tokens=1, chunk_overlap_tokens=0, count_tokens=one_token_per_word)
+    pipeline = IngestionPipeline(
+        index, chunker, FakeEmbeddingProvider(), reindex=False, on_document_processed=seen.append
+    )
+    pipeline.process_documents(
+        [Document("notes", "note://1", "t", "alpha beta"), Document("notes", "note://2", "t", "x")]
+    )
+    seen.clear()
+
+    pipeline.process_documents([Document("notes", "note://1", "t", "alpha"), Document("notes", "note://2", "t", "x")])
+
+    assert seen == [ProcessedDocument("note://1", removed_chunks=1), ProcessedDocument("note://2")]
+    assert [document.changed for document in seen] == [True, False]
 
 
 def test_process_documents__embedding_fails_midway__keeps_finished_chunks_and_resumes(index: SqliteModelIndex) -> None:
@@ -361,7 +380,7 @@ def test_process_documents__callbacks__started_before_each_document_and_processe
         chunker=TextChunker(chunk_size_tokens=510, chunk_overlap_tokens=0, count_tokens=one_token_per_word),
         embedding_provider=FakeEmbeddingProvider(),
         reindex=False,
-        on_document_processed=lambda document_id: events.append(f"processed {document_id}"),
+        on_document_processed=lambda document: events.append(f"processed {document.document_id}"),
         on_document_started=lambda document_id: events.append(f"started {document_id}"),
     )
     documents = [
