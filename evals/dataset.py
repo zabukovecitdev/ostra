@@ -14,12 +14,14 @@ class Task:
     """Hold one question and the name of the document file that answers it.
 
     Attributes:
+        expected: The file that answers the question, or a list of files when the answer needs several. The task
+            counts as found at the rank of the best-ranked of them.
         group: An optional label such as sl-en, so that the result also totals each kind of task on its own.
     """
 
     id: int | str
     question: str
-    expected: str
+    expected: str | list[str]
     group: str | None = None
 
 

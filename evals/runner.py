@@ -28,7 +28,8 @@ from ollama import ResponseError
 
 from evals.code_version import CodeVersion, code_version, describe
 from evals.dataset import DATA_DIRECTORY, TASKS_FILE, Task, dataset_fingerprint, load_tasks
-from evals.scoring import Summary, TaskResult, summarize, summarize_groups
+from evals.download import ensure_dataset
+from evals.scoring import Summary, TaskResult, expected_rank, summarize, summarize_groups
 from ostra.models.app_config import AppConfig
 from ostra.models.near_duplicate_chunk import NearDuplicateChunk
 from ostra.repositories.model_index import ModelIndex
@@ -290,7 +291,7 @@ def _scores(summary: Summary) -> str:
 
 
 def _read_config(run_directory: Path, datasets_directory: Path) -> RunSettings:
-    """Step 1: read config.json of the run folder and find its dataset.
+    """Step 1: read config.json of the run folder and find its dataset. Download the dataset when it is missing.
 
     The database always lives in the run folder and the documents always come from the dataset, so a run never
     touches the database of the config file in the home folder, even when OSTRA_ environment variables are set.
@@ -303,7 +304,8 @@ def _read_config(run_directory: Path, datasets_directory: Path) -> RunSettings:
         The settings of the run.
 
     Raises:
-        ValueError: When the config file names no dataset, or the dataset has no tasks.json.
+        ValueError: When the config file names no dataset, or the dataset has no tasks.json and cannot be
+            downloaded.
     """
     values = json.loads((run_directory / CONFIG_FILE).read_text())
     dataset_name = values.pop("dataset", None)
@@ -311,6 +313,7 @@ def _read_config(run_directory: Path, datasets_directory: Path) -> RunSettings:
         raise ValueError(f"{CONFIG_FILE} must name a dataset of {datasets_directory}. Run={run_directory}")
 
     dataset_directory = datasets_directory / dataset_name
+    ensure_dataset(dataset_directory)
     if not (dataset_directory / TASKS_FILE).is_file():
         raise ValueError(f"Dataset with a {TASKS_FILE} not found. Dataset={dataset_directory}")
 
@@ -468,7 +471,7 @@ def _ask(search: ChunkSearchService, task: Task, search_limit: int) -> TaskResul
         seconds=round(seconds, 4),
         first_result=documents[0] if documents else None,
         first_distance=round(matches[0].distance, 4) if matches else None,
-        expected_rank=documents.index(task.expected) + 1 if task.expected in documents else None,
+        expected_rank=expected_rank(documents, task.expected),
         top_documents=documents[:TOP_DOCUMENTS],
         group=task.group,
     )

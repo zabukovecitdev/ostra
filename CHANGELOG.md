@@ -23,6 +23,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). ost
 ### Added
 
 - The vector table of each model index has an `embedding_binary bit[dimensions]` column with a binary quantized copy of every vector, made by sqlite-vec's `vec_quantize_binary`: one bit for each dimension, 1 when the value is positive. It takes 128 bytes for a 1024-dimension vector instead of 4 KB, and a KNN query on it ranks by Hamming distance. The next `ostra index` rebuilds a vector table from an earlier version with the column and keeps its vectors. A model whose dimensions are not a multiple of 8 gets no binary column. Search still uses the float vectors.
+- The `multihop-rag-v1` eval dataset: 609 news articles and 2,255 questions from MultiHop-RAG (ODC-BY). It is not committed: `make datasets`, or the first run that uses it, downloads it from Hugging Face at a fixed commit and checks the SHA-256 of the files. The run `v13-multihop-potion` uses it.
+- The `expected` field of an eval task can list several files. The task counts as found at the rank of the best-ranked one.
 - `ostra index --all` indexes every configured folder and removes the files of the folders that are no longer configured.
 - The `mixed-sl-en-v1` eval dataset: 25 documents and 76 questions in Slovene and English. Each task has a `group`, such as `sl-en`, and `output.json` totals each group in `groups`. The runs `v6-bge-m3` to `v12-mixed-bge-m3` compare models and chunk sizes.
 - An eval run with an Ollama model checks the server and the model before it indexes, and stops with a clear message.

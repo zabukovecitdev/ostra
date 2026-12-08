@@ -24,3 +24,7 @@ mutants/
 
 # Eval databases, rebuilt by every make evals run
 evals/runs/*/ostra.db*
+
+# Eval datasets that are downloaded on first use (make datasets), not committed
+evals/datasets/multihop-rag-v1/
+evals/datasets/.*.partial/

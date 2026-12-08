@@ -18,7 +18,7 @@ endif
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install uninstall run reindex search evals test lint format typecheck complexity check hooks
+.PHONY: help install uninstall run reindex search evals datasets test lint format typecheck complexity check hooks
 
 help: ## Show the available targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-11s %s\n", $$1, $$2}'
@@ -48,6 +48,9 @@ evals: ## Run an eval run folder, e.g. make evals v1-baseline LABEL=new-chunker.
 		uv run python -m evals.runner $$run $(LABEL_FLAG) || failed="$$failed $$run"; \
 	done; \
 	test -z "$$failed" || { echo "Failed runs:$$failed"; exit 1; }
+
+datasets: ## Download the eval datasets that are not committed, such as multihop-rag-v1
+	uv run python -m evals.download
 
 test: ## Run the test suite
 	uv run pytest

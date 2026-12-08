@@ -1,6 +1,6 @@
 import pytest
 
-from evals.scoring import TaskResult, summarize, summarize_groups
+from evals.scoring import TaskResult, expected_rank, summarize, summarize_groups
 
 
 def result(rank: int | None, group: str | None = None) -> TaskResult:
@@ -32,3 +32,15 @@ def test_summarize_groups_totals_each_group_and_skips_tasks_without_one() -> Non
 
 def test_summarize_groups_is_empty_when_no_task_has_a_group() -> None:
     assert summarize_groups([result(1)]) == {}
+
+
+def test_expected_rank_of_one_expected_document() -> None:
+    assert expected_rank(["a.txt", "b.txt"], "b.txt") == 2
+
+
+def test_expected_rank_takes_the_best_ranked_of_several_expected_documents() -> None:
+    assert expected_rank(["a.txt", "b.txt", "c.txt"], ["c.txt", "b.txt"]) == 2
+
+
+def test_expected_rank_when_no_expected_document_was_found() -> None:
+    assert expected_rank(["a.txt"], ["b.txt", "c.txt"]) is None

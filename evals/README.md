@@ -6,6 +6,7 @@ The evals measure how well the search finds the right document for a question.
 make evals v1-baseline        # same as: uv run python -m evals.runner v1-baseline
 make evals v1-baseline LABEL=new-chunker   # the same, with a label that names what this run tries
 make evals                    # every folder of evals/runs, one after the other
+make datasets                 # download the datasets that are not committed (a run also does it on its own)
 ```
 
 A run with the default model `potion-multilingual-128m` needs nothing else: the model downloads on first use. A run with an Ollama model needs Ollama running with that model pulled (`ollama pull mxbai-embed-large`).
@@ -19,6 +20,7 @@ tried against one dataset, with its results.
 evals/
   runner.py                     the steps of a run, in order
   dataset.py                    reads the questions of a dataset and hashes it
+  download.py                   downloads the datasets that are not committed, such as multihop-rag-v1
   scoring.py                    hit@k, MRR and the totals of each group
   code_version.py               records which version of the code ran a run
   datasets/
@@ -74,7 +76,8 @@ A run always uses its own `ostra.db` and its dataset's `data/`, so it never touc
 
 ### tasks.json
 
-A list of tasks. `expected` is the file name in `data/` that holds the answer. `answer` is not used for scoring yet;
+A list of tasks. `expected` is the file name in `data/` that holds the answer. When the answer needs several files,
+`expected` is a list of them, and the task counts as found at the rank of the best-ranked one. `answer` is not used for scoring yet;
 it documents the task and is ready for answer-generation evals later. `group` is optional: tasks with the same
 `group` also get a summary of their own in the result.
 
@@ -258,3 +261,32 @@ Each task has a `group`: the language of the question, then the language of the 
 | `en-en` | 30 | The 30 questions of wiki-v1, unchanged, so the effect of the extra Slovene documents shows |
 
 The groups are small: in `en-sl` one question is 9 percentage points. Use them to find large gaps, not small ones.
+
+## Dataset multihop-rag-v1 (downloaded)
+
+609 English news articles and 2,255 questions whose answer needs two to four of them. It is too large to commit, so it
+is downloaded on first use: `make datasets`, or the first run that names it. Its folder is in `.gitignore`.
+
+The data comes from MultiHop-RAG (Tang and Yang, 2024, <https://arxiv.org/abs/2401.15391>), licensed under the
+[Open Data Commons Attribution License (ODC-BY)](https://opendatacommons.org/licenses/by/1-0/). The articles were
+published between September and December 2023. `evals/download.py` downloads the two files from
+<https://huggingface.co/datasets/yixuantt/MultiHopRAG> at one fixed commit, checks their SHA-256, and converts them:
+
+- Each article becomes a text file named after its title. It starts with the title, the source and the date,
+  because many questions name them ("as reported by The Verge").
+- Each question lists all the articles that answer it in `expected`. It counts as found at the rank of the
+  best-ranked of them, so hit@1 means that at least one of the needed articles came first, not all of them.
+- The 301 questions that no article answers are left out.
+- Each task keeps its type as its `group`:
+
+| group | Questions | Meaning |
+|---|---|---|
+| `inference` | 816 | Combine facts from several articles to find a person or thing |
+| `comparison` | 856 | Compare what two or three articles say |
+| `temporal` | 583 | Compare articles published at different times |
+
+Many articles cover the same events, so a wrong article often looks right. The run `v13-multihop-potion` uses it
+with the default model. Indexing takes about a minute with potion, and much longer with an Ollama model.
+
+To add another downloaded dataset, add a build function and an entry to `DOWNLOADS` in `evals/download.py`, and its
+folder to `.gitignore`.
