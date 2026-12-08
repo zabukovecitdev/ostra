@@ -43,6 +43,7 @@ def run_indexing(
     on_document_started: Callable[[str], None] | None = None,
     detector: NearDuplicateDetector | None = None,
     on_near_duplicate: Callable[[NearDuplicateChunk], None] | None = None,
+    should_stop: Callable[[], bool] | None = None,
 ) -> int:
     """Read the documents of every source and embed and store their chunks.
 
@@ -57,6 +58,7 @@ def run_indexing(
         on_document_started: Callback that receives the ID of each document before it is processed.
         detector: The near-duplicate detector, loaded with the stored chunks. None turns the detection off.
         on_near_duplicate: Callback that receives each new chunk that is skipped as a near-duplicate.
+        should_stop: Asked before each document. When it returns True, no further document is processed.
 
     Returns:
         The number of documents that were processed.
@@ -71,6 +73,7 @@ def run_indexing(
         on_document_started=on_document_started,
         detector=detector,
         on_near_duplicate=on_near_duplicate,
+        should_stop=should_stop,
     )
     return sum(run_ingestion(source, pipeline) for source in sources)
 
@@ -85,6 +88,7 @@ def build_pipeline(
     on_document_started: Callable[[str], None] | None = None,
     detector: NearDuplicateDetector | None = None,
     on_near_duplicate: Callable[[NearDuplicateChunk], None] | None = None,
+    should_stop: Callable[[], bool] | None = None,
 ) -> IngestionPipeline:
     """Build the pipeline that chunks, embeds and stores documents.
 
@@ -98,6 +102,7 @@ def build_pipeline(
         on_document_started: Callback that receives the ID of each document before it is processed.
         detector: The near-duplicate detector, loaded with the stored chunks. None turns the detection off.
         on_near_duplicate: Callback that receives each new chunk that is skipped as a near-duplicate.
+        should_stop: Asked before each document. When it returns True, no further document is processed.
 
     Returns:
         The ingestion pipeline.
@@ -115,4 +120,5 @@ def build_pipeline(
         on_document_started=on_document_started,
         detector=detector,
         on_near_duplicate=on_near_duplicate,
+        should_stop=should_stop,
     )

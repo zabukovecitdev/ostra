@@ -6,12 +6,13 @@ from pathlib import Path
 import httpx
 from ollama import ResponseError
 
+from ostra.cli.graceful_stop import GracefulStop
 from ostra.cli.init.prompter import DefaultsPrompter, Prompter, SetupCancelled
 from ostra.cli.init.wizard import SetupResult, run_setup
 from ostra.cli.progress import ProgressReporter
 from ostra.cli.search_output import SearchOutputOptions, print_search_results
 from ostra.cli.status_output import print_status
-from ostra.constants import NO_DIRECTORIES_MESSAGE
+from ostra.constants import NO_DIRECTORIES_MESSAGE, STOPPED_EARLY_MESSAGE
 from ostra.models.app_config import AppConfig
 from ostra.models.chunk_match import ChunkMatch
 from ostra.providers.sources.document_source import DocumentSource
@@ -156,26 +157,33 @@ def _index_with_progress(
     """Embed and store the chunks of the sources, show the progress, then remove the documents that are gone.
 
     The run reports the changed files and the near-duplicate chunks, and ends with a summary. The removal runs only
-    after every source was read without an error.
+    after every source was read without an error. The first Ctrl-C or SIGTERM stops the run after the current file,
+    waiting at most STOP_TIMEOUT_SECONDS. A stopped run removes nothing, because the files it did not reach are
+    still there.
 
     Args:
         config: The application settings.
         session: The open embedding model and its index.
         sources: The sources of the documents.
         reindex: Embed every chunk again, including the stored ones.
+
+    Raises:
+        SystemExit: With 128 plus the number of the signal, such as 143 for SIGTERM, after a stop.
     """
     detection = config.near_duplicate_detection
     detector = build_detector(session.model_index, config.near_duplicate_threshold) if detection else None
-    with ProgressReporter(sources) as progress:
-        _run_indexing(config, session, sources, reindex, progress, detector)
+    with GracefulStop() as stop:
+        with ProgressReporter(sources) as progress:
+            _run_indexing(config, session, sources, reindex, progress, detector, stop)
+        if not stop.requested:
+            _remove_missing_documents(config, session, sources, progress, detector, stop)
+        print(progress.summary())
+        if detection:
+            print(progress.near_duplicate_summary())
 
-    removed = remove_missing_documents(session.model_index, sources, progress.processed_document_ids)
-    if removed:
-        print(f"Removed {_count(len(removed), 'file')} from the index (deleted, moved or no longer in the folders).")
-        _index_again_after_removal(config, session, sources, progress, detector, set(removed))
-    print(progress.summary())
-    if detection:
-        print(progress.near_duplicate_summary())
+    if stop.requested:
+        print(STOPPED_EARLY_MESSAGE)
+        raise SystemExit(stop.exit_status)
 
 
 def _run_indexing(
@@ -185,6 +193,7 @@ def _run_indexing(
     reindex: bool,
     progress: ProgressReporter,
     detector: NearDuplicateDetector | None,
+    stop: GracefulStop,
 ) -> None:
     """Index the sources with the settings, and report the progress and the near-duplicate chunks.
 
@@ -195,6 +204,7 @@ def _run_indexing(
         reindex: Embed every chunk again, including the stored ones.
         progress: The reporter of the run.
         detector: The near-duplicate detector, or None when the detection is off.
+        stop: Asked before each file whether a signal asked to stop.
     """
     run_indexing(
         chunk_size_tokens=config.chunk_size_tokens,
@@ -207,6 +217,7 @@ def _run_indexing(
         on_document_processed=progress.document_processed,
         detector=detector,
         on_near_duplicate=progress.near_duplicate_detected,
+        should_stop=lambda: stop.requested,
     )
 
 
@@ -301,6 +312,32 @@ def _index_saved_settings(config_path: Path) -> None:
         print(f"Indexing stopped: {error}\nFix the problem, then run ostra index.")
 
 
+def _remove_missing_documents(
+    config: AppConfig,
+    session: IndexSession,
+    sources: list[DocumentSource],
+    progress: ProgressReporter,
+    detector: NearDuplicateDetector | None,
+    stop: GracefulStop,
+) -> None:
+    """Remove the files that a complete run did not find, then index again the files that matched them.
+
+    Args:
+        config: The application settings.
+        session: The open embedding model and its index.
+        sources: The sources of the documents.
+        progress: The reporter of the run, with the IDs of the processed documents.
+        detector: The near-duplicate detector, or None when the detection is off.
+        stop: Asked before each file that is indexed again whether a signal asked to stop.
+    """
+    removed = remove_missing_documents(session.model_index, sources, progress.processed_document_ids)
+    if not removed:
+        return
+
+    print(f"Removed {_count(len(removed), 'file')} from the index (deleted, moved or no longer in the folders).")
+    _index_again_after_removal(config, session, sources, progress, detector, set(removed), stop)
+
+
 def _index_again_after_removal(
     config: AppConfig,
     session: IndexSession,
@@ -308,6 +345,7 @@ def _index_again_after_removal(
     progress: ProgressReporter,
     detector: NearDuplicateDetector | None,
     removed: set[str],
+    stop: GracefulStop,
 ) -> None:
     """Index again the documents whose skipped chunks matched a removed document, so that they are stored now.
 
@@ -321,6 +359,7 @@ def _index_again_after_removal(
         progress: The reporter of the run.
         detector: The near-duplicate detector, or None when the detection is off.
         removed: The IDs of the removed documents.
+        stop: Asked before each file whether a signal asked to stop.
     """
     again = progress.documents_matching(removed)
     if detector is None or not again:
@@ -331,7 +370,7 @@ def _index_again_after_removal(
     progress.forget_near_duplicates(again)
     print(f"Indexing {_count(len(again), 'file')} again, because the chunks that they matched were removed.")
     selected: list[DocumentSource] = [SelectedDocumentsSource(source, again) for source in sources]
-    _run_indexing(config, session, selected, False, progress, detector)
+    _run_indexing(config, session, selected, False, progress, detector, stop)
 
 
 def _should_browse(arguments: argparse.Namespace) -> bool:

@@ -14,3 +14,6 @@ NO_DIRECTORIES_MESSAGE = (
     "No folders are configured. Run ostra index in a folder to index it and add it to the list, or run ostra init."
 )
 """The message of ostra index --all when the config file lists no folders."""
+
+STOPPED_EARLY_MESSAGE = "Stopped before the end. The finished files are saved. Run ostra index again to do the rest."
+"""The message of ostra index when Ctrl-C or SIGTERM stopped it after a file."""

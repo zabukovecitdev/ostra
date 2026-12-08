@@ -34,6 +34,7 @@ class IngestionPipeline:
         on_document_started: Callable[[str], None] | None = None,
         detector: NearDuplicateDetector | None = None,
         on_near_duplicate: Callable[[NearDuplicateChunk], None] | None = None,
+        should_stop: Callable[[], bool] | None = None,
     ) -> None:
         self._model_index = model_index
         self._chunker = chunker
@@ -43,12 +44,14 @@ class IngestionPipeline:
         self._on_document_started = on_document_started
         self._detector = detector
         self._on_near_duplicate = on_near_duplicate
+        self._should_stop = should_stop
 
     def process_documents(self, documents: Iterable[Document]) -> int:
         """Process each document, one at a time, in the order that the iterable gives them.
 
         Call the on_document_started callback with the document ID before each document, and the
-        on_document_processed callback with what the document changed after it, when they are set.
+        on_document_processed callback with what the document changed after it, when they are set. When should_stop
+        is set and returns True before a document, stop there, so that the documents processed so far stay stored.
 
         Args:
             documents: The documents to process.
@@ -58,6 +61,8 @@ class IngestionPipeline:
         """
         processed = 0
         for document in documents:
+            if self._should_stop is not None and self._should_stop():
+                break
             if self._on_document_started is not None:
                 self._on_document_started(document.document_id)
             result = self._process_document(document)

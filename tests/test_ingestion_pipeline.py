@@ -349,6 +349,26 @@ def test_process_documents__second_run__reports_unchanged_and_removed_chunks(ind
     assert [document.changed for document in seen] == [True, False]
 
 
+def test_process_documents__should_stop_after_one__processes_only_the_first(index: SqliteModelIndex) -> None:
+    """Stop before the next document once should_stop returns True, and keep the finished one."""
+    seen: list[ProcessedDocument] = []
+    pipeline = IngestionPipeline(
+        model_index=index,
+        chunker=TextChunker(chunk_size_tokens=510, chunk_overlap_tokens=50, count_tokens=one_token_per_word),
+        embedding_provider=FakeEmbeddingProvider(),
+        reindex=False,
+        on_document_processed=seen.append,
+        should_stop=lambda: len(seen) == 1,
+    )
+    documents = [Document("notes", f"note://{number}", "t", f"text {number}") for number in (1, 2, 3)]
+
+    processed = pipeline.process_documents(documents)
+
+    assert (processed, [document.document_id for document in seen]) == (1, ["note://1"])
+    assert index.stored_digests("note://1")
+    assert not index.stored_digests("note://2")
+
+
 def test_process_documents__embedding_fails_midway__keeps_finished_chunks_and_resumes(index: SqliteModelIndex) -> None:
     """Keep the chunks that were embedded before an error, and embed only the rest on the next run."""
 
