@@ -267,7 +267,8 @@ make check            # lint, format check, type check, complexity check and tes
 | `make typecheck` | Check the types with mypy |
 | `make complexity` | Check the cognitive complexity of each function with complexipy. The limit is 15 |
 | `make check` | Run the lint, format check, type check, complexity check and tests |
-| `make evals v2-potion-multilingual` | Run the retrieval evals of a run folder, here `evals/runs/v2-potion-multilingual`. `v1-baseline`, `v6-bge-m3`, `v11-mixed-mxbai` and `v12-mixed-bge-m3` need Ollama. `make evals` without a name runs every folder and lists the failed runs at the end |
+| `make evals potion-chunk128` | Run the retrieval evals of a run folder, here `evals/runs/potion-chunk128`. `bge-m3-chunk510` and `mxbai-chunk510` need Ollama. `make evals` without a name runs every folder, lists the failed runs at the end and writes the report |
+| `make report` | Put the newest result of every eval run in one table, [evals/RESULTS.md](evals/RESULTS.md) |
 
 The suite runs 485 tests. The tests call neither Ollama nor Hugging Face: they use fake embedding models and local tokenizer files. The `ostra init` tests answer the questions with a scripted prompter.
 

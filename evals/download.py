@@ -20,7 +20,7 @@ from pathlib import Path
 
 import httpx
 
-from evals.dataset import DATA_DIRECTORY, TASKS_FILE
+from evals.dataset import DATA_DIRECTORY, DATASET_FILE, TASKS_FILE
 
 DATASETS_DIRECTORY = Path(__file__).parent / "datasets"
 """The folder that holds the datasets."""
@@ -47,12 +47,14 @@ class Download:
 
     Attributes:
         name: The folder name of the dataset in evals/datasets.
-        source: Where the data comes from, printed before the download.
+        source: Where the data comes from, printed before the download and written to dataset.json.
+        language: The language of the documents and the questions, such as en, written to dataset.json.
         build: Downloads the data and writes tasks.json and data/ into the folder it gets.
     """
 
     name: str
     source: str
+    language: str
     build: Callable[[Path, Fetch], None]
 
 
@@ -87,6 +89,8 @@ def ensure_dataset(dataset_directory: Path, fetch: Fetch | None = None) -> bool:
     shutil.rmtree(partial, ignore_errors=True)
     partial.mkdir(parents=True)
     download.build(partial, fetch or fetch_url)
+    description = {"source": download.source, "language": download.language}
+    (partial / DATASET_FILE).write_text(json.dumps(description, indent=2) + "\n", encoding="utf-8")
     partial.rename(dataset_directory)
     return True
 
@@ -274,6 +278,7 @@ DOWNLOADS = {
         Download(
             name="multihop-rag-v1",
             source="MultiHop-RAG (Tang and Yang, 2024), ODC-BY, huggingface.co/datasets/yixuantt/MultiHopRAG",
+            language="en",
             build=_build_multihop_rag,
         ),
     )

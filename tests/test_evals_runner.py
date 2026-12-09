@@ -93,12 +93,14 @@ def test_run_evals_writes_the_rank_of_each_expected_document(run_directory: Path
     assert output.system == FIXED_SYSTEM
     assert output.dataset == {
         "name": "tiny",
+        "language": None,
         "fingerprint": dataset_fingerprint(datasets_directory / "tiny"),
         "documents": 3,
         "tasks": 3,
     }
     assert output.config["search_limit"] == 1
     assert output.indexing.documents == 3
+    assert output.indexing.database_bytes == (run_directory / "ostra.db").stat().st_size > 0
     assert output.summary["hit_at_1"] == pytest.approx(2 / 3, abs=1e-4)
     assert output.summary["not_found"] == 1
     assert output.groups["easy"]["hit_at_1"] == 1.0
@@ -202,7 +204,7 @@ def test_resolve_run_directory_rejects_a_folder_without_config(tmp_path: Path) -
 
 
 def test_resolve_run_directory_finds_the_baseline_run() -> None:
-    assert resolve_run_directory("v1-baseline").name == "v1-baseline"
+    assert resolve_run_directory("potion-chunk128").name == "potion-chunk128"
 
 
 def test_result_name_has_the_start_time_the_run_and_the_commit() -> None:

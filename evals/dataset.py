@@ -7,6 +7,8 @@ TASKS_FILE = "tasks.json"
 """The file of a dataset that holds the questions."""
 DATA_DIRECTORY = "data"
 """The folder of a dataset that holds the documents to index."""
+DATASET_FILE = "dataset.json"
+"""The optional file of a dataset that describes it, such as {"language": "en"}."""
 
 
 @dataclass(frozen=True)
@@ -39,6 +41,22 @@ def load_tasks(dataset_directory: Path) -> list[Task]:
         Task(id=entry["id"], question=entry["question"], expected=entry["expected"], group=entry.get("group"))
         for entry in entries
     ]
+
+
+def load_language(dataset_directory: Path) -> str | None:
+    """Read the language of the documents and questions of a dataset from its dataset.json.
+
+    Args:
+        dataset_directory: The dataset folder.
+
+    Returns:
+        The language, such as en, or None when the dataset has no dataset.json or it names no language.
+    """
+    path = dataset_directory / DATASET_FILE
+    if not path.is_file():
+        return None
+
+    return json.loads(path.read_text()).get("language")
 
 
 def dataset_fingerprint(dataset_directory: Path) -> str:

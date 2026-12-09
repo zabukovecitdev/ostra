@@ -20,14 +20,14 @@ import re
 import sys
 import time
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
 from ollama import ResponseError
 
 from evals.code_version import CodeVersion, code_version, describe
-from evals.dataset import DATA_DIRECTORY, TASKS_FILE, Task, dataset_fingerprint, load_tasks
+from evals.dataset import DATA_DIRECTORY, TASKS_FILE, Task, dataset_fingerprint, load_language, load_tasks
 from evals.download import ensure_dataset
 from evals.scoring import Summary, TaskResult, expected_rank, summarize, summarize_groups
 from ostra.models.app_config import AppConfig
@@ -95,11 +95,13 @@ class Indexing:
         documents: The number of indexed documents.
         seconds: The time to embed and store all documents, including the load of the near-duplicate detector.
         near_duplicate_chunks: The chunks skipped as near-duplicates. 0 when the detection is off.
+        database_bytes: The size of the database file once the run closed it.
     """
 
     documents: int
     seconds: float
     near_duplicate_chunks: int
+    database_bytes: int = 0
 
 
 @dataclass(frozen=True)
@@ -112,9 +114,9 @@ class RunOutput:
         run: The name of the run folder.
         started_at: When the run started, in UTC, in ISO 8601.
         system: The version of the code and of the libraries.
-        dataset: The dataset name, its fingerprint and its number of documents and tasks.
+        dataset: The dataset name, its language, its fingerprint and its number of documents and tasks.
         config: The settings that the run actually used.
-        indexing: The indexing time and the skipped near-duplicate chunks.
+        indexing: The indexing time, the skipped near-duplicate chunks and the size of the database.
         summary: The totals of all tasks.
         groups: The totals of each group of tasks. Empty when no task has a group.
         tasks: The result of each task.
@@ -125,7 +127,7 @@ class RunOutput:
     run: str
     started_at: str
     system: CodeVersion
-    dataset: dict[str, str | int]
+    dataset: dict[str, str | int | None]
     config: dict[str, str | int | bool]
     indexing: Indexing
     summary: Summary
@@ -175,6 +177,7 @@ def run_evals(
         search = ChunkSearchService(embedding_provider=model.provider, model_index=model_index)
         results = _ask_questions(search, tasks, settings.search_limit)
 
+    indexing = replace(indexing, database_bytes=_database_bytes(run_directory))
     name = result_name(started, run_directory.name, system, label)
     output = RunOutput(
         name=name,
@@ -477,10 +480,22 @@ def _ask(search: ChunkSearchService, task: Task, search_limit: int) -> TaskResul
     )
 
 
-def _describe_dataset(settings: RunSettings, documents: int, tasks: int) -> dict[str, str | int]:
-    """Return the dataset block of a result: the name, the fingerprint and the number of documents and tasks."""
-    fingerprint = dataset_fingerprint(settings.dataset_directory)
-    return {"name": settings.dataset_name, "fingerprint": fingerprint, "documents": documents, "tasks": tasks}
+def _describe_dataset(settings: RunSettings, documents: int, tasks: int) -> dict[str, str | int | None]:
+    """Return the dataset block of a result: the name, the language, the fingerprint and the counts."""
+    return {
+        "name": settings.dataset_name,
+        "language": load_language(settings.dataset_directory),
+        "fingerprint": dataset_fingerprint(settings.dataset_directory),
+        "documents": documents,
+        "tasks": tasks,
+    }
+
+
+def _database_bytes(run_directory: Path) -> int:
+    """Return the size of the database of a run, with its write-ahead log when one is left."""
+    database_path = run_directory / DATABASE_FILE
+    files = [Path(f"{database_path}{suffix}") for suffix in ("", "-wal")]
+    return sum(path.stat().st_size for path in files if path.is_file())
 
 
 def _describe_config(settings: RunSettings, model: EmbeddingModel) -> dict[str, str | int | bool]:

@@ -5,10 +5,10 @@ DIRECTORY_FLAG = $(if $(DIRECTORY),--directory $(DIRECTORY))
 # Set RECURSIVE=1 to index the files in subfolders too, e.g. make run DIRECTORY=~/notes RECURSIVE=1
 RECURSIVE ?=
 RECURSIVE_FLAG = $(if $(RECURSIVE),--recursive)
-# Optional label of make evals, the change that the runs try, e.g. make evals v1-baseline LABEL=new-chunker
+# Optional label of make evals, the change that the runs try, e.g. make evals potion-chunk128 LABEL=new-chunker
 LABEL ?=
 LABEL_FLAG = $(if $(LABEL),--label $(LABEL))
-# The run folder of make evals, e.g. make evals v1-baseline. The word after evals is the run, not a target.
+# The run folder of make evals, e.g. make evals potion-chunk128. The word after evals is the run, not a target.
 ifeq (evals,$(firstword $(MAKECMDGOALS)))
   RUN ?= $(word 2,$(MAKECMDGOALS))
   ifneq ($(word 2,$(MAKECMDGOALS)),)
@@ -18,7 +18,7 @@ endif
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install uninstall run reindex search evals datasets test lint format typecheck complexity check hooks
+.PHONY: help install uninstall run reindex search evals datasets report test lint format typecheck complexity check hooks
 
 help: ## Show the available targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-11s %s\n", $$1, $$2}'
@@ -39,7 +39,7 @@ search: ## Browse the chunks closest to QUERY and open their files, e.g. make se
 	@test -n "$(QUERY)" || { echo 'Set QUERY, e.g. make search QUERY="solar system"'; exit 1; }
 	uv run ostra search "$(QUERY)" --limit $(LIMIT)
 
-evals: ## Run an eval run folder, e.g. make evals v1-baseline LABEL=new-chunker. Without a name, run every folder
+evals: ## Run an eval run folder, e.g. make evals potion-chunk128 LABEL=new-chunker. Without a name, run every folder
 	@runs="$(RUN)"; \
 	test -n "$$runs" || runs=$$(ls evals/runs); \
 	failed=""; \
@@ -47,7 +47,11 @@ evals: ## Run an eval run folder, e.g. make evals v1-baseline LABEL=new-chunker.
 		echo "== $$run"; \
 		uv run python -m evals.runner $$run $(LABEL_FLAG) || failed="$$failed $$run"; \
 	done; \
+	uv run python -m evals.report; \
 	test -z "$$failed" || { echo "Failed runs:$$failed"; exit 1; }
+
+report: ## Put the newest result of every eval run in one table and write it to evals/RESULTS.md
+	uv run python -m evals.report
 
 datasets: ## Download the eval datasets that are not committed, such as multihop-rag-v1
 	uv run python -m evals.download

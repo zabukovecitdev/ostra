@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from evals import download
-from evals.dataset import dataset_fingerprint, load_tasks
+from evals.dataset import dataset_fingerprint, load_language, load_tasks
 from evals.download import MULTIHOP_RAG_URL, ensure_dataset, main
 
 ARTICLES = [
@@ -77,6 +77,7 @@ def test_ensure_dataset_builds_the_documents_and_the_answered_questions(tmp_path
     assert task.expected == ["rivers-rise-again.txt", "stars-shine.txt"]
     assert task.question == "What rose and what shines, as reported by The Verge and TechCrunch?"
     assert task.group == "comparison"
+    assert load_language(dataset) == "en"
     assert not (tmp_path / ".multihop-rag-v1.partial").exists()
 
 

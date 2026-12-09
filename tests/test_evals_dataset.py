@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from evals.dataset import Task, dataset_fingerprint, load_tasks
+from evals.dataset import Task, dataset_fingerprint, load_language, load_tasks
 
 
 @pytest.fixture
@@ -40,3 +40,13 @@ def test_dataset_fingerprint_changes_when_a_task_changes(dataset: Path) -> None:
     (dataset / "tasks.json").write_text("[]")
 
     assert dataset_fingerprint(dataset) != before
+
+
+def test_load_language_reads_dataset_json(dataset: Path) -> None:
+    (dataset / "dataset.json").write_text(json.dumps({"language": "sl"}))
+
+    assert load_language(dataset) == "sl"
+
+
+def test_load_language_without_dataset_json(dataset: Path) -> None:
+    assert load_language(dataset) is None
