@@ -255,7 +255,8 @@ and much longer with an Ollama model.
 
 ## The runs
 
-Every run uses `multihop-rag-v1`, a search limit of 50 chunks and near-duplicate detection, and changes one thing.
+Every run uses `multihop-rag-v1`, a search limit of 50 chunks and no near-duplicate detection, so that every
+article is indexed in full, and changes one thing.
 Every run sets `binary_search` explicitly, because its default is on: only the `-binary` runs search by the binary
 vectors first.
 
