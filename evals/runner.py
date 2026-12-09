@@ -9,7 +9,8 @@ A run holds the settings of one experiment and its results:
 
     evals/runs/<run>/config.json          the dataset name and the settings (model, chunk size, search limit)
     evals/runs/<run>/ostra.db             the database of the last run, rebuilt by every run
-    evals/runs/<run>/results/             one file for each run, named after its time, run, commit and label
+    evals/results/                        one file for each run of any run folder, named after its time, run,
+                                          commit and label
 
 Run it with `make evals <run>`, for example `make evals v1-baseline`, or `make evals v1-baseline LABEL=new-chunker`.
 """
@@ -51,8 +52,8 @@ CONFIG_FILE = "config.json"
 """The file of a run folder that holds its dataset name and settings."""
 DATABASE_FILE = "ostra.db"
 """The database of a run folder, rebuilt by every run."""
-RESULTS_DIRECTORY = "results"
-"""The folder of a run folder that keeps the result of every run, each in its own file."""
+RESULTS_DIRECTORY = EVALS_DIRECTORY / "results"
+"""The one folder that keeps the results of all runs, each in its own file named after the time, run and commit."""
 RESULT_COMMIT_LENGTH = 12
 """The length of the commit hash in the name of a result file."""
 DEFAULT_SEARCH_LIMIT = 50
@@ -145,6 +146,7 @@ def run_evals(
     build_model: ModelBuilder = build_embedding_model,
     datasets_directory: Path = DATASETS_DIRECTORY,
     read_code_version: CodeVersionReader = code_version,
+    results_directory: Path = RESULTS_DIRECTORY,
 ) -> RunOutput:
     """Run one eval. Each step prints one line, so the output shows how far the run got.
 
@@ -154,7 +156,7 @@ def run_evals(
     4. Create an empty database in the run folder, replacing the one of the last run.
     5. Index the documents of the dataset into it.
     6. Search for each question and find the rank of the document that answers it.
-    7. Score the run and save the result in a new file in results/.
+    7. Score the run and save the result in a new file in evals/results/.
 
     Args:
         run_directory: The run folder.
@@ -162,9 +164,10 @@ def run_evals(
         build_model: Builds the embedding model from the settings.
         datasets_directory: The folder that holds the datasets.
         read_code_version: Describes the code that runs.
+        results_directory: The folder that keeps the results of all runs.
 
     Returns:
-        The result of the run, as written to its file in results/.
+        The result of the run, as written to its file in the results folder.
     """
     started = datetime.now(UTC).replace(microsecond=0)
     system = read_code_version()
@@ -196,7 +199,7 @@ def run_evals(
         groups=summarize_groups(results),
         tasks=results,
     )
-    _save(run_directory, output)
+    _save(results_directory, output)
     return output
 
 
@@ -204,7 +207,7 @@ def resolve_run_directory(name: str) -> Path:
     """Find the run folder from the name on the command line.
 
     Args:
-        name: A folder name inside evals/runs, such as v1-baseline, or a path to a run folder.
+        name: A folder name inside evals/runs, such as potion-chunk128, or a path to a run folder.
 
     Returns:
         The run folder.
@@ -431,18 +434,18 @@ def _ask_questions(search: ChunkSearchService, tasks: list[Task], search_limit: 
     return results
 
 
-def _save(run_directory: Path, output: RunOutput) -> Path:
-    """Step 7: print the scores and save the result in a new file in results/.
+def _save(results_directory: Path, output: RunOutput) -> Path:
+    """Step 7: print the scores and save the result in a new file in the results folder.
 
     Args:
-        run_directory: The run folder.
+        results_directory: The folder that keeps the results of all runs.
         output: The result of the run.
 
     Returns:
         The location of the result file.
     """
-    path = run_directory / RESULTS_DIRECTORY / f"{output.name}.json"
-    path.parent.mkdir(exist_ok=True)
+    path = results_directory / f"{output.name}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(output.to_json(), encoding="utf-8")
     _step(7, f"Scored: {_scores(output.summary)}")
     for group, summary in output.groups.items():

@@ -1,6 +1,6 @@
 # Eval results
 
-The newest result of each run in `evals/runs`, best MRR first, with the label of the result in bold, such as
+The newest result of each run in `evals/results`, best MRR first, with the label of the result in bold, such as
 **baseline**. Written by `make report`; do not edit by hand.
 hit@k is the share of questions whose answer document is among the first k documents found. MRR is the mean
 of 1/rank. Chunk and Overlap are in tokens. Search is the median time of one search. See evals/README.md.

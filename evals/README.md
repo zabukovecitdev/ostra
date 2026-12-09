@@ -6,11 +6,12 @@ The evals measure how well the search finds the right document for a question.
 make evals potion-chunk128    # same as: uv run python -m evals.runner potion-chunk128
 make evals potion-chunk128 LABEL=new-chunker   # the same, with a label that names what this run tries
 make evals                    # every folder of evals/runs, one after the other, then the report
-make report                   # one table of the newest result of every run, also written to RESULTS.md
+make report                   # the newest result of every run in one table (RESULTS.md) and one JSON (results.json)
 make datasets                 # download the datasets that are not committed (a run also does it on its own)
 ```
 
-[RESULTS.md](RESULTS.md) compares all runs: a row for each run, with the metrics, the chunk size, the overlap, the
+All results are in one place. [RESULTS.md](RESULTS.md) compares all runs, and [results.json](results.json) holds the
+same rows for scripts: a row for each run, with the metrics, the chunk size, the overlap, the
 language, the index time and the database size as columns.
 
 A run with the default model `potion-multilingual-128m` needs nothing else: the model downloads on first use. A run with an Ollama model needs Ollama running with that model pulled (`ollama pull mxbai-embed-large`).
@@ -26,9 +27,12 @@ evals/
   dataset.py                    reads the questions of a dataset and hashes it
   download.py                   downloads the datasets that are not committed, such as multihop-rag-v1
   scoring.py                    hit@k, MRR and the totals of each group
-  report.py                     the table of all runs in RESULTS.md
+  report.py                     the table of all runs in RESULTS.md and results.json
   code_version.py               records which version of the code ran a run
   RESULTS.md                    the table of all runs (written by make report)
+  results.json                  the same rows as JSON (written by make report)
+  results/                      the result of every run of every run folder, one file each (written by the run)
+    20261209T104824Z-potion-chunk128-a6a03e40f655-baseline.json
   datasets/
     multihop-rag-v1/            downloaded on first use, not committed
       dataset.json              the source and the language
@@ -38,8 +42,6 @@ evals/
     potion-chunk128/
       config.json               the dataset name and the settings
       ostra.db                  the database of the last run (written by the run, not committed)
-      results/                  the results of every run, one file each (written by the run)
-        20261209T101500Z-potion-chunk128-b7d489ac643b.json
 ```
 
 **Do not edit a dataset once runs use it.** Runs compare only when they used the same data. To change the documents
@@ -59,7 +61,7 @@ Copy a run, change one setting, run it, and compare the rows in the report:
 
 ```bash
 cp -r evals/runs/potion-chunk128 evals/runs/potion-chunk64
-# edit evals/runs/potion-chunk64/config.json: "chunk_size_tokens": 64, and delete its results/
+# edit evals/runs/potion-chunk64/config.json: "chunk_size_tokens": 64
 make evals potion-chunk64
 make report
 ```
@@ -118,7 +120,7 @@ it documents the task and is ready for answer-generation evals later. `group` is
       inference: tasks=816 hit@1=0.35 hit@3=0.63 mrr=0.526 not_found=7
       ...
       Code: 97e7d6f2b8b6 on master
-      Saved evals/runs/potion-chunk128/results/20261209T064428Z-potion-chunk128-97e7d6f2b8b6.json
+      Saved evals/results/20261209T064428Z-potion-chunk128-97e7d6f2b8b6.json
 ```
 
 1. **Read the config.** `config.json` of the run folder names the dataset and the settings.
@@ -128,12 +130,13 @@ it documents the task and is ready for answer-generation evals later. `group` is
 5. **Index** every file in the dataset's `data/`: chunk, embed and store.
 6. **Ask the questions.** Each question is embedded and searched. The chunks are grouped by file, so a file that has
    three matching chunks counts once, at the position of its best chunk.
-7. **Score and save** the result in a new file in `results/`.
+7. **Score and save** the result in a new file in `evals/results/`.
 
 ### The result files
 
-Every run writes a new file to `results/`, and no later run replaces it. The newest file is the last result. The
-name tells the result apart from every other one, and the file holds the same name in its `name` field:
+Every run writes a new file to `evals/results/`, the one folder for the results of all run folders, and no later run
+replaces it. The newest file of a run is its last result, and the report shows only that one. Delete the older files
+of a run when you no longer need them. The name tells the result apart from every other one, and the file holds the same name in its `name` field:
 
 ```
 20261209T064428Z-potion-chunk128-97e7d6f2b8b6-uncommitted-new-chunker.json

@@ -51,14 +51,20 @@ def run_directory(tmp_path: Path) -> Path:
 def run(
     run_directory: Path, datasets_directory: Path, system: CodeVersion = FIXED_SYSTEM, label: str | None = None
 ) -> RunOutput:
-    """Run the evals of a run folder with the keyword model and a fixed code version."""
+    """Run the evals of a run folder with the keyword model and a fixed code version, saving to a test folder."""
     return run_evals(
         run_directory,
         label=label,
         build_model=build_keyword_model,
         datasets_directory=datasets_directory,
         read_code_version=lambda: system,
+        results_directory=results_folder(run_directory),
     )
+
+
+def results_folder(run_directory: Path) -> Path:
+    """Return the results folder of the tests: next to the runs folder of the run, as in evals/."""
+    return run_directory.parent.parent / "results"
 
 
 def build_keyword_model(config: AppConfig) -> EmbeddingModel:
@@ -84,7 +90,7 @@ def no_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_run_evals_writes_the_rank_of_each_expected_document(run_directory: Path, datasets_directory: Path) -> None:
     output = run(run_directory, datasets_directory)
 
-    written = json.loads((run_directory / "results" / f"{output.name}.json").read_text())
+    written = json.loads((results_folder(run_directory) / f"{output.name}.json").read_text())
     assert written == json.loads(output.to_json())
     assert [task.first_result for task in output.tasks] == ["bees.txt", "rivers.txt", "bees.txt"]
     assert [task.expected_rank for task in output.tasks] == [1, 1, None]
@@ -128,14 +134,14 @@ def test_run_evals_names_the_result_after_the_run_the_commit_and_the_label(
 
     assert output.name.endswith("-r-test-b7d489ac643b-rerank")
     assert output.label == "rerank"
-    assert (run_directory / "results" / f"{output.name}.json").is_file()
+    assert (results_folder(run_directory) / f"{output.name}.json").is_file()
 
 
 def test_run_evals_keeps_each_result_in_its_own_file(run_directory: Path, datasets_directory: Path) -> None:
     first = run(run_directory, datasets_directory, CodeVersion(commit="a" * 40, uncommitted_changes=False))
     second = run(run_directory, datasets_directory, CodeVersion(commit="b" * 40, uncommitted_changes=False))
 
-    kept = {path.stem: json.loads(path.read_text()) for path in (run_directory / "results").iterdir()}
+    kept = {path.stem: json.loads(path.read_text()) for path in (results_folder(run_directory)).iterdir()}
     assert kept == {first.name: json.loads(first.to_json()), second.name: json.loads(second.to_json())}
 
 

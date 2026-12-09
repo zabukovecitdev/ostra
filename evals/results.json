@@ -1,0 +1,314 @@
+{
+  "rows": [
+    {
+      "run": "potion-chunk256",
+      "label": null,
+      "dataset": "multihop-rag-v1",
+      "language": "en",
+      "model": "potion-multilingual-128m",
+      "chunk_size": 256,
+      "overlap": 50,
+      "near_duplicates": false,
+      "binary_search": false,
+      "summary": {
+        "tasks": 2255,
+        "hit_at_1": 0.4581,
+        "hit_at_3": 0.7157,
+        "hit_at_5": 0.8173,
+        "mrr": 0.6117,
+        "not_found": 44,
+        "mean_seconds": 0.0048,
+        "median_seconds": 0.0047,
+        "max_seconds": 0.0107
+      },
+      "groups": {
+        "inference": {
+          "tasks": 816,
+          "hit_at_1": 0.4118,
+          "hit_at_3": 0.6434,
+          "hit_at_5": 0.7635,
+          "mrr": 0.5629,
+          "not_found": 11,
+          "mean_seconds": 0.0049,
+          "median_seconds": 0.0047,
+          "max_seconds": 0.0086
+        },
+        "comparison": {
+          "tasks": 856,
+          "hit_at_1": 0.4836,
+          "hit_at_3": 0.7348,
+          "hit_at_5": 0.8306,
+          "mrr": 0.6345,
+          "not_found": 20,
+          "mean_seconds": 0.0047,
+          "median_seconds": 0.0046,
+          "max_seconds": 0.0104
+        },
+        "temporal": {
+          "tasks": 583,
+          "hit_at_1": 0.4854,
+          "hit_at_3": 0.789,
+          "hit_at_5": 0.8731,
+          "mrr": 0.6464,
+          "not_found": 13,
+          "mean_seconds": 0.0048,
+          "median_seconds": 0.0046,
+          "max_seconds": 0.0107
+        }
+      },
+      "index_seconds": 31.864,
+      "database_bytes": 22052864,
+      "commit": "7ec5716c9b72",
+      "uncommitted": false
+    },
+    {
+      "run": "potion-chunk128",
+      "label": "baseline",
+      "dataset": "multihop-rag-v1",
+      "language": "en",
+      "model": "potion-multilingual-128m",
+      "chunk_size": 128,
+      "overlap": 50,
+      "near_duplicates": false,
+      "binary_search": false,
+      "summary": {
+        "tasks": 2255,
+        "hit_at_1": 0.443,
+        "hit_at_3": 0.718,
+        "hit_at_5": 0.8177,
+        "mrr": 0.6046,
+        "not_found": 27,
+        "mean_seconds": 0.0122,
+        "median_seconds": 0.0117,
+        "max_seconds": 0.0337
+      },
+      "groups": {
+        "inference": {
+          "tasks": 816,
+          "hit_at_1": 0.3456,
+          "hit_at_3": 0.6324,
+          "hit_at_5": 0.7586,
+          "mrr": 0.5261,
+          "not_found": 7,
+          "mean_seconds": 0.0123,
+          "median_seconds": 0.0117,
+          "max_seconds": 0.0279
+        },
+        "comparison": {
+          "tasks": 856,
+          "hit_at_1": 0.4988,
+          "hit_at_3": 0.7442,
+          "hit_at_5": 0.8493,
+          "mrr": 0.6446,
+          "not_found": 10,
+          "mean_seconds": 0.0121,
+          "median_seconds": 0.0115,
+          "max_seconds": 0.0337
+        },
+        "temporal": {
+          "tasks": 583,
+          "hit_at_1": 0.4974,
+          "hit_at_3": 0.7993,
+          "hit_at_5": 0.8542,
+          "mrr": 0.6555,
+          "not_found": 10,
+          "mean_seconds": 0.0123,
+          "median_seconds": 0.0118,
+          "max_seconds": 0.0295
+        }
+      },
+      "index_seconds": 63.351,
+      "database_bytes": 43401216,
+      "commit": "a6a03e40f655",
+      "uncommitted": false
+    },
+    {
+      "run": "potion-chunk512",
+      "label": null,
+      "dataset": "multihop-rag-v1",
+      "language": "en",
+      "model": "potion-multilingual-128m",
+      "chunk_size": 512,
+      "overlap": 50,
+      "near_duplicates": false,
+      "binary_search": false,
+      "summary": {
+        "tasks": 2255,
+        "hit_at_1": 0.4381,
+        "hit_at_3": 0.7122,
+        "hit_at_5": 0.8195,
+        "mrr": 0.5991,
+        "not_found": 54,
+        "mean_seconds": 0.003,
+        "median_seconds": 0.0029,
+        "max_seconds": 0.0089
+      },
+      "groups": {
+        "inference": {
+          "tasks": 816,
+          "hit_at_1": 0.3762,
+          "hit_at_3": 0.6495,
+          "hit_at_5": 0.7806,
+          "mrr": 0.5479,
+          "not_found": 15,
+          "mean_seconds": 0.0031,
+          "median_seconds": 0.0029,
+          "max_seconds": 0.0089
+        },
+        "comparison": {
+          "tasks": 856,
+          "hit_at_1": 0.4836,
+          "hit_at_3": 0.7348,
+          "hit_at_5": 0.8306,
+          "mrr": 0.6309,
+          "not_found": 23,
+          "mean_seconds": 0.003,
+          "median_seconds": 0.0028,
+          "max_seconds": 0.0086
+        },
+        "temporal": {
+          "tasks": 583,
+          "hit_at_1": 0.458,
+          "hit_at_3": 0.7667,
+          "hit_at_5": 0.8576,
+          "mrr": 0.6242,
+          "not_found": 16,
+          "mean_seconds": 0.003,
+          "median_seconds": 0.0029,
+          "max_seconds": 0.0066
+        }
+      },
+      "index_seconds": 30.703,
+      "database_bytes": 18231296,
+      "commit": "7ec5716c9b72",
+      "uncommitted": false
+    },
+    {
+      "run": "potion-chunk128-overlap0",
+      "label": null,
+      "dataset": "multihop-rag-v1",
+      "language": "en",
+      "model": "potion-multilingual-128m",
+      "chunk_size": 128,
+      "overlap": 0,
+      "near_duplicates": false,
+      "binary_search": false,
+      "summary": {
+        "tasks": 2255,
+        "hit_at_1": 0.4377,
+        "hit_at_3": 0.7047,
+        "hit_at_5": 0.8111,
+        "mrr": 0.5978,
+        "not_found": 29,
+        "mean_seconds": 0.0077,
+        "median_seconds": 0.0075,
+        "max_seconds": 0.0206
+      },
+      "groups": {
+        "inference": {
+          "tasks": 816,
+          "hit_at_1": 0.3395,
+          "hit_at_3": 0.614,
+          "hit_at_5": 0.7475,
+          "mrr": 0.5145,
+          "not_found": 10,
+          "mean_seconds": 0.0078,
+          "median_seconds": 0.0076,
+          "max_seconds": 0.0161
+        },
+        "comparison": {
+          "tasks": 856,
+          "hit_at_1": 0.4907,
+          "hit_at_3": 0.7313,
+          "hit_at_5": 0.8318,
+          "mrr": 0.6356,
+          "not_found": 11,
+          "mean_seconds": 0.0076,
+          "median_seconds": 0.0075,
+          "max_seconds": 0.0175
+        },
+        "temporal": {
+          "tasks": 583,
+          "hit_at_1": 0.4974,
+          "hit_at_3": 0.7925,
+          "hit_at_5": 0.8696,
+          "mrr": 0.6589,
+          "not_found": 8,
+          "mean_seconds": 0.0077,
+          "median_seconds": 0.0075,
+          "max_seconds": 0.0206
+        }
+      },
+      "index_seconds": 34.732,
+      "database_bytes": 27762688,
+      "commit": "7ec5716c9b72",
+      "uncommitted": false
+    },
+    {
+      "run": "potion-chunk128-binary",
+      "label": null,
+      "dataset": "multihop-rag-v1",
+      "language": "en",
+      "model": "potion-multilingual-128m",
+      "chunk_size": 128,
+      "overlap": 50,
+      "near_duplicates": false,
+      "binary_search": true,
+      "summary": {
+        "tasks": 2255,
+        "hit_at_1": 0.4346,
+        "hit_at_3": 0.6945,
+        "hit_at_5": 0.7889,
+        "mrr": 0.5879,
+        "not_found": 106,
+        "mean_seconds": 0.0077,
+        "median_seconds": 0.0076,
+        "max_seconds": 0.023
+      },
+      "groups": {
+        "inference": {
+          "tasks": 816,
+          "hit_at_1": 0.3407,
+          "hit_at_3": 0.5907,
+          "hit_at_5": 0.7206,
+          "mrr": 0.507,
+          "not_found": 34,
+          "mean_seconds": 0.008,
+          "median_seconds": 0.008,
+          "max_seconds": 0.0135
+        },
+        "comparison": {
+          "tasks": 856,
+          "hit_at_1": 0.4871,
+          "hit_at_3": 0.736,
+          "hit_at_5": 0.8224,
+          "mrr": 0.629,
+          "not_found": 41,
+          "mean_seconds": 0.0074,
+          "median_seconds": 0.0073,
+          "max_seconds": 0.0128
+        },
+        "temporal": {
+          "tasks": 583,
+          "hit_at_1": 0.4889,
+          "hit_at_3": 0.7787,
+          "hit_at_5": 0.8353,
+          "mrr": 0.6406,
+          "not_found": 31,
+          "mean_seconds": 0.0076,
+          "median_seconds": 0.0076,
+          "max_seconds": 0.023
+        }
+      },
+      "index_seconds": 49.373,
+      "database_bytes": 43401216,
+      "commit": "7ec5716c9b72",
+      "uncommitted": false
+    }
+  ],
+  "not_run": [
+    "bge-m3-chunk510",
+    "bge-m3-chunk510-binary",
+    "mxbai-chunk510"
+  ]
+}

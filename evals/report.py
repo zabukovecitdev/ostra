@@ -1,10 +1,11 @@
-"""Put the newest result of every run folder in one table: a row for each run, the metrics and settings on top.
+"""Put the newest result of every run in one table: a row for each run, the metrics and settings on top.
 
-Run it with `make report`. It prints the table and writes it to evals/RESULTS.md.
+Run it with `make report`. It reads evals/results/, prints the tables, and writes them to evals/RESULTS.md and the
+same rows to evals/results.json.
 """
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from evals.scoring import Summary
@@ -13,14 +14,18 @@ EVALS_DIRECTORY = Path(__file__).parent
 """The folder of the evals."""
 RUNS_DIRECTORY = EVALS_DIRECTORY / "runs"
 """The folder that holds the run folders."""
+RESULTS_DIRECTORY = EVALS_DIRECTORY / "results"
+"""The folder that keeps the results of all runs."""
 REPORT_FILE = EVALS_DIRECTORY / "RESULTS.md"
-"""The file that keeps the last report."""
+"""The file that keeps the last report as tables."""
+JSON_REPORT_FILE = EVALS_DIRECTORY / "results.json"
+"""The file that keeps the last report as JSON."""
 MISSING = "–"
 """The text of a cell whose value the result does not record."""
 BYTES_PER_MEGABYTE = 1024 * 1024
 """The bytes of one MB in the DB size column."""
 INTRODUCTION = (
-    "The newest result of each run in `evals/runs`, best MRR first, with the label of the result in bold, such as\n"
+    "The newest result of each run in `evals/results`, best MRR first, with the label of the result in bold, such as\n"
     "**baseline**. Written by `make report`; do not edit by hand.\n"
     "hit@k is the share of questions whose answer document is among the first k documents found. MRR is the mean\n"
     "of 1/rank. Chunk and Overlap are in tokens. Search is the median time of one search. See evals/README.md."
@@ -88,45 +93,65 @@ class ReportRow:
     uncommitted: bool = False
 
 
-def build_report(runs_directory: Path = RUNS_DIRECTORY) -> str:
-    """Write the report of the newest result of every run folder as Markdown.
+@dataclass(frozen=True)
+class Report:
+    """Hold the newest result of each run, and the runs that have none.
+
+    Attributes:
+        rows: A row for each run with a result, best MRR first within each dataset.
+        not_run: The run folders that have no result yet.
+    """
+
+    rows: list[ReportRow]
+    not_run: list[str]
+
+
+def collect_rows(results_directory: Path = RESULTS_DIRECTORY, runs_directory: Path = RUNS_DIRECTORY) -> Report:
+    """Read the newest result of each run from the results folder, and find the run folders that have none.
 
     Args:
+        results_directory: The folder that keeps the results of all runs.
         runs_directory: The folder that holds the run folders.
 
     Returns:
-        A table of all runs, best MRR first within each dataset, a table of each group of tasks, and the runs that
-        have no result yet.
+        A row for each run with a result, best MRR first within each dataset, and the run folders without one.
     """
-    rows: list[ReportRow] = []
-    not_run: list[str] = []
-    for run_directory in sorted(path for path in runs_directory.iterdir() if path.is_dir()):
-        newest = newest_result(run_directory)
-        if newest is None:
-            not_run.append(run_directory.name)
-        else:
-            rows.append(read_row(newest))
+    newest: dict[str, ReportRow] = {}
+    for path in sorted(results_directory.glob("*.json")):
+        row = read_row(path)
+        newest[row.run] = row
 
-    rows.sort(key=lambda row: (row.dataset, -row.summary.get("mrr", 0)))
-    sections = ["# Eval results", INTRODUCTION, _main_table(rows), *_group_tables(rows)]
-    if not_run:
-        sections.append(f"Not run yet: {', '.join(f'`{name}`' for name in not_run)}.")
+    rows = sorted(newest.values(), key=lambda row: (row.dataset, -row.summary.get("mrr", 0)))
+    run_names = sorted(path.name for path in runs_directory.iterdir() if (path / "config.json").is_file())
+    return Report(rows=rows, not_run=[name for name in run_names if name not in newest])
+
+
+def build_markdown(report: Report) -> str:
+    """Write the report as Markdown.
+
+    Args:
+        report: The rows and the runs without a result.
+
+    Returns:
+        A table of all runs, a table of each group of tasks, and the runs that have no result yet.
+    """
+    sections = ["# Eval results", INTRODUCTION, _main_table(report.rows), *_group_tables(report.rows)]
+    if report.not_run:
+        sections.append(f"Not run yet: {', '.join(f'`{name}`' for name in report.not_run)}.")
 
     return "\n\n".join(sections) + "\n"
 
 
-def newest_result(run_directory: Path) -> Path | None:
-    """Find the newest result file of a run folder.
+def build_json(report: Report) -> str:
+    """Write the report as JSON: the same rows as the tables, for scripts.
 
     Args:
-        run_directory: The run folder.
+        report: The rows and the runs without a result.
 
     Returns:
-        The result file whose name sorts last, which is the newest because the name starts with the start time,
-        or None when the run has no result yet.
+        An object with the rows under runs and the names of the runs without a result under not_run.
     """
-    files = sorted((run_directory / "results").glob("*.json"))
-    return files[-1] if files else None
+    return json.dumps(asdict(report), indent=2, ensure_ascii=False) + "\n"
 
 
 def read_row(path: Path) -> ReportRow:
@@ -162,11 +187,13 @@ def read_row(path: Path) -> ReportRow:
 
 
 def main() -> None:
-    """Print the report and write it to evals/RESULTS.md."""
-    report = build_report()
-    REPORT_FILE.write_text(report, encoding="utf-8")
-    print(report, end="")
-    print(f"Wrote {REPORT_FILE}")
+    """Print the report, and write it to evals/RESULTS.md and evals/results.json."""
+    report = collect_rows()
+    markdown = build_markdown(report)
+    REPORT_FILE.write_text(markdown, encoding="utf-8")
+    JSON_REPORT_FILE.write_text(build_json(report), encoding="utf-8")
+    print(markdown, end="")
+    print(f"Wrote {REPORT_FILE} and {JSON_REPORT_FILE}")
 
 
 def _share(summary: Summary, key: str) -> str:
