@@ -105,17 +105,19 @@ it documents the task and is ready for answer-generation evals later. `group` is
 `run_evals` in `runner.py` lists the steps in order, and each step prints one line as it runs:
 
 ```
-[1/7] Run v4-potion-wiki-v2: dataset wiki-v2, model potion-multilingual-128m
-[2/7] Read 30 questions
+[1/7] Run potion-chunk128: dataset multihop-rag-v1, model potion-multilingual-128m
+[2/7] Read 2255 questions
 [3/7] Loaded model potion-multilingual-128m
-[4/7] Created an empty database evals/runs/v4-potion-wiki-v2/ostra.db
-[5/7] Indexed 16 documents in 3.9 s, skipped 0 near-duplicate chunks
-[6/7] Asking 30 questions
-      ok   rank= 1 0.002s  first=normans.txt  Which king signed the treaty of Saint-Clair-sur-Epte with Rollo?
+[4/7] Created an empty database evals/runs/potion-chunk128/ostra.db
+[5/7] Indexed 609 documents in 66.3 s, skipped 14 near-duplicate chunks
+[6/7] Asking 2255 questions
+      ok   rank= 1 0.011s  first=the-ftx-trial-is-bigger-than-sam-bankman-fried.txt  Who is the individual associated …
       ...
-[7/7] Scored: tasks=30 hit@1=0.73 hit@3=0.97 mrr=0.844 not_found=0
-      Code: 3ace3fc1e395 on master
-      Saved evals/runs/v4-potion-wiki-v2/results/20261129T134611Z-v4-potion-wiki-v2-3ace3fc1e395.json
+[7/7] Scored: tasks=2255 hit@1=0.44 hit@3=0.72 mrr=0.605 not_found=29
+      inference: tasks=816 hit@1=0.35 hit@3=0.63 mrr=0.526 not_found=7
+      ...
+      Code: 97e7d6f2b8b6 on master
+      Saved evals/runs/potion-chunk128/results/20261209T064428Z-potion-chunk128-97e7d6f2b8b6.json
 ```
 
 1. **Read the config.** `config.json` of the run folder names the dataset and the settings.
@@ -133,7 +135,7 @@ Every run writes a new file to `results/`, and no later run replaces it. The new
 name tells the result apart from every other one, and the file holds the same name in its `name` field:
 
 ```
-20261206T101500Z-v4-potion-wiki-v2-3ace3fc1e395-uncommitted-new-chunker.json
+20261209T064428Z-potion-chunk128-97e7d6f2b8b6-uncommitted-new-chunker.json
 └─ start (UTC) ─┘ └──── run ──────┘ └─ commit ─┘ └─ if dirty ┘ └─ label ─┘
 ```
 
