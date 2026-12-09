@@ -262,7 +262,7 @@ vectors first.
 
 | Run | Model | Chunk | Overlap | What it tests |
 |---|---|---|---|---|
-| `potion-chunk128` | potion-multilingual-128m | 128 | 50 | The baseline: the default settings of `ostra index` |
+| `potion-chunk128` | potion-multilingual-128m | 128 | 50 | The baseline of potion: its default chunk size and overlap, exact search. Its result is labelled `baseline` |
 | `potion-chunk128-overlap0` | potion-multilingual-128m | 128 | 0 | Whether the overlap helps |
 | `potion-chunk256` | potion-multilingual-128m | 256 | 50 | Larger chunks |
 | `potion-chunk512` | potion-multilingual-128m | 512 | 50 | The largest chunks potion takes |
@@ -275,6 +275,9 @@ With binary search, the search first takes candidates by the Hamming distance of
 value, its sign), then reranks them by the cosine distance of the full vectors. It takes at least 20 candidates, or
 as many as the search limit, so with a search limit of 50 the binary stage picks the 50 chunks and the rerank only
 changes their order. Every index stores both kinds of vectors, so the database is the same size with or without it.
+
+The baseline result carries the label `baseline`, and the report shows it in bold next to the run name. A label
+belongs to one result, so run the baseline again with the label: `make evals potion-chunk128 LABEL=baseline`.
 
 Chunk and overlap are in tokens of the model's tokenizer. A token is about three quarters of an English word, so
 128 tokens is about 95 words, a short paragraph. The median article has about 1,300 words.

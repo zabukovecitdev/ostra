@@ -74,3 +74,14 @@ def test_read_row_marks_uncommitted_changes(tmp_path: Path) -> None:
     path.write_text(json.dumps(result))
 
     assert read_row(path).uncommitted is True
+
+
+def test_build_report_shows_the_label_of_a_result(runs: Path) -> None:
+    path = write_result(runs, "chunk512", "20261203T100000Z-chunk512-b7d489ac643b-baseline", mrr=0.1)
+    result = json.loads(path.read_text())
+    path.write_text(json.dumps(result | {"label": "baseline"}))
+
+    report = build_report(runs)
+
+    assert "| `chunk512` **baseline** | 0.50 |" in report
+    assert "| `chunk512` **baseline** | 0.50 / 0.100 |" in report

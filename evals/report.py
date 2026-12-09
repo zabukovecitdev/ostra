@@ -20,7 +20,8 @@ MISSING = "–"
 BYTES_PER_MEGABYTE = 1024 * 1024
 """The bytes of one MB in the DB size column."""
 INTRODUCTION = (
-    "The newest result of each run in `evals/runs`, best MRR first. Written by `make report`; do not edit by hand.\n"
+    "The newest result of each run in `evals/runs`, best MRR first, with the label of the result in bold, such as\n"
+    "**baseline**. Written by `make report`; do not edit by hand.\n"
     "hit@k is the share of questions whose answer document is among the first k documents found. MRR is the mean\n"
     "of 1/rank. Chunk and Overlap are in tokens. Search is the median time of one search. See evals/README.md."
 )
@@ -53,6 +54,7 @@ class ReportRow:
 
     Attributes:
         run: The name of the run folder.
+        label: The label of the result, such as baseline, or None when it has none.
         dataset: The name of the dataset.
         language: The language of the dataset, or None when the result does not record it.
         model: The embedding model.
@@ -70,6 +72,7 @@ class ReportRow:
     """
 
     run: str
+    label: str | None
     dataset: str
     language: str | None
     model: str
@@ -141,6 +144,7 @@ def read_row(path: Path) -> ReportRow:
     config = result["config"]
     return ReportRow(
         run=result["run"],
+        label=result.get("label"),
         dataset=result["dataset"]["name"],
         language=result["dataset"].get("language"),
         model=config["embedding_model"],
@@ -185,13 +189,21 @@ def _table(header: list[str], rows: list[list[str]]) -> str:
     return "\n".join(lines)
 
 
+def _run_cell(row: ReportRow) -> str:
+    """Write the run name, with the label of its result in bold, such as `potion-chunk128` **baseline**."""
+    if not row.label:
+        return f"`{row.run}`"
+
+    return f"`{row.run}` **{row.label}**"
+
+
 def _cells(row: ReportRow) -> list[str]:
     """Return the cells of a row of the main table, in the order of COLUMNS."""
     summary = row.summary
     size = MISSING if row.database_bytes is None else f"{row.database_bytes / BYTES_PER_MEGABYTE:.1f} MB"
     commit = MISSING if row.commit is None else f"`{row.commit}`" + (" (uncommitted)" if row.uncommitted else "")
     return [
-        f"`{row.run}`",
+        _run_cell(row),
         _share(summary, "hit_at_1"),
         _share(summary, "hit_at_3"),
         _share(summary, "hit_at_5"),
@@ -226,7 +238,7 @@ def _group_tables(rows: list[ReportRow]) -> list[str]:
             continue
 
         header = ["Run", *(f"{group} hit@1 / MRR" for group in groups)]
-        cells = [[f"`{row.run}`", *(_group_cell(row, group) for group in groups)] for row in members]
+        cells = [[_run_cell(row), *(_group_cell(row, group) for group in groups)] for row in members]
         tables.append(f"## {dataset} by question type\n\n{_table(header, cells)}")
 
     return tables
