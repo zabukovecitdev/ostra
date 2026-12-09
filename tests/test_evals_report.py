@@ -44,7 +44,7 @@ def test_build_report_has_a_row_for_each_run_with_the_best_mrr_first(runs: Path)
     rows = [line for line in report.splitlines() if line.startswith("| `")]
     assert rows[0].startswith("| `chunk256` | 0.50 | 0.75 | 1.00 | 0.700 |")
     assert rows[1].startswith("| `chunk128` | 0.50 | 0.75 | 1.00 | 0.600 |")
-    assert "| potion | 128 | 50 | off | en | 42 s | 2.0 MB | 2.1 ms | `b7d489ac643b` |" in rows[1]
+    assert "| potion | 128 | 50 | off | off | en | 42 s | 2.0 MB | 2.1 ms | `b7d489ac643b` |" in rows[1]
     assert "| 42 s | – |" in rows[0]
 
 

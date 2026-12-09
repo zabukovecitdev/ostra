@@ -255,7 +255,9 @@ and much longer with an Ollama model.
 
 ## The runs
 
-Every run uses `multihop-rag-v1`, a search limit of 50 chunks and near-duplicate detection, and changes one thing:
+Every run uses `multihop-rag-v1`, a search limit of 50 chunks and near-duplicate detection, and changes one thing.
+Every run sets `binary_search` explicitly, because its default is on: only the `-binary` runs search by the binary
+vectors first.
 
 | Run | Model | Chunk | Overlap | What it tests |
 |---|---|---|---|---|
@@ -263,8 +265,15 @@ Every run uses `multihop-rag-v1`, a search limit of 50 chunks and near-duplicate
 | `potion-chunk128-overlap0` | potion-multilingual-128m | 128 | 0 | Whether the overlap helps |
 | `potion-chunk256` | potion-multilingual-128m | 256 | 50 | Larger chunks |
 | `potion-chunk512` | potion-multilingual-128m | 512 | 50 | The largest chunks potion takes |
+| `potion-chunk128-binary` | potion-multilingual-128m | 128 | 50 | Binary search: compare with `potion-chunk128` |
 | `bge-m3-chunk510` | bge-m3 (Ollama) | 510 | 50 | A larger multilingual model |
+| `bge-m3-chunk510-binary` | bge-m3 (Ollama) | 510 | 50 | Binary search: compare with `bge-m3-chunk510` |
 | `mxbai-chunk510` | mxbai-embed-large (Ollama) | 510 | 50 | A larger English model |
+
+With binary search, the search first takes candidates by the Hamming distance of the binary vectors (one bit per
+value, its sign), then reranks them by the cosine distance of the full vectors. It takes at least 20 candidates, or
+as many as the search limit, so with a search limit of 50 the binary stage picks the 50 chunks and the rerank only
+changes their order. Every index stores both kinds of vectors, so the database is the same size with or without it.
 
 Chunk and overlap are in tokens of the model's tokenizer. A token is about three quarters of an English word, so
 128 tokens is about 95 words, a short paragraph. The median article has about 1,300 words.

@@ -37,6 +37,7 @@ COLUMNS = (
     "Chunk",
     "Overlap",
     "Near-dup",
+    "Binary search",
     "Language",
     "Index time",
     "DB size",
@@ -58,6 +59,8 @@ class ReportRow:
         chunk_size: The chunk size in tokens that the run used.
         overlap: The tokens that two neighbor chunks share.
         near_duplicates: Whether near-duplicate detection was on.
+        binary_search: Whether the search took its candidates by the binary vectors and reranked them by the full
+            vectors. Off for a result that does not record it, because the search before it had no binary stage.
         summary: The totals of all tasks: hit rates, MRR, not found and search times.
         groups: The totals of each group of tasks, such as inference.
         index_seconds: The time to index all documents.
@@ -73,6 +76,7 @@ class ReportRow:
     chunk_size: int
     overlap: int
     near_duplicates: bool
+    binary_search: bool
     summary: Summary
     groups: dict[str, Summary] = field(default_factory=dict)
     index_seconds: float = 0.0
@@ -143,6 +147,7 @@ def read_row(path: Path) -> ReportRow:
         chunk_size=config["chunk_size_tokens"],
         overlap=config["chunk_overlap_tokens"],
         near_duplicates=config.get("near_duplicate_detection", False),
+        binary_search=config.get("binary_search", False),
         summary=result["summary"],
         groups=result.get("groups", {}),
         index_seconds=indexing["seconds"],
@@ -197,6 +202,7 @@ def _cells(row: ReportRow) -> list[str]:
         str(row.chunk_size),
         str(row.overlap),
         "on" if row.near_duplicates else "off",
+        "on" if row.binary_search else "off",
         row.language or MISSING,
         f"{row.index_seconds:.0f} s",
         size,
