@@ -6,12 +6,12 @@ The evals measure how well the search finds the right document for a question.
 make evals potion-chunk128    # same as: uv run python -m evals.runner potion-chunk128
 make evals potion-chunk128 LABEL=new-chunker   # the same, with a label that names what this run tries
 make evals                    # every folder of evals/runs, one after the other, then the report
-make report                   # the newest result of every run in one table (RESULTS.md) and one JSON (results.json)
+make report                   # the newest result of every run as a table (RESULTS.md), JSON and CSV
 make datasets                 # download the datasets that are not committed (a run also does it on its own)
 ```
 
-All results are in one place. [RESULTS.md](RESULTS.md) compares all runs, and [results.json](results.json) holds the
-same rows for scripts: a row for each run, with the metrics, the chunk size, the overlap, the
+All results are in one place. [RESULTS.md](RESULTS.md) compares all runs. [results.json](results.json) holds the same
+rows for scripts, and [results.csv](results.csv) one line for each run with plain numbers, for a spreadsheet: a row for each run, with the metrics, the chunk size, the overlap, the
 language, the index time and the database size as columns.
 
 A run with the default model `potion-multilingual-128m` needs nothing else: the model downloads on first use. A run with an Ollama model needs Ollama running with that model pulled (`ollama pull mxbai-embed-large`).
@@ -27,10 +27,11 @@ evals/
   dataset.py                    reads the questions of a dataset and hashes it
   download.py                   downloads the datasets that are not committed, such as multihop-rag-v1
   scoring.py                    hit@k, MRR and the totals of each group
-  report.py                     the table of all runs in RESULTS.md and results.json
+  report.py                     the table of all runs in RESULTS.md, results.json and results.csv
   code_version.py               records which version of the code ran a run
   RESULTS.md                    the table of all runs (written by make report)
   results.json                  the same rows as JSON (written by make report)
+  results.csv                   the same rows as CSV, one line for each run (written by make report)
   results/                      the result of every run of every run folder, one file each (written by the run)
     20261209T104824Z-potion-chunk128-a6a03e40f655-baseline.json
   datasets/

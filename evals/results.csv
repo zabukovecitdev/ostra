@@ -1,0 +1,6 @@
+run,label,dataset,language,model,chunk_size,overlap,near_duplicates,binary_search,tasks,hit_at_1,hit_at_3,hit_at_5,mrr,not_found,median_seconds,index_seconds,database_bytes,commit,uncommitted,inference_hit_at_1,inference_mrr,comparison_hit_at_1,comparison_mrr,temporal_hit_at_1,temporal_mrr
+potion-chunk256,,multihop-rag-v1,en,potion-multilingual-128m,256,50,false,false,2255,0.4581,0.7157,0.8173,0.6117,44,0.0047,31.864,22052864,7ec5716c9b72,false,0.4118,0.5629,0.4836,0.6345,0.4854,0.6464
+potion-chunk128,baseline,multihop-rag-v1,en,potion-multilingual-128m,128,50,false,false,2255,0.443,0.718,0.8177,0.6046,27,0.0117,63.351,43401216,a6a03e40f655,false,0.3456,0.5261,0.4988,0.6446,0.4974,0.6555
+potion-chunk512,,multihop-rag-v1,en,potion-multilingual-128m,512,50,false,false,2255,0.4381,0.7122,0.8195,0.5991,54,0.0029,30.703,18231296,7ec5716c9b72,false,0.3762,0.5479,0.4836,0.6309,0.458,0.6242
+potion-chunk128-overlap0,,multihop-rag-v1,en,potion-multilingual-128m,128,0,false,false,2255,0.4377,0.7047,0.8111,0.5978,29,0.0075,34.732,27762688,7ec5716c9b72,false,0.3395,0.5145,0.4907,0.6356,0.4974,0.6589
+potion-chunk128-binary,,multihop-rag-v1,en,potion-multilingual-128m,128,50,false,true,2255,0.4346,0.6945,0.7889,0.5879,106,0.0076,49.373,43401216,7ec5716c9b72,false,0.3407,0.507,0.4871,0.629,0.4889,0.6406

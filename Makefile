@@ -50,7 +50,7 @@ evals: ## Run an eval run folder, e.g. make evals potion-chunk128 LABEL=new-chun
 	uv run python -m evals.report; \
 	test -z "$$failed" || { echo "Failed runs:$$failed"; exit 1; }
 
-report: ## Put the newest result of every eval run in one table: evals/RESULTS.md and evals/results.json
+report: ## Put the newest result of every eval run in one table: evals/RESULTS.md, results.json and results.csv
 	uv run python -m evals.report
 
 datasets: ## Download the eval datasets that are not committed, such as multihop-rag-v1

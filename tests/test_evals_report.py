@@ -1,9 +1,10 @@
+import csv
 import json
 from pathlib import Path
 
 import pytest
 
-from evals.report import Report, build_json, build_markdown, collect_rows, read_row
+from evals.report import Report, build_csv, build_json, build_markdown, collect_rows, read_row
 
 
 def write_result(results: Path, run: str, name: str, mrr: float, database_bytes: int | None = 2 * 1024 * 1024) -> Path:
@@ -107,3 +108,16 @@ def test_build_markdown_shows_the_label_of_a_result(tmp_path: Path) -> None:
 
     assert "| `chunk512` **baseline** | 0.50 |" in markdown
     assert "| `chunk512` **baseline** | 0.50 / 0.100 |" in markdown
+
+
+def test_build_csv_has_a_line_for_each_run_with_plain_numbers(report: Report) -> None:
+    lines = list(csv.DictReader(build_csv(report).splitlines()))
+
+    assert [line["run"] for line in lines] == ["chunk256", "chunk128", "chunk128-binary"]
+    assert lines[1]["mrr"] == "0.6"
+    assert lines[1]["database_bytes"] == str(2 * 1024 * 1024)
+    assert lines[1]["binary_search"] == "false"
+    assert lines[1]["commit"] == "b7d489ac643b"
+    assert lines[1]["temporal_hit_at_1"] == "0.25"
+    assert lines[0]["database_bytes"] == ""
+    assert lines[0]["label"] == ""

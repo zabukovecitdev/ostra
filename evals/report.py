@@ -1,9 +1,11 @@
 """Put the newest result of every run in one table: a row for each run, the metrics and settings on top.
 
-Run it with `make report`. It reads evals/results/, prints the tables, and writes them to evals/RESULTS.md and the
-same rows to evals/results.json.
+Run it with `make report`. It reads evals/results/, prints the tables, and writes them to evals/RESULTS.md, and the
+same rows to evals/results.json and evals/results.csv.
 """
 
+import csv
+import io
 import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -20,6 +22,12 @@ REPORT_FILE = EVALS_DIRECTORY / "RESULTS.md"
 """The file that keeps the last report as tables."""
 JSON_REPORT_FILE = EVALS_DIRECTORY / "results.json"
 """The file that keeps the last report as JSON."""
+CSV_REPORT_FILE = EVALS_DIRECTORY / "results.csv"
+"""The file that keeps the last report as CSV, one line for each run, for a spreadsheet."""
+CSV_SUMMARY_KEYS = ("tasks", "hit_at_1", "hit_at_3", "hit_at_5", "mrr", "not_found", "median_seconds")
+"""The totals of a run that the CSV has a column for, in column order."""
+CSV_GROUP_KEYS = ("hit_at_1", "mrr")
+"""The totals of each group of tasks that the CSV has a column for, such as inference_hit_at_1."""
 MISSING = "–"
 """The text of a cell whose value the result does not record."""
 BYTES_PER_MEGABYTE = 1024 * 1024
@@ -149,9 +157,37 @@ def build_json(report: Report) -> str:
         report: The rows and the runs without a result.
 
     Returns:
-        An object with the rows under runs and the names of the runs without a result under not_run.
+        An object with the rows under rows and the names of the runs without a result under not_run.
     """
     return json.dumps(asdict(report), indent=2, ensure_ascii=False) + "\n"
+
+
+def build_csv(report: Report) -> str:
+    """Write the report as CSV: one line for each run, with plain numbers, for a spreadsheet.
+
+    The columns are the settings, the totals of CSV_SUMMARY_KEYS, the costs, the commit, and hit@1 and MRR of each
+    group of tasks, such as inference_mrr. A value that the result does not record is empty. The runs without a
+    result have no line.
+
+    Args:
+        report: The rows and the runs without a result.
+
+    Returns:
+        The CSV text with a header line.
+    """
+    groups = list(dict.fromkeys(group for row in report.rows for group in row.groups))
+    header = [
+        *("run", "label", "dataset", "language", "model", "chunk_size", "overlap", "near_duplicates"),
+        "binary_search",
+        *CSV_SUMMARY_KEYS,
+        *("index_seconds", "database_bytes", "commit", "uncommitted"),
+        *(f"{group}_{key}" for group in groups for key in CSV_GROUP_KEYS),
+    ]
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow(header)
+    writer.writerows(_csv_values(row, groups) for row in report.rows)
+    return buffer.getvalue()
 
 
 def read_row(path: Path) -> ReportRow:
@@ -187,13 +223,14 @@ def read_row(path: Path) -> ReportRow:
 
 
 def main() -> None:
-    """Print the report, and write it to evals/RESULTS.md and evals/results.json."""
+    """Print the report, and write it to evals/RESULTS.md, evals/results.json and evals/results.csv."""
     report = collect_rows()
     markdown = build_markdown(report)
     REPORT_FILE.write_text(markdown, encoding="utf-8")
     JSON_REPORT_FILE.write_text(build_json(report), encoding="utf-8")
+    CSV_REPORT_FILE.write_text(build_csv(report), encoding="utf-8")
     print(markdown, end="")
-    print(f"Wrote {REPORT_FILE} and {JSON_REPORT_FILE}")
+    print(f"Wrote {REPORT_FILE}, {JSON_REPORT_FILE} and {CSV_REPORT_FILE}")
 
 
 def _share(summary: Summary, key: str) -> str:
@@ -278,6 +315,21 @@ def _group_cell(row: ReportRow, group: str) -> str:
         return MISSING
 
     return f"{_share(summary, 'hit_at_1')} / {_number(summary, 'mrr', 3)}"
+
+
+def _csv_values(row: ReportRow, groups: list[str]) -> list[object]:
+    """Return the values of the CSV line of a run, in the order of the header of build_csv."""
+    settings = [row.run, row.label, row.dataset, row.language, row.model, row.chunk_size, row.overlap]
+    flags = [_csv_bool(row.near_duplicates), _csv_bool(row.binary_search)]
+    totals = [row.summary.get(key) for key in CSV_SUMMARY_KEYS]
+    costs = [row.index_seconds, row.database_bytes, row.commit, _csv_bool(row.uncommitted)]
+    group_values = [row.groups.get(group, {}).get(key) for group in groups for key in CSV_GROUP_KEYS]
+    return ["" if value is None else value for value in [*settings, *flags, *totals, *costs, *group_values]]
+
+
+def _csv_bool(value: bool) -> str:
+    """Write a setting that is on or off as true or false, as spreadsheets and JSON spell it."""
+    return "true" if value else "false"
 
 
 if __name__ == "__main__":
