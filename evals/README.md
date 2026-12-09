@@ -136,7 +136,7 @@ name tells the result apart from every other one, and the file holds the same na
 
 ```
 20261209T064428Z-potion-chunk128-97e7d6f2b8b6-uncommitted-new-chunker.json
-└─ start (UTC) ─┘ └──── run ──────┘ └─ commit ─┘ └─ if dirty ┘ └─ label ─┘
+└─ start (UTC) ┘ └──── run ────┘ └─ commit ─┘ └─if dirty┘ └─ label ─┘
 ```
 
 | Part | Meaning |
