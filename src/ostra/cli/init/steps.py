@@ -20,15 +20,20 @@ MODEL_NOTES = {
 }
 """What the registry does not say about each model: its languages and whether it needs setup."""
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+"""Host names of an Ollama server on this computer. The setup warns when the address names another host."""
 
 RETRY = "retry"
+"""The answer that checks the Ollama server again."""
 CHANGE_ADDRESS = "change"
+"""The answer that asks for another Ollama address."""
 CONTINUE = "continue"
+"""The answer that saves the settings although the Ollama check failed."""
 CONNECTION_CHOICES = (
     Choice("Check again", RETRY),
     Choice("Change the address", CHANGE_ADDRESS),
     Choice("Save the settings anyway", CONTINUE),
 )
+"""The choices that the setup offers when the Ollama check fails."""
 
 
 def choose_model(context: SetupContext) -> None:
@@ -249,3 +254,4 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     choose_database,
     confirm_summary,
 )
+"""The steps of ostra init, in the order that the wizard asks them."""

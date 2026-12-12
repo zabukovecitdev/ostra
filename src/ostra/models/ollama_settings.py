@@ -9,6 +9,9 @@ class OllamaSettings(BaseSettings):
 
     The value can come from the OLLAMA_BASE_URL environment variable. The model is not a setting: the model
     spec names it.
+
+    Attributes:
+        base_url: The address of the Ollama server.
     """
 
     model_config = SettingsConfigDict(env_prefix="OLLAMA_")

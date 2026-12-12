@@ -136,7 +136,15 @@ def main(argv: list[str] | None = None) -> None:
 
 @dataclass(frozen=True)
 class _Article:
-    """Hold one news article of MultiHop-RAG."""
+    """Hold one news article of MultiHop-RAG.
+
+    Attributes:
+        title: The headline of the article.
+        source: The publication, such as The Verge.
+        published_at: The publication time as an ISO 8601 text.
+        url: The address of the article, which the questions cite as evidence.
+        body: The text of the article.
+    """
 
     title: str
     source: str
@@ -150,6 +158,8 @@ class _Question:
     """Hold one question of MultiHop-RAG.
 
     Attributes:
+        question: The text of the question.
+        answer: The expected answer.
         kind: The question type without its _query suffix: inference, comparison, temporal or null.
         evidence_urls: The URLs of the articles that answer the question. Empty for a null question.
     """

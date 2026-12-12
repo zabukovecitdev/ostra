@@ -19,10 +19,17 @@ SPEC = make_spec(
     query_prefix="query: ",
     document_prefix="doc: ",
 )
+"""A FastEmbed model with 3 dimensions and query and document prefixes."""
 
 
 class FakeTextEmbedding:
-    """Stand in for the FastEmbed model, so that the tests download nothing. Remember each load and text."""
+    """Stand in for the FastEmbed model, so that the tests download nothing. Remember each load and text.
+
+    Attributes:
+        loads: The model name and cache folder of each load.
+        texts: Every text that was embedded.
+        vectors: The vectors that each embed call returns.
+    """
 
     loads: list[dict] = []
     texts: list[str] = []

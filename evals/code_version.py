@@ -22,9 +22,13 @@ class CodeVersion:
     repository or git is not installed.
 
     Attributes:
+        ostra_version: The installed version of ostra, or None when it is not installed.
         commit: The full git commit hash.
         branch: The branch name, or "HEAD" when no branch is checked out.
         uncommitted_changes: Whether files of RESULT_PATHS differ from the commit, new files included.
+        python: The Python version.
+        platform: The operating system and machine.
+        packages: The version of each library that affects the results, or None for one that is not installed.
     """
 
     ostra_version: str | None = None

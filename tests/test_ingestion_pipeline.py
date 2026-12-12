@@ -19,6 +19,7 @@ from ostra.services.ingestion.text_chunker import TextChunker
 from ostra.utils.hashing import hash_text
 
 DATA_DIRECTORY = Path(__file__).parent / "data"
+"""Folder of the sample files of the tests."""
 
 
 @pytest.fixture

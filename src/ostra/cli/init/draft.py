@@ -7,9 +7,7 @@ from ostra.models.app_config import AppConfig, FileConfig
 from ostra.services.setup.ollama_check import OllamaStatus, check_ollama
 
 MODEL_CHANGE = "model"
-"""The settings that decide what the index holds, with the name the user sees. A change to one of them needs a run of
-ostra index. The Ollama address is not one of them: another server with the same model makes the same vectors.
-"""
+"""The name of the embedding model setting in the list of index changes. A new model needs a new index."""
 INDEX_SETTING_NAMES = {
     "embedding_model": MODEL_CHANGE,
     "directories": "folders",
@@ -18,6 +16,9 @@ INDEX_SETTING_NAMES = {
     "chunk_overlap_tokens": "chunk overlap",
     "database_path": "database",
 }
+"""The settings that decide what the index holds, with the name the user sees. A change to one of them needs a run of
+ostra index. The Ollama address is not one of them: another server with the same model makes the same vectors.
+"""
 
 
 @dataclass
@@ -26,6 +27,18 @@ class SetupDraft:
 
     The setup does not ask about the near-duplicate settings or the binary search. The draft keeps them, so that
     saving the answers does not reset them.
+
+    Attributes:
+        embedding_model: The chosen embedding model.
+        ollama_base_url: The address of the Ollama server, or None for the default.
+        directories: The folders to index.
+        recursive: Index the files in the subfolders of the folders too.
+        database_path: The SQLite database file.
+        chunk_size_tokens: Tokens per chunk. None means the default chunk size of the embedding model.
+        chunk_overlap_tokens: Tokens that consecutive chunks share.
+        near_duplicate_detection: Kept from the loaded settings: skip near-duplicate chunks of another document.
+        near_duplicate_threshold: Kept from the loaded settings: the lowest similarity that counts as a near-duplicate.
+        binary_search: Kept from the loaded settings: search by the binary vectors first, then rerank.
     """
 
     embedding_model: str
@@ -91,7 +104,11 @@ class SetupDraft:
 
 @dataclass(frozen=True)
 class SetupServices:
-    """The outside systems that the setup talks to. Tests replace them."""
+    """The outside systems that the setup talks to. Tests replace them.
+
+    Attributes:
+        check_ollama: Ask an Ollama server at an address whether it has a model.
+    """
 
     check_ollama: Callable[[str, str], OllamaStatus] = check_ollama
 

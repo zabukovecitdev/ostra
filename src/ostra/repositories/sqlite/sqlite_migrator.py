@@ -9,6 +9,7 @@ from ostra.utils.owner_only import open_owner_only_file
 logger = logging.getLogger(__name__)
 
 SQLITE_MIGRATIONS_DIRECTORY = Path(__file__).parent / "migrations"
+"""Folder of the SQL migration files, which run in the order of their names."""
 BACKUP_BEFORE_MIGRATION = "006_create_model_indexes"
 """This migration replaces tables. A copy of the database is saved before it runs on an existing database."""
 CREATE_SCHEMA_MIGRATIONS_TABLE_SQL = """
@@ -17,6 +18,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 )
 """
+"""SQL that creates the table recording which migrations have run."""
 
 
 class SqliteMigrator:

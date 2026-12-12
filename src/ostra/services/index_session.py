@@ -11,7 +11,12 @@ from ostra.services.embedding.embedding_model_factory import build_embedding_mod
 
 @dataclass(frozen=True)
 class IndexSession:
-    """The embedding model and the index of its chunks, while the database is open."""
+    """The embedding model and the index of its chunks, while the database is open.
+
+    Attributes:
+        embedding_model: The embedding model of the configured settings.
+        model_index: The stored index of the chunks of that model.
+    """
 
     embedding_model: EmbeddingModel
     model_index: ModelIndex

@@ -12,7 +12,17 @@ class EmbeddingModelSpec:
     model ID.
 
     Attributes:
+        model_id: The ID that the config names the model by and that the stored index keeps.
+        provider: The provider that runs the model.
         provider_model: The name of the model at its provider, such as the Ollama tag or the Hugging Face repository.
+        dimensions: The number of values in each vector of the model.
+        max_tokens: The most tokens that the model reads from one text.
+        special_tokens: The tokens that the model adds to each text, such as [CLS] and [SEP], which a chunk must leave
+            room for.
+        default_chunk_size_tokens: The chunk size used when the config does not set one.
+        tokenizer_file: The tokenizer file of the model, relative to the bundled tokenizer data folder.
+        query_prefix: Text put before a search query before it is embedded.
+        document_prefix: Text put before a chunk before it is embedded.
     """
 
     model_id: str

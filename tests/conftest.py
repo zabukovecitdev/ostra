@@ -116,3 +116,4 @@ def build_legacy_database(database_path: Path, tmp_path: Path, monkeypatch: pyte
 
 
 TEST_SPEC = make_spec("test-model", 4)
+"""A small embedding model with 4 dimensions for the tests."""
