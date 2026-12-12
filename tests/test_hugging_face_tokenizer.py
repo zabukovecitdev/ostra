@@ -3,6 +3,7 @@ from pathlib import Path
 from ostra.providers.tokenizers.hugging_face_tokenizer import HuggingFaceTokenizer
 
 DATA_DIRECTORY = Path(__file__).parent / "data"
+"""Folder of the sample files of the tests."""
 
 
 def test_count_tokens__plain_words__counts_word_pieces_without_special_tokens() -> None:

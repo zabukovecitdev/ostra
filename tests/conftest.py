@@ -87,3 +87,4 @@ def make_fake_model(spec: EmbeddingModelSpec = MXBAI_EMBED_LARGE) -> EmbeddingMo
 
 
 TEST_SPEC = make_spec("test-model", 4)
+"""A small embedding model with 4 dimensions for the tests."""

@@ -25,6 +25,7 @@ from ostra.services import index_session
 from ostra.services.embedding.embedding_model import EmbeddingModel
 
 NOTE = " ".join(f"word{number}" for number in range(200))
+"""A note of 200 distinct words, long enough for the near-duplicate check."""
 
 
 class AnswerPrompter:
@@ -765,6 +766,27 @@ def test_main__status_with_ollama_model_variable__does_not_fail(
     assert "Not checked: potion-multilingual-128m does not need Ollama." in capsys.readouterr().out
 
 
+def test_main__index_twice__second_run_lists_no_file_and_says_up_to_date(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """List no file on a run over an indexed folder, only the summary."""
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    (notes / "a.txt").write_text("alpha beta\n")
+    monkeypatch.setattr(
+        main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[notes])
+    )
+    main.main(["index", "--all"])
+    capsys.readouterr()
+
+    main.main(["index", "--all"])
+
+    assert capsys.readouterr().out.splitlines()[-2:] == [
+        "Nothing to index: 1 file up to date.",
+        "No near-duplicate chunks found.",
+    ]
+
+
 def _index_text(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> Path:
     """Index one text file into a SQLite database and return the path of the file."""
     notes = tmp_path / "notes"
@@ -813,24 +835,3 @@ def _use_unavailable_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
     spec = MXBAI_EMBED_LARGE
     model = EmbeddingModel(spec=spec, provider=UnavailableOllamaProvider(spec), tokenizer=WordTokenizer())
     monkeypatch.setattr(index_session, "build_embedding_model", lambda config, model_id=None: model)
-
-
-def test_main__index_twice__second_run_lists_no_file_and_says_up_to_date(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-) -> None:
-    """List no file on a run over an indexed folder, only the summary."""
-    notes = tmp_path / "notes"
-    notes.mkdir()
-    (notes / "a.txt").write_text("alpha beta\n")
-    monkeypatch.setattr(
-        main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[notes])
-    )
-    main.main(["index", "--all"])
-    capsys.readouterr()
-
-    main.main(["index", "--all"])
-
-    assert capsys.readouterr().out.splitlines()[-2:] == [
-        "Nothing to index: 1 file up to date.",
-        "No near-duplicate chunks found.",
-    ]

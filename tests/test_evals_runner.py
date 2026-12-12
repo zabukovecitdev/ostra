@@ -14,10 +14,15 @@ from ostra.providers.embeddings.embedding_provider import EmbeddingProvider
 from ostra.services.embedding.embedding_model import EmbeddingModel
 
 KEYWORDS = ("bees", "rivers", "stars", "ships")
+"""The words that the keyword embedding provider gives a dimension each."""
 KEYWORD_SPEC = make_spec("keyword-model", len(KEYWORDS))
+"""The embedding model of the keyword provider, with one dimension per keyword."""
 FIXED_SYSTEM = CodeVersion(commit="abc123", branch="main", uncommitted_changes=False)
+"""The code version recorded in a run, fixed so that the output is predictable."""
 STARTED = datetime(2026, 11, 26, 23, 12, 45, tzinfo=UTC)
+"""The start time of a run in the result name tests."""
 COMMIT = "b7d489ac643be82a63e8f89feb0d82b6dfd5a7d3"
+"""A full commit hash, which the result name shortens to 12 characters."""
 
 
 @pytest.fixture
@@ -51,14 +56,20 @@ def run_directory(tmp_path: Path) -> Path:
 def run(
     run_directory: Path, datasets_directory: Path, system: CodeVersion = FIXED_SYSTEM, label: str | None = None
 ) -> RunOutput:
-    """Run the evals of a run folder with the keyword model and a fixed code version."""
+    """Run the evals of a run folder with the keyword model and a fixed code version, saving to a test folder."""
     return run_evals(
         run_directory,
         label=label,
         build_model=build_keyword_model,
         datasets_directory=datasets_directory,
         read_code_version=lambda: system,
+        results_directory=results_folder(run_directory),
     )
+
+
+def results_folder(run_directory: Path) -> Path:
+    """Return the results folder of the tests: next to the runs folder of the run, as in evals/."""
+    return run_directory.parent.parent / "results"
 
 
 def build_keyword_model(config: AppConfig) -> EmbeddingModel:
@@ -84,7 +95,7 @@ def no_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_run_evals_writes_the_rank_of_each_expected_document(run_directory: Path, datasets_directory: Path) -> None:
     output = run(run_directory, datasets_directory)
 
-    written = json.loads((run_directory / "results" / f"{output.name}.json").read_text())
+    written = json.loads((results_folder(run_directory) / f"{output.name}.json").read_text())
     assert written == json.loads(output.to_json())
     assert [task.first_result for task in output.tasks] == ["bees.txt", "rivers.txt", "bees.txt"]
     assert [task.expected_rank for task in output.tasks] == [1, 1, None]
@@ -93,12 +104,15 @@ def test_run_evals_writes_the_rank_of_each_expected_document(run_directory: Path
     assert output.system == FIXED_SYSTEM
     assert output.dataset == {
         "name": "tiny",
+        "language": None,
         "fingerprint": dataset_fingerprint(datasets_directory / "tiny"),
         "documents": 3,
         "tasks": 3,
     }
     assert output.config["search_limit"] == 1
     assert output.indexing.documents == 3
+    (model_database,) = run_directory.glob("ostra-*.db")
+    assert output.indexing.database_bytes == model_database.stat().st_size > 0
     assert output.summary["hit_at_1"] == pytest.approx(2 / 3, abs=1e-4)
     assert output.summary["not_found"] == 1
     assert output.groups["easy"]["hit_at_1"] == 1.0
@@ -126,14 +140,14 @@ def test_run_evals_names_the_result_after_the_run_the_commit_and_the_label(
 
     assert output.name.endswith("-r-test-b7d489ac643b-rerank")
     assert output.label == "rerank"
-    assert (run_directory / "results" / f"{output.name}.json").is_file()
+    assert (results_folder(run_directory) / f"{output.name}.json").is_file()
 
 
 def test_run_evals_keeps_each_result_in_its_own_file(run_directory: Path, datasets_directory: Path) -> None:
     first = run(run_directory, datasets_directory, CodeVersion(commit="a" * 40, uncommitted_changes=False))
     second = run(run_directory, datasets_directory, CodeVersion(commit="b" * 40, uncommitted_changes=False))
 
-    kept = {path.stem: json.loads(path.read_text()) for path in (run_directory / "results").iterdir()}
+    kept = {path.stem: json.loads(path.read_text()) for path in (results_folder(run_directory)).iterdir()}
     assert kept == {first.name: json.loads(first.to_json()), second.name: json.loads(second.to_json())}
 
 
@@ -205,7 +219,7 @@ def test_resolve_run_directory_rejects_a_folder_without_config(tmp_path: Path) -
 
 
 def test_resolve_run_directory_finds_the_baseline_run() -> None:
-    assert resolve_run_directory("v1-baseline").name == "v1-baseline"
+    assert resolve_run_directory("potion-chunk128").name == "potion-chunk128"
 
 
 def test_result_name_has_the_start_time_the_run_and_the_commit() -> None:

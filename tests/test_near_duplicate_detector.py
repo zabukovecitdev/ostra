@@ -11,8 +11,11 @@ from ostra.services.ingestion.near_duplicate_detector import (
 )
 
 TEXT = " ".join(f"word{number}" for number in range(200))
+"""A chunk of 200 distinct words."""
 EDITED_TEXT = TEXT.replace("word50 ", "changed50 ").replace("word150 ", "changed150 ")
+"""TEXT with 2 of its words changed, a near duplicate of it."""
 UNRELATED_TEXT = " ".join(f"other{number}" for number in range(200))
+"""A chunk of 200 words that TEXT does not contain."""
 
 
 @pytest.fixture

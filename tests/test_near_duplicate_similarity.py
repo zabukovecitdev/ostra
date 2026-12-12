@@ -12,7 +12,9 @@ import pytest
 from ostra.services.ingestion.near_duplicate_detector import NUM_PERMUTATIONS, NearDuplicateDetector
 
 WORDS = [f"word{number}" for number in range(300)]
+"""300 distinct words that the tests edit to reach a known similarity."""
 ORIGINAL = " ".join(WORDS)
+"""The text of WORDS that each edited copy is compared with."""
 
 
 def estimated_similarity(first: str, second: str) -> float:

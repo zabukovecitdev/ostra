@@ -3,10 +3,16 @@
 The evals measure how well the search finds the right document for a question.
 
 ```bash
-make evals v1-baseline        # same as: uv run python -m evals.runner v1-baseline
-make evals v1-baseline LABEL=new-chunker   # the same, with a label that names what this run tries
-make evals                    # every folder of evals/runs, one after the other
+make evals potion-chunk128    # same as: uv run python -m evals.runner potion-chunk128
+make evals potion-chunk128 LABEL=new-chunker   # the same, with a label that names what this run tries
+make evals                    # every folder of evals/runs, one after the other, then the report
+make report                   # the newest result of every run as a table (RESULTS.md) and as CSV (results.csv)
+make datasets                 # download the datasets that are not committed (a run also does it on its own)
 ```
+
+All results are in one place. [RESULTS.md](RESULTS.md) compares all runs, and [results.csv](results.csv) holds the
+same rows, one line for each run with plain numbers, for a spreadsheet or a script: a row for each run, with the metrics, the chunk size, the overlap, the
+language, the index time and the database size as columns.
 
 A run with the default model `potion-multilingual-128m` needs nothing else: the model downloads on first use. A run with an Ollama model needs Ollama running with that model pulled (`ollama pull mxbai-embed-large`).
 
@@ -19,22 +25,27 @@ tried against one dataset, with its results.
 evals/
   runner.py                     the steps of a run, in order
   dataset.py                    reads the questions of a dataset and hashes it
+  download.py                   downloads the datasets that are not committed, such as multihop-rag-v1
   scoring.py                    hit@k, MRR and the totals of each group
+  report.py                     the table of all runs in RESULTS.md and results.csv
   code_version.py               records which version of the code ran a run
+  RESULTS.md                    the table of all runs (written by make report)
+  results.csv                   the same rows as CSV, one line for each run (written by make report)
+  results/                      the result of every run of every run folder, one file each (written by the run)
+    20261209T104824Z-potion-chunk128-a6a03e40f655-baseline.json
   datasets/
-    wiki-v1/
+    multihop-rag-v1/            downloaded on first use, not committed
+      dataset.json              the source and the language
       tasks.json                the questions
       data/                     the documents to index
   runs/
-    v1-baseline/
+    potion-chunk128/
       config.json               the dataset name and the settings
       ostra-<model>.db          the database of the last run (written by the run, not committed)
-      results/                  the results of every run, one file each (written by the run)
-        20261126T231245Z-v1-baseline-b7d489ac643b.json
 ```
 
 **Do not edit a dataset once runs use it.** Runs compare only when they used the same data. To change the documents
-or the questions, copy the dataset to a new name (`wiki-v2`) and change the copy. A new dataset starts a new
+or the questions, copy the dataset to a new name (`multihop-rag-v2`) and change the copy. A new dataset starts a new
 baseline: run your current best settings on it first, then compare new settings against that.
 
 Every result records a `fingerprint` of its dataset: a SHA-256 hash of `tasks.json` and every document. Two
@@ -46,12 +57,13 @@ dataset score differently, compare their commits to see whether the code changed
 
 ## Trying a change
 
-Copy a run, change one setting, run both, and compare their newest files in `results/`:
+Copy a run, change one setting, run it, and compare the rows in the report:
 
 ```bash
-cp -r evals/runs/v1-baseline evals/runs/v1-chunk256
-# edit evals/runs/v1-chunk256/config.json: "chunk_size_tokens": 256
-make evals v1-chunk256
+cp -r evals/runs/potion-chunk128 evals/runs/potion-chunk64
+# edit evals/runs/potion-chunk64/config.json: "chunk_size_tokens": 64
+make evals potion-chunk64
+make report
 ```
 
 Change one thing per run, so you know what moved the score.
@@ -75,7 +87,8 @@ A run always uses its own `ostra-<model>.db` and its dataset's `data/`, so it ne
 
 ### tasks.json
 
-A list of tasks. `expected` is the file name in `data/` that holds the answer. `answer` is not used for scoring yet;
+A list of tasks. `expected` is the file name in `data/` that holds the answer. When the answer needs several files,
+`expected` is a list of them, and the task counts as found at the rank of the best-ranked one. `answer` is not used for scoring yet;
 it documents the task and is ready for answer-generation evals later. `group` is optional: tasks with the same
 `group` also get a summary of their own in the result.
 
@@ -95,17 +108,19 @@ it documents the task and is ready for answer-generation evals later. `group` is
 `run_evals` in `runner.py` lists the steps in order, and each step prints one line as it runs:
 
 ```
-[1/7] Run v4-potion-wiki-v2: dataset wiki-v2, model potion-multilingual-128m
-[2/7] Read 30 questions
+[1/7] Run potion-chunk128: dataset multihop-rag-v1, model potion-multilingual-128m
+[2/7] Read 2255 questions
 [3/7] Loaded model potion-multilingual-128m
-[4/7] Created an empty database evals/runs/v4-potion-wiki-v2/ostra-potion-multilingual-128m.db
-[5/7] Indexed 16 documents in 3.9 s, skipped 0 near-duplicate chunks
-[6/7] Asking 30 questions
-      ok   rank= 1 0.002s  first=normans.txt  Which king signed the treaty of Saint-Clair-sur-Epte with Rollo?
+[4/7] Created an empty database evals/runs/potion-chunk128/ostra-potion-multilingual-128m.db
+[5/7] Indexed 609 documents in 66.3 s, skipped 14 near-duplicate chunks
+[6/7] Asking 2255 questions
+      ok   rank= 1 0.011s  first=the-ftx-trial-is-bigger-than-sam-bankman-fried.txt  Who is the individual associated …
       ...
-[7/7] Scored: tasks=30 hit@1=0.73 hit@3=0.97 mrr=0.844 not_found=0
-      Code: 3ace3fc1e395 on master
-      Saved evals/runs/v4-potion-wiki-v2/results/20261129T134611Z-v4-potion-wiki-v2-3ace3fc1e395.json
+[7/7] Scored: tasks=2255 hit@1=0.44 hit@3=0.72 mrr=0.605 not_found=29
+      inference: tasks=816 hit@1=0.35 hit@3=0.63 mrr=0.526 not_found=7
+      ...
+      Code: 97e7d6f2b8b6 on master
+      Saved evals/results/20261209T064428Z-potion-chunk128-97e7d6f2b8b6.json
 ```
 
 1. **Read the config.** `config.json` of the run folder names the dataset and the settings.
@@ -115,16 +130,17 @@ it documents the task and is ready for answer-generation evals later. `group` is
 5. **Index** every file in the dataset's `data/`: chunk, embed and store.
 6. **Ask the questions.** Each question is embedded and searched. The chunks are grouped by file, so a file that has
    three matching chunks counts once, at the position of its best chunk.
-7. **Score and save** the result in a new file in `results/`.
+7. **Score and save** the result in a new file in `evals/results/`.
 
 ### The result files
 
-Every run writes a new file to `results/`, and no later run replaces it. The newest file is the last result. The
-name tells the result apart from every other one, and the file holds the same name in its `name` field:
+Every run writes a new file to `evals/results/`, the one folder for the results of all run folders, and no later run
+replaces it. The newest file of a run is its last result, and the report shows only that one. Delete the older files
+of a run when you no longer need them. The name tells the result apart from every other one, and the file holds the same name in its `name` field:
 
 ```
-20261206T101500Z-v4-potion-wiki-v2-3ace3fc1e395-uncommitted-new-chunker.json
-└─ start (UTC) ─┘ └──── run ──────┘ └─ commit ─┘ └─ if dirty ┘ └─ label ─┘
+20261209T064428Z-potion-chunk128-97e7d6f2b8b6-uncommitted-new-chunker.json
+└─ start (UTC) ┘ └──── run ────┘ └─ commit ─┘ └─if dirty┘ └─ label ─┘
 ```
 
 | Part | Meaning |
@@ -137,9 +153,6 @@ name tells the result apart from every other one, and the file holds the same na
 
 Use a label to tell apart two runs of the same folder on the same commit, for example before and after a change you
 have not committed yet. The label is also in the `label` field of the file. Commit the files you want to keep.
-
-Results written before the steps refactor have no `name` and no `label` field. Their `system` block may hold an
-`uncommitted_changes_hash`, and the oldest files have no `system` block at all.
 
 `name` and `label` come first. `system` holds the version of the code that ran (see [Which code ran a run](#which-code-ran-a-run)). `dataset` holds the dataset's `name`, `fingerprint`, and its number of `documents` and `tasks`. `config` holds the
 settings the run actually used. `indexing` holds the number of `documents`, the `seconds` to embed and store them all,
@@ -203,59 +216,74 @@ If you tune settings against the same questions for a long time, you start tunin
 dataset has enough questions, keep 20–30% of them in a separate dataset and check it only now and then, to confirm
 that a gain is real.
 
-## Dataset wiki-v1
+## Dataset multihop-rag-v1 (downloaded)
 
-15 documents and 30 questions, two per document.
+609 English news articles and 2,255 questions whose answer needs two to four of them. It is too large to commit, so it
+is downloaded on first use: `make datasets`, or the first run that names it. Its folder is in `.gitignore`.
 
-The documents are the passages of 15 English Wikipedia articles as published in the development set of SQuAD 2.0
-(Rajpurkar et al., 2018, <https://rajpurkar.github.io/SQuAD-explorer/>). The text is licensed under
-[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); the authors are the Wikipedia contributors of
-each article. The paragraphs of each article are joined into one file. The questions were written for this eval,
-based on SQuAD questions, and reworded so that each one makes sense without the article in front of you.
+The data comes from MultiHop-RAG (Tang and Yang, 2024, <https://arxiv.org/abs/2401.15391>), licensed under the
+[Open Data Commons Attribution License (ODC-BY)](https://opendatacommons.org/licenses/by/1-0/). The articles were
+published between September and December 2023. `evals/download.py` downloads the two files from
+<https://huggingface.co/datasets/yixuantt/MultiHopRAG> at one fixed commit, checks their SHA-256, and converts them:
 
-## Dataset wiki-v2
+- Each article becomes a text file named after its title. It starts with the title, the source and the date,
+  because many questions name them ("as reported by The Verge").
+- Each question lists all the articles that answer it in `expected`. It counts as found at the rank of the
+  best-ranked of them, so hit@1 means that at least one of the needed articles came first, not all of them.
+- The 301 questions that no article answers are left out.
+- Each task keeps its type as its `group`:
 
-The 15 documents and 30 questions of wiki-v1, plus `ipcc_edited.txt`: a lightly edited copy of `ipcc.txt`. It tests
-near-duplicate detection.
+| group | Questions | What the question asks | Answer |
+|---|---|---|---|
+| `inference` | 816 | Who or what fits facts spread over two to four articles | A name |
+| `comparison` | 856 | Whether two or three articles from different sources say the same or something different | Yes, no, or one of the names |
+| `temporal` | 583 | Whether reporting changed between articles published on different dates | Yes, no, before or after |
 
-The copy has 13 small editorial changes spread over the article, such as a fixed typo ("Depute Secretary" to "Deputy
-Secretary"), American spelling, a changed date format and reworded phrases. 31 of about 2,970 words differ. Each of
-its 9 chunks has an estimated similarity of 0.90 to 0.98 with a chunk of `ipcc.txt`, so `ostra index` skips all of
-them. The name sorts after `ipcc.txt`, so the original is read first and stays in the index. The copy is licensed
-under CC BY-SA 4.0, as the original.
+Examples:
 
-Two runs use it with the same settings, and differ only in `near_duplicate_detection`: `v4-potion-wiki-v2` (off) and
-`v5-potion-wiki-v2-near-duplicates` (on).
+- **inference**: "Who is the individual associated with the cryptocurrency industry facing a criminal trial on fraud and
+  conspiracy charges, as reported by both The Verge and TechCrunch, and is accused by prosecutors of committing fraud
+  for personal gain?" (Sam Bankman-Fried; three articles)
+- **comparison**: "Does the Sporting News article that discusses Michigan's performance against Penn State without Jim
+  Harbaugh suggest a different involvement of Harbaugh during the game compared to the Sporting News article regarding
+  the sign-stealing…?" (Yes; two articles)
+- **temporal**: "After the report by The Sydney Morning Herald on October 1, 2023, stating the Federal Reserve's stance
+  on interest rate decisions, and the subsequent report by Fortune on October 6, 2023, …?" (No; two articles)
 
-Results of 5 runs each, on one machine:
+Inference questions describe the answer without naming it, so they are the hardest to retrieve. Comparison and
+temporal questions name the sources and often the dates and topics, which helps the search.
 
-| Run | Detection | Skipped chunks | hit@1 | hit@3 | MRR | Indexing (median) |
-|---|---|---|---|---|---|---|
-| `v4-potion-wiki-v2` | off | 0 | 0.7333 | 0.9667 | 0.8437 | 4.0 s |
-| `v5-potion-wiki-v2-near-duplicates` | on | 9 | 0.7667 | 0.9667 | 0.8611 | 4.3 s |
+Many articles cover the same events, so a wrong article often looks right. Indexing takes about a minute with potion,
+and much longer with an Ollama model.
 
-With the detection off, `ipcc_edited.txt` is the first result of task 26, and `ipcc.txt` drops to rank 2. With the
-detection on, the copy is not in the index, and the scores are the same as the scores of wiki-v1.
+## The runs
 
-## Dataset mixed-sl-en-v1
+Every run uses `multihop-rag-v1`, a search limit of 50 chunks and no near-duplicate detection, so that every
+article is indexed in full, and changes one thing.
+Every run sets `binary_search` explicitly, because its default is on: only the `-binary` runs search by the binary
+vectors first.
 
-25 documents and 76 questions in Slovene and English. It tests whether a question finds the right document when the
-question and the document use different languages.
+| Run | Model | Chunk | Overlap | What it tests |
+|---|---|---|---|---|
+| `potion-chunk128` | potion-multilingual-128m | 128 | 50 | The baseline of potion: its default chunk size and overlap, exact search. Its result is labelled `baseline` |
+| `potion-chunk128-overlap0` | potion-multilingual-128m | 128 | 0 | Whether the overlap helps |
+| `potion-chunk256` | potion-multilingual-128m | 256 | 50 | Larger chunks |
+| `potion-chunk512` | potion-multilingual-128m | 512 | 50 | The largest chunks potion takes |
+| `potion-chunk128-binary` | potion-multilingual-128m | 128 | 50 | Binary search: compare with `potion-chunk128` |
+| `bge-m3-chunk510` | bge-m3 (Ollama) | 510 | 50 | A larger multilingual model |
+| `bge-m3-chunk510-binary` | bge-m3 (Ollama) | 510 | 50 | Binary search: compare with `bge-m3-chunk510` |
+| `mxbai-chunk510` | mxbai-embed-large (Ollama) | 510 | 50 | A larger English model |
 
-The documents are the 15 English documents of wiki-v1 and 10 articles of the Slovene Wikipedia, taken through the
-Wikipedia API on 22 November 2026 as plain text, without the reference sections: Blejsko jezero, France Prešeren,
-Ivan Cankar, Ljubljana, Maribor, Postojnska jama, Soča, Triglav, Triglavski narodni park and Zgodovina Slovenije.
-The text is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); the authors are the
-Wikipedia contributors of each article. Some Slovene articles are close in topic (Ljubljana and Maribor, Triglav and
-the Triglav National Park, Lake Bled and the park, whose office is in Bled), so a wrong file can look right.
+With binary search, the search first takes candidates by the Hamming distance of the binary vectors (one bit per
+value, its sign), then reranks them by the cosine distance of the full vectors. It takes at least 20 candidates, or
+as many as the search limit, so with a search limit of 50 the binary stage picks the 50 chunks and the rerank only
+changes their order. Every index stores both kinds of vectors, so the database is the same size with or without it.
 
-Each task has a `group`: the language of the question, then the language of the document.
+The baseline result carries the label `baseline`, and the report shows it in bold next to the run name. A label
+belongs to one result, so run the baseline again with the label: `make evals potion-chunk128 LABEL=baseline`.
 
-| group | Questions | Meaning |
-|---|---|---|
-| `sl-sl` | 20 | A Slovene question about a Slovene article |
-| `en-sl` | 11 | An English question about a Slovene article |
-| `sl-en` | 15 | A Slovene question about an English article. These are translations of wiki-v1 questions |
-| `en-en` | 30 | The 30 questions of wiki-v1, unchanged, so the effect of the extra Slovene documents shows |
+Chunk and overlap are in tokens of the model's tokenizer. A token is about three quarters of an English word, so
+128 tokens is about 95 words, a short paragraph. The median article has about 1,300 words.
 
-The groups are small: in `en-sl` one question is 9 percentage points. Use them to find large gaps, not small ones.
+To add another downloaded dataset, add a build function and an entry to `DOWNLOADS` in `evals/download.py`, and its
+folder to `.gitignore`.

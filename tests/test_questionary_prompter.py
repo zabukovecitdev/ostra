@@ -8,9 +8,13 @@ from ostra.cli.init.prompter import Choice, SetupCancelled
 from ostra.cli.init.questionary_prompter import QuestionaryPrompter
 
 DOWN = "\x1b[B"
+"""The key sequence of the down arrow."""
 ENTER = "\r"
+"""The key sequence of the Enter key."""
 CTRL_C = "\x03"
+"""The key sequence of Ctrl-C."""
 BACKSPACE = "\x7f"
+"""The key sequence of the Backspace key."""
 
 
 @pytest.fixture

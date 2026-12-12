@@ -7,6 +7,7 @@ from pdf_factory import make_pdf
 from ostra.providers.sources.file_readers import FILE_READERS, read_pdf_file, read_text_file
 
 DATA_DIRECTORY = Path(__file__).parent / "data"
+"""Folder of the sample files of the tests."""
 
 
 def write_pdf(path: Path, pages: list[str]) -> Path:
