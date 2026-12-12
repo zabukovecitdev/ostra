@@ -6,6 +6,7 @@ from ostra.models.document import Document
 from ostra.models.document_record import DocumentRecord
 from ostra.models.embedded_chunk import EmbeddedChunk
 from ostra.models.near_duplicate_chunk import NearDuplicateChunk
+from ostra.models.processed_document import ProcessedDocument
 from ostra.providers.embeddings.embedding_provider import EmbeddingProvider
 from ostra.repositories.model_index import ChunkWriteIndex
 from ostra.services.ingestion.near_duplicate_detector import NearDuplicateDetector, signature_to_bytes
@@ -29,7 +30,7 @@ class IngestionPipeline:
         chunker: TextChunker,
         embedding_provider: EmbeddingProvider,
         reindex: bool,
-        on_document_processed: Callable[[str], None] | None = None,
+        on_document_processed: Callable[[ProcessedDocument], None] | None = None,
         on_document_started: Callable[[str], None] | None = None,
         detector: NearDuplicateDetector | None = None,
         on_near_duplicate: Callable[[NearDuplicateChunk], None] | None = None,
@@ -46,8 +47,8 @@ class IngestionPipeline:
     def process_documents(self, documents: Iterable[Document]) -> int:
         """Process each document, one at a time, in the order that the iterable gives them.
 
-        Call the on_document_started callback before each document and the on_document_processed callback after it,
-        with the document ID, when they are set.
+        Call the on_document_started callback with the document ID before each document, and the
+        on_document_processed callback with what the document changed after it, when they are set.
 
         Args:
             documents: The documents to process.
@@ -59,9 +60,9 @@ class IngestionPipeline:
         for document in documents:
             if self._on_document_started is not None:
                 self._on_document_started(document.document_id)
-            self._process_document(document)
+            result = self._process_document(document)
             if self._on_document_processed is not None:
-                self._on_document_processed(document.document_id)
+                self._on_document_processed(result)
             processed += 1
 
         return processed
@@ -83,7 +84,7 @@ class IngestionPipeline:
                 signature=None if chunk.signature is None else signature_to_bytes(chunk.signature),
             )
 
-    def _process_document(self, document: Document) -> None:
+    def _process_document(self, document: Document) -> ProcessedDocument:
         """Embed and store each chunk whose digest is not stored, then delete the chunks that are gone.
 
         A chunk is skipped when its digest is stored for the document, whatever its position.
@@ -94,6 +95,9 @@ class IngestionPipeline:
 
         Args:
             document: The document to process.
+
+        Returns:
+            The counts of the embedded, removed and skipped chunks of the document.
         """
         stored_digests = set() if self._reindex else self._model_index.stored_digests(document.document_id)
         chunks = self._unique_chunks(document)
@@ -108,6 +112,12 @@ class IngestionPipeline:
             current_digests=current_digests,
         )
         self._remember(document.document_id, current_digests, kept_chunks)
+        return ProcessedDocument(
+            document_id=document.document_id,
+            embedded_chunks=len(kept_chunks),
+            removed_chunks=len(stored_digests - current_digests),
+            near_duplicate_chunks=len(skipped_digests),
+        )
 
     def _unique_chunks(self, document: Document) -> dict[str, _Chunk]:
         """Chunk a document and keep the first chunk of each digest.

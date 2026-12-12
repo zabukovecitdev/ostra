@@ -1,6 +1,7 @@
 from collections.abc import Callable
 
 from ostra.models.near_duplicate_chunk import NearDuplicateChunk
+from ostra.models.processed_document import ProcessedDocument
 from ostra.providers.sources.document_source import DocumentSource
 from ostra.repositories.model_index import ChunkSignatureIndex, ChunkWriteIndex
 from ostra.services.embedding.embedding_model import EmbeddingModel
@@ -38,7 +39,7 @@ def run_indexing(
     embedding_model: EmbeddingModel,
     sources: list[DocumentSource],
     reindex: bool = False,
-    on_document_processed: Callable[[str], None] | None = None,
+    on_document_processed: Callable[[ProcessedDocument], None] | None = None,
     on_document_started: Callable[[str], None] | None = None,
     detector: NearDuplicateDetector | None = None,
     on_near_duplicate: Callable[[NearDuplicateChunk], None] | None = None,
@@ -52,7 +53,7 @@ def run_indexing(
         embedding_model: The embedding model and its tokenizer.
         sources: The sources whose documents are indexed, in order.
         reindex: Embed every chunk again, including chunks that are already stored.
-        on_document_processed: Callback that receives the ID of each processed document.
+        on_document_processed: Callback that receives what each processed document changed.
         on_document_started: Callback that receives the ID of each document before it is processed.
         detector: The near-duplicate detector, loaded with the stored chunks. None turns the detection off.
         on_near_duplicate: Callback that receives each new chunk that is skipped as a near-duplicate.
@@ -80,7 +81,7 @@ def build_pipeline(
     model_index: ChunkWriteIndex,
     embedding_model: EmbeddingModel,
     reindex: bool = False,
-    on_document_processed: Callable[[str], None] | None = None,
+    on_document_processed: Callable[[ProcessedDocument], None] | None = None,
     on_document_started: Callable[[str], None] | None = None,
     detector: NearDuplicateDetector | None = None,
     on_near_duplicate: Callable[[NearDuplicateChunk], None] | None = None,
@@ -93,7 +94,7 @@ def build_pipeline(
         model_index: The index that stores the chunks of the embedding model.
         embedding_model: The embedding model and its tokenizer.
         reindex: Embed every chunk again, including chunks that are already stored.
-        on_document_processed: Callback that receives the ID of each processed document.
+        on_document_processed: Callback that receives what each processed document changed.
         on_document_started: Callback that receives the ID of each document before it is processed.
         detector: The near-duplicate detector, loaded with the stored chunks. None turns the detection off.
         on_near_duplicate: Callback that receives each new chunk that is skipped as a near-duplicate.
