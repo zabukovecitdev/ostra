@@ -17,14 +17,14 @@ class TaskResult:
         first_result: The document of the nearest chunk, or None when the search found nothing.
         first_distance: The cosine distance of the nearest chunk.
         expected_rank: The position of the expected document among the found documents, from 1, or None when it
-            was not found.
+            was not found. With several expected documents, the position of the best-ranked of them.
         top_documents: The first five documents.
         group: The group of the task, such as sl-en, or None when the task has no group.
     """
 
     id: int | str
     question: str
-    expected: str
+    expected: str | list[str]
     seconds: float
     first_result: str | None
     first_distance: float | None
@@ -74,6 +74,20 @@ def summarize_groups(results: list[TaskResult]) -> dict[str, Summary]:
             groups.setdefault(result.group, []).append(result)
 
     return {name: summarize(members) for name, members in groups.items()}
+
+
+def expected_rank(documents: list[str], expected: str | list[str]) -> int | None:
+    """Find the position of the expected document among the found documents.
+
+    Args:
+        documents: The found documents, nearest first, each once.
+        expected: The file that answers the question, or the files when the answer needs several.
+
+    Returns:
+        The position from 1 of the best-ranked expected document, or None when none of them was found.
+    """
+    wanted = {expected} if isinstance(expected, str) else set(expected)
+    return next((position for position, name in enumerate(documents, 1) if name in wanted), None)
 
 
 def _reciprocal_rank(rank: int | None) -> float:

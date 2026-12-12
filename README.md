@@ -269,7 +269,8 @@ make check            # lint, format check, type check, complexity check and tes
 | `make typecheck` | Check the types with mypy |
 | `make complexity` | Check the cognitive complexity of each function with complexipy. The limit is 15 |
 | `make check` | Run the lint, format check, type check, complexity check and tests |
-| `make evals v2-potion-multilingual` | Run the retrieval evals of a run folder, here `evals/runs/v2-potion-multilingual`. `v1-baseline`, `v6-bge-m3`, `v11-mixed-mxbai` and `v12-mixed-bge-m3` need Ollama. `make evals` without a name runs every folder and lists the failed runs at the end |
+| `make evals potion-chunk128` | Run the retrieval evals of a run folder, here `evals/runs/potion-chunk128`. `bge-m3-chunk510` and `mxbai-chunk510` need Ollama. `make evals` without a name runs every folder, lists the failed runs at the end and writes the report |
+| `make report` | Put the newest result of every eval run in one table, [evals/RESULTS.md](evals/RESULTS.md), and the same rows in [evals/results.csv](evals/results.csv) |
 
 The suite runs 485 tests. The tests call neither Ollama nor Hugging Face: they use fake embedding models and local tokenizer files. The `ostra init` tests answer the questions with a scripted prompter.
 
@@ -277,7 +278,7 @@ CI runs the same checks as `make check` on Linux, macOS and Windows for each pus
 
 ## Evals
 
-`make evals <run>` indexes the dataset that `evals/runs/<run>/config.json` names into a new database in the run folder, asks every question of the dataset and writes the rank of the expected file to a new file in `results/`, named after the start time, the run, the git commit and an optional label (`make evals <run> LABEL=new-chunker`). It prints one line for each of its seven steps. Datasets (`evals/datasets/`) hold the documents and questions and stay fixed; runs (`evals/runs/`) hold the settings and results, so runs on the same dataset compare side by side. See [evals/README.md](evals/README.md).
+`make evals <run>` indexes the dataset that `evals/runs/<run>/config.json` names into a new database in the run folder, asks every question of the dataset and writes the rank of the expected file to a new file in `evals/results/`, the one folder for all results, named after the start time, the run, the git commit and an optional label (`make evals <run> LABEL=new-chunker`). It prints one line for each of its seven steps. Datasets (`evals/datasets/`) hold the documents and questions and stay fixed; runs (`evals/runs/`) hold the settings, so runs on the same dataset compare side by side in the report. See [evals/README.md](evals/README.md).
 
 ## Performance
 
