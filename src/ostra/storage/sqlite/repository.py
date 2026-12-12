@@ -7,7 +7,6 @@ from typing import Self
 
 import sqlite_vec
 
-from ostra.embedding.types import EmbeddingModelSpec, Vector
 from ostra.storage.base import ModelIndex
 from ostra.storage.errors import ModelIndexMismatchError, ModelNotIndexedError
 from ostra.storage.sqlite.client import SqliteClient, connect_read_only
@@ -20,7 +19,8 @@ from ostra.storage.sqlite.schema import (
     create_index_tables,
     has_binary_column,
 )
-from ostra.storage.types import ChunkMatch, DocumentRecord, EmbeddedChunk, ModelIndexStatistics, SignatureRecord
+from ostra.types.embedding import EmbeddingModelSpec, Vector
+from ostra.types.storage import ChunkMatch, DocumentRecord, EmbeddedChunk, ModelIndexStatistics, SignatureRecord
 
 BINARY_SEARCH_CANDIDATES = 20
 """The chunks that the binary search takes by Hamming distance before it reranks them by the full vector."""

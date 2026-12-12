@@ -10,7 +10,7 @@ from ostra.embedding.factory import build_embedding_model, ollama_settings
 from ostra.embedding.providers.fastembed import FastEmbedEmbeddingProvider
 from ostra.embedding.providers.ollama import OllamaEmbeddingProvider
 from ostra.embedding.tokenizers.hugging_face import HuggingFaceTokenizer
-from ostra.embedding.types import EmbeddingProviderName
+from ostra.types.embedding import EmbeddingProviderName
 
 
 def test_ollama_settings__base_url_in_config__overrides_environment(

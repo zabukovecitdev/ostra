@@ -12,16 +12,16 @@ from pdf_factory import make_pdf
 from ostra.cli import CurrentStderrHandler, commands, main
 from ostra.cli.commands import NO_DIRECTORIES_MESSAGE
 from ostra.cli.init.prompter import SetupCancelled
-from ostra.cli.init.wizard import SetupResult
 from ostra.cli.parser import build_parser
 from ostra.cli.search_output import MAX_SHORT_TEXT_CHARACTERS
 from ostra.config.app_config import AppConfig, FileConfig
 from ostra.embedding.catalog import MXBAI_EMBED_LARGE
 from ostra.embedding.errors import OllamaModelMissingError, OllamaUnavailableError
-from ostra.embedding.model import EmbeddingModel
 from ostra.embedding.providers.base import EmbeddingProvider
 from ostra.storage import session as index_session
-from ostra.storage.types import ChunkMatch
+from ostra.types.cli import SetupResult
+from ostra.types.embedding import EmbeddingModel
+from ostra.types.storage import ChunkMatch
 
 NOTE = " ".join(f"word{number}" for number in range(200))
 """A note of 200 distinct words, long enough for the near-duplicate check."""

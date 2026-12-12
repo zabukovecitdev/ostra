@@ -1,7 +1,7 @@
 import json
-from dataclasses import dataclass
 
-from ostra.storage.types import ChunkMatch
+from ostra.types.cli import SearchOutputOptions
+from ostra.types.storage import ChunkMatch
 
 MAX_SHORT_TEXT_CHARACTERS = 300
 """Characters of a chunk that a search result shows before it cuts the text with an ellipsis."""
@@ -17,19 +17,6 @@ def similarity(distance: float) -> float:
         The similarity from -1 to 1, where 1 means the same direction.
     """
     return 1 - distance
-
-
-@dataclass(frozen=True)
-class SearchOutputOptions:
-    """Hold how the search results are printed.
-
-    Attributes:
-        full_text: Print the whole text of each chunk instead of its first characters.
-        as_json: Print the results as JSON instead of text.
-    """
-
-    full_text: bool = False
-    as_json: bool = False
 
 
 def shorten_text(text: str, full_text: bool) -> str:

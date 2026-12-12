@@ -1,6 +1,11 @@
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-from ostra.embedding.types import Vector
+from ostra.types.embedding import Vector
+
+if TYPE_CHECKING:
+    from ostra.storage.base import ModelIndex
+    from ostra.types.embedding import EmbeddingModel
 
 
 @dataclass(frozen=True)
@@ -94,3 +99,16 @@ class ModelIndexStatistics:
     files: int
     chunks: int
     last_indexed: str | None
+
+
+@dataclass(frozen=True)
+class IndexSession:
+    """The embedding model and the index of its chunks, while the database is open.
+
+    Attributes:
+        embedding_model: The embedding model of the configured settings.
+        model_index: The stored index of the chunks of that model.
+    """
+
+    embedding_model: EmbeddingModel
+    model_index: ModelIndex

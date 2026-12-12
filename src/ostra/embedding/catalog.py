@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from ostra.embedding.types import EmbeddingModelSpec, EmbeddingProviderName
+from ostra.types.embedding import EmbeddingModelSpec, EmbeddingProviderName
 
 DEFAULT_EMBEDDING_MODEL = "potion-multilingual-128m"
 """The default runs in the ostra process on the CPU, so that indexing works right after installation."""

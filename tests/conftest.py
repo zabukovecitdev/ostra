@@ -6,13 +6,12 @@ import sqlite_vec
 
 from ostra.cli import commands
 from ostra.embedding.catalog import MXBAI_EMBED_LARGE
-from ostra.embedding.model import EmbeddingModel
 from ostra.embedding.providers.base import EmbeddingProvider
 from ostra.embedding.tokenizers.base import Tokenizer
-from ostra.embedding.types import EmbeddingModelSpec, EmbeddingProviderName
 from ostra.storage.sqlite.client import SqliteClient
 from ostra.storage.sqlite.migrator import SQLITE_MIGRATIONS_DIRECTORY, SqliteMigrator
 from ostra.storage.sqlite.repository import SqliteChunkStore, SqliteModelIndex
+from ostra.types.embedding import EmbeddingModel, EmbeddingModelSpec, EmbeddingProviderName
 
 
 @pytest.fixture(autouse=True)

@@ -1,13 +1,13 @@
 from collections.abc import Callable
 
-from ostra.embedding.model import EmbeddingModel
 from ostra.ingestion.chunking import TextChunker
 from ostra.ingestion.near_duplicates import NearDuplicateDetector
 from ostra.ingestion.pipeline import IngestionPipeline
 from ostra.ingestion.runner import run_ingestion
 from ostra.ingestion.sources.base import DocumentSource
-from ostra.ingestion.types import NearDuplicateChunk, ProcessedDocument
 from ostra.storage.base import ChunkSignatureIndex, ChunkWriteIndex
+from ostra.types.embedding import EmbeddingModel
+from ostra.types.ingestion import NearDuplicateChunk, ProcessedDocument
 
 
 def build_detector(model_index: ChunkSignatureIndex, threshold: float) -> NearDuplicateDetector:

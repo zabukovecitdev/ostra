@@ -7,7 +7,7 @@ from textual.pilot import Pilot
 from textual.widgets import ListView, Static
 
 from ostra.cli.search_browser import SearchBrowser, browse_results, display_path, query_words
-from ostra.storage.types import ChunkMatch
+from ostra.types.storage import ChunkMatch
 
 Steps = Callable[[Pilot[None]], Awaitable[None]]
 """The key presses and checks of one test, run while the browser is open."""

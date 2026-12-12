@@ -3,12 +3,8 @@ import sys
 
 import pytest
 
-from ostra.ingestion.near_duplicates import (
-    NearDuplicateDetector,
-    signature_from_bytes,
-    signature_to_bytes,
-)
-from ostra.storage.types import SignatureRecord
+from ostra.ingestion.near_duplicates import NearDuplicateDetector, signature_from_bytes, signature_to_bytes
+from ostra.types.storage import SignatureRecord
 
 TEXT = " ".join(f"word{number}" for number in range(200))
 """A chunk of 200 distinct words."""

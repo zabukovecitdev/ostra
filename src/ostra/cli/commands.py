@@ -8,10 +8,10 @@ from ollama import ResponseError
 
 from ostra.cli.init.prompter import DefaultsPrompter, Prompter, SetupCancelled
 from ostra.cli.init.questionary_prompter import QuestionaryPrompter
-from ostra.cli.init.wizard import SetupResult, run_setup
+from ostra.cli.init.wizard import run_setup
 from ostra.cli.progress import ProgressReporter
 from ostra.cli.search_browser import browse_results
-from ostra.cli.search_output import SearchOutputOptions, print_search_results
+from ostra.cli.search_output import print_search_results
 from ostra.cli.status_output import print_status
 from ostra.config.app_config import AppConfig
 from ostra.config.config_file import add_directory, default_config_path, load_config
@@ -23,7 +23,9 @@ from ostra.ingestion.sources.factory import build_sources
 from ostra.ingestion.sources.selected_documents_source import SelectedDocumentsSource
 from ostra.search import ChunkSearchService
 from ostra.status import collect_status
-from ostra.storage.session import IndexSession, open_index
+from ostra.storage.session import open_index
+from ostra.types.cli import SearchOutputOptions, SetupResult
+from ostra.types.storage import IndexSession
 
 NO_DIRECTORIES_MESSAGE = (
     "No folders are configured. Run ostra index in a folder to index it and add it to the list, or run ostra init."

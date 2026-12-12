@@ -6,10 +6,10 @@ import pytest
 from conftest import build_legacy_database
 
 from ostra.embedding.catalog import MXBAI_EMBED_LARGE
-from ostra.embedding.types import Vector
 from ostra.storage.sqlite.client import SqliteClient
 from ostra.storage.sqlite.migrator import SqliteMigrator
 from ostra.storage.sqlite.repository import SqliteChunkStore
+from ostra.types.embedding import Vector
 
 LOGGER_NAME = "ostra.storage.sqlite.migrator"
 """Name of the logger of the SQLite migrator module."""

@@ -8,11 +8,11 @@ import pytest
 from ostra.cli.status_output import format_size, print_status
 from ostra.config.app_config import AppConfig
 from ostra.embedding.catalog import BGE_M3, POTION_MULTILINGUAL_128M
-from ostra.embedding.providers.ollama_check import OllamaStatus
-from ostra.embedding.types import Vector
-from ostra.status import AppStatus, collect_status
+from ostra.status import collect_status
 from ostra.storage.sqlite.repository import SqliteChunkStore, SqliteModelIndex, read_documents, read_index_statistics
-from ostra.storage.types import DocumentRecord, EmbeddedChunk
+from ostra.types.embedding import OllamaStatus, Vector
+from ostra.types.status import AppStatus
+from ostra.types.storage import DocumentRecord, EmbeddedChunk
 
 UNREACHABLE = OllamaStatus(reachable=False, error="Failed to connect.")
 """The answer of an Ollama server that does not run."""

@@ -8,7 +8,7 @@ from conftest import make_spec
 from ostra.embedding.providers import fastembed as fastembed_embedding_provider
 from ostra.embedding.providers.base import EmbeddingProvider
 from ostra.embedding.providers.fastembed import FastEmbedEmbeddingProvider
-from ostra.embedding.types import EmbeddingProviderName, Vector
+from ostra.types.embedding import EmbeddingProviderName, Vector
 
 SPEC = make_spec(
     "test-model",

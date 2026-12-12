@@ -238,20 +238,16 @@ src/ostra/
 │   ├── normalization.py   normalize_chunk: the hook that each chunk passes before it is hashed and embedded
 │   ├── near_duplicates.py the MinHash near-duplicate detector
 │   ├── pipeline.py        chunk, embed and store each document; runner.py feeds it from a source thread
-│   ├── indexing.py        run_indexing: builds the pipeline for an embedding model
-│   └── types.py           Document, ProcessedDocument, NearDuplicateChunk
+│   └── indexing.py        run_indexing: builds the pipeline for an embedding model
 ├── embedding/             2. chunks → vectors
 │   ├── providers/         EmbeddingProvider (abstract, applies query and document prefixes), FastEmbed and Ollama, the Ollama check
 │   ├── tokenizers/        Tokenizer (abstract), the tokenizer-file implementation and the bundled tokenizer data
-│   ├── types.py           Vector, EmbeddingModelSpec, EmbeddingProviderName
 │   ├── catalog.py         the supported models
-│   ├── model.py           EmbeddingModel: a spec with its provider and tokenizer
 │   ├── factory.py         build_embedding_model: the model that the config selects
 │   ├── postprocessing.py  process_embedding: the hook that each chunk and query vector passes
 │   └── errors.py
 ├── storage/               3. vectors ↔ database
 │   ├── base.py            the index interfaces (ModelIndex, ChunkWriteIndex, ChunkSearchIndex, ChunkSignatureIndex)
-│   ├── types.py           what the store keeps and returns
 │   ├── session.py         open_index: the embedding model and its index, while the database is open
 │   └── sqlite/
 │       ├── client.py      SqliteClient: opens the database file and its connection, with sqlite-vec loaded
@@ -261,12 +257,18 @@ src/ostra/
 ├── search.py              ChunkSearchService: query → closest chunks
 ├── status.py              what ostra status shows
 ├── config/                the config file, AppConfig and the defaults
+├── types/                 every public data class, one file per area
+│   ├── ingestion.py       Document, ProcessedDocument, NearDuplicateChunk, SignatureMatch
+│   ├── embedding.py       Vector, EmbeddingModelSpec, EmbeddingProviderName, EmbeddingModel, OllamaStatus
+│   ├── storage.py         DocumentRecord, EmbeddedChunk, SignatureRecord, ChunkMatch, ModelIndexStatistics, IndexSession
+│   ├── status.py          what ostra status reports
+│   └── cli.py             setup draft and context, search output options, select choices
 ├── cli/                   command line: parser, command handlers, search output and result browser, indexing progress
 │   └── init/              ostra init: the setup steps, and the Prompter with its questionary implementation
 └── utils/                 hashing, owner-only files
 ```
 
-Each stage owns its data types, interfaces, implementations and errors, so a change to one stage stays in one folder.
+Each stage owns its interfaces, implementations and errors. The data classes that move between them are in `types/`.
 The tests mirror the layout under `tests/`.
 
 A source reads documents in its own thread and puts them in a bounded queue. The pipeline takes them from the queue, and it does not know where they come from. A new source, such as notes or email, is one new `DocumentSource` class. The document ID is the key of the stored chunks. The file system source uses the file path.

@@ -1,4 +1,4 @@
-from ostra.embedding.types import Vector
+from ostra.types.embedding import Vector
 
 
 def process_embedding(vector: Vector) -> Vector:

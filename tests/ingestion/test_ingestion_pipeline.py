@@ -5,14 +5,14 @@ import pytest
 
 from ostra.embedding.catalog import MXBAI_EMBED_LARGE
 from ostra.embedding.providers.base import EmbeddingProvider
-from ostra.embedding.types import Vector
 from ostra.ingestion.chunking import TextChunker
 from ostra.ingestion.pipeline import IngestionPipeline
 from ostra.ingestion.runner import run_ingestion
 from ostra.ingestion.sources.file_system_source import FileSystemSource
-from ostra.ingestion.types import Document, ProcessedDocument
 from ostra.storage.sqlite.repository import SqliteChunkStore, SqliteModelIndex
-from ostra.storage.types import DocumentRecord, EmbeddedChunk
+from ostra.types.embedding import Vector
+from ostra.types.ingestion import Document, ProcessedDocument
+from ostra.types.storage import DocumentRecord, EmbeddedChunk
 from ostra.utils.hashing import hash_text
 
 DATA_DIRECTORY = Path(__file__).parent.parent / "data"

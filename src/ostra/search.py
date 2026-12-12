@@ -2,9 +2,9 @@ from collections.abc import Callable
 
 from ostra.embedding.postprocessing import process_embedding
 from ostra.embedding.providers.base import EmbeddingProvider
-from ostra.embedding.types import Vector
 from ostra.storage.base import ChunkSearchIndex
-from ostra.storage.types import ChunkMatch
+from ostra.types.embedding import Vector
+from ostra.types.storage import ChunkMatch
 
 
 class ChunkSearchService:

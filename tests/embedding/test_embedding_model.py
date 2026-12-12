@@ -1,10 +1,9 @@
 import pytest
 from conftest import WordTokenizer, make_spec
 
-from ostra.embedding.model import EmbeddingModel
 from ostra.embedding.providers.base import EmbeddingProvider
 from ostra.embedding.tokenizers.base import Tokenizer
-from ostra.embedding.types import EmbeddingModelSpec, Vector
+from ostra.types.embedding import EmbeddingModel, EmbeddingModelSpec, Vector
 
 
 def make_model(

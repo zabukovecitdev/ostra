@@ -4,8 +4,8 @@ from pathlib import Path
 
 from ostra.ingestion.sources.base import DocumentSource
 from ostra.ingestion.sources.file_readers import FILE_READERS
-from ostra.ingestion.types import Document
-from ostra.storage.types import DocumentRecord
+from ostra.types.ingestion import Document
+from ostra.types.storage import DocumentRecord
 
 logger = logging.getLogger(__name__)
 

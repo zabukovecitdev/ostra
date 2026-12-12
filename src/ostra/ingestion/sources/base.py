@@ -1,8 +1,8 @@
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
 
-from ostra.ingestion.types import Document
-from ostra.storage.types import DocumentRecord
+from ostra.types.ingestion import Document
+from ostra.types.storage import DocumentRecord
 
 
 class DocumentSource(ABC):

@@ -5,13 +5,12 @@ from types import MappingProxyType
 from ostra.config.app_config import AppConfig
 from ostra.config.defaults import MODEL_CACHE_DIRECTORY
 from ostra.embedding.catalog import get_model_spec
-from ostra.embedding.model import EmbeddingModel
 from ostra.embedding.providers.base import EmbeddingProvider
 from ostra.embedding.providers.fastembed import FastEmbedEmbeddingProvider
 from ostra.embedding.providers.ollama import OllamaEmbeddingProvider
 from ostra.embedding.providers.ollama_settings import OllamaSettings
 from ostra.embedding.tokenizers.hugging_face import HuggingFaceTokenizer
-from ostra.embedding.types import EmbeddingModelSpec, EmbeddingProviderName
+from ostra.types.embedding import EmbeddingModel, EmbeddingModelSpec, EmbeddingProviderName
 
 
 def build_embedding_model(config: AppConfig, model_id: str | None = None) -> EmbeddingModel:

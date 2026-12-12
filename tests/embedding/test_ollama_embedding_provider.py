@@ -12,7 +12,7 @@ from ostra.embedding.errors import OllamaModelMissingError, OllamaUnavailableErr
 from ostra.embedding.providers.base import EmbeddingProvider
 from ostra.embedding.providers.ollama import OllamaEmbeddingProvider
 from ostra.embedding.providers.ollama_settings import OllamaSettings
-from ostra.embedding.types import Vector
+from ostra.types.embedding import Vector
 
 SPEC = make_spec("test-model", 3, query_prefix="query: ", document_prefix="doc: ")
 """An Ollama model with 3 dimensions and query and document prefixes."""

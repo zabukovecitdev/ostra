@@ -2,13 +2,13 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from urllib.parse import urlparse
 
-from ostra.cli.init.draft import SetupContext, SetupDraft
-from ostra.cli.init.prompter import Choice, SetupCancelled
+from ostra.cli.init.prompter import SetupCancelled
 from ostra.config.defaults import DEFAULT_CHUNK_OVERLAP_TOKENS
 from ostra.embedding.catalog import EMBEDDING_MODELS, get_model_spec
 from ostra.embedding.providers.ollama import pull_command
 from ostra.embedding.providers.ollama_settings import DEFAULT_OLLAMA_BASE_URL, OllamaSettings
-from ostra.embedding.types import EmbeddingModelSpec, EmbeddingProviderName
+from ostra.types.cli import Choice, SetupContext, SetupDraft
+from ostra.types.embedding import EmbeddingModelSpec, EmbeddingProviderName
 
 SetupStep = Callable[[SetupContext], None]
 

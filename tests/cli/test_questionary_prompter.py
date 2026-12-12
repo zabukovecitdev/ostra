@@ -4,8 +4,9 @@ import pytest
 from prompt_toolkit.input import PipeInput, create_pipe_input
 from prompt_toolkit.output import DummyOutput
 
-from ostra.cli.init.prompter import Choice, SetupCancelled
+from ostra.cli.init.prompter import SetupCancelled
 from ostra.cli.init.questionary_prompter import QuestionaryPrompter
+from ostra.types.cli import Choice
 
 DOWN = "\x1b[B"
 """The key sequence of the down arrow."""

@@ -4,7 +4,7 @@ from collections.abc import Iterator
 
 from ostra.ingestion.pipeline import IngestionPipeline
 from ostra.ingestion.sources.base import DocumentSource
-from ostra.ingestion.types import Document
+from ostra.types.ingestion import Document
 
 DEFAULT_QUEUE_SIZE = 8
 """Documents that the reading thread may queue before it waits for the pipeline."""

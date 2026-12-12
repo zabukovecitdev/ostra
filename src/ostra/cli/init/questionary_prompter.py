@@ -4,7 +4,8 @@ import questionary
 from prompt_toolkit.input import Input
 from prompt_toolkit.output import Output
 
-from ostra.cli.init.prompter import Choice, Prompter, SetupCancelled, Validator
+from ostra.cli.init.prompter import Prompter, SetupCancelled, Validator
+from ostra.types.cli import Choice
 
 
 class QuestionaryPrompter(Prompter):

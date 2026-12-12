@@ -10,8 +10,8 @@ from evals.code_version import CodeVersion
 from evals.dataset import dataset_fingerprint
 from evals.runner import RunOutput, parse_label, resolve_run_directory, result_name, run_evals
 from ostra.config.app_config import AppConfig
-from ostra.embedding.model import EmbeddingModel
 from ostra.embedding.providers.base import EmbeddingProvider
+from ostra.types.embedding import EmbeddingModel
 
 KEYWORDS = ("bees", "rivers", "stars", "ships")
 """The words that the keyword embedding provider gives a dimension each."""

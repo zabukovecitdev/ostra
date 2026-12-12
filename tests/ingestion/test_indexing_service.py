@@ -5,9 +5,9 @@ from conftest import make_fake_model
 
 from ostra.ingestion.indexing import run_indexing
 from ostra.ingestion.sources.base import DocumentSource
-from ostra.ingestion.types import Document
 from ostra.storage.base import ChunkWriteIndex
-from ostra.storage.types import DocumentRecord, EmbeddedChunk
+from ostra.types.ingestion import Document
+from ostra.types.storage import DocumentRecord, EmbeddedChunk
 
 
 class ListSource(DocumentSource):

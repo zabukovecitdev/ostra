@@ -1,25 +1,10 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
 
 from ostra.config.app_config import AppConfig
 from ostra.embedding.factory import build_embedding_model
-from ostra.embedding.model import EmbeddingModel
-from ostra.storage.base import ModelIndex
 from ostra.storage.sqlite.repository import SqliteChunkStore
-
-
-@dataclass(frozen=True)
-class IndexSession:
-    """The embedding model and the index of its chunks, while the database is open.
-
-    Attributes:
-        embedding_model: The embedding model of the configured settings.
-        model_index: The stored index of the chunks of that model.
-    """
-
-    embedding_model: EmbeddingModel
-    model_index: ModelIndex
+from ostra.types.storage import IndexSession
 
 
 @contextmanager

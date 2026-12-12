@@ -4,9 +4,9 @@ from test_near_duplicate_detector import EDITED_TEXT, TEXT, UNRELATED_TEXT
 from ostra.ingestion.chunking import TextChunker
 from ostra.ingestion.indexing import build_detector
 from ostra.ingestion.pipeline import IngestionPipeline
-from ostra.ingestion.types import Document, NearDuplicateChunk
 from ostra.storage.sqlite.repository import SqliteChunkStore, SqliteModelIndex
-from ostra.storage.types import DocumentRecord
+from ostra.types.ingestion import Document, NearDuplicateChunk
+from ostra.types.storage import DocumentRecord
 from ostra.utils.hashing import hash_text
 
 

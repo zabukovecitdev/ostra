@@ -1,7 +1,7 @@
 from collections.abc import Iterator, Set
 
 from ostra.ingestion.sources.base import DocumentSource
-from ostra.ingestion.types import Document
+from ostra.types.ingestion import Document
 
 
 class SelectedDocumentsSource(DocumentSource):

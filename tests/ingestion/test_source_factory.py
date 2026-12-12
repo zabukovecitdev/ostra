@@ -5,7 +5,7 @@ import pytest
 from ostra.config.app_config import AppConfig
 from ostra.ingestion.sources import factory as source_factory
 from ostra.ingestion.sources.factory import build_sources
-from ostra.storage.types import DocumentRecord
+from ostra.types.storage import DocumentRecord
 
 
 def test_build_sources__no_directories_given__uses_configured_folders(tmp_path: Path) -> None:

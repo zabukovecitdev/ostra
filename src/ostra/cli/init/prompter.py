@@ -1,25 +1,11 @@
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+
+from ostra.types.cli import Choice
 
 Validator = Callable[[str], str | None]
 """A validator returns an error message for an answer it rejects, or None for an answer it accepts."""
 IntegerValidator = Callable[[int], str | None]
-
-
-@dataclass(frozen=True)
-class Choice:
-    """One option of a select question.
-
-    Attributes:
-        title: The text of the option that the user sees.
-        value: The answer that the question returns when the user picks the option.
-        description: An optional explanation shown below the options while the option is selected. Empty shows none.
-    """
-
-    title: str
-    value: str
-    description: str = ""
 
 
 class Prompter(ABC):

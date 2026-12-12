@@ -9,7 +9,7 @@ from rich.table import Column
 from rich.text import Text
 
 from ostra.ingestion.sources.base import DocumentSource
-from ostra.ingestion.types import NearDuplicateChunk, ProcessedDocument
+from ostra.types.ingestion import NearDuplicateChunk, ProcessedDocument
 
 PREVIEW_CHARACTERS = 60
 """The number of characters of a skipped chunk that its line shows."""

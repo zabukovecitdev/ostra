@@ -1,10 +1,14 @@
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from ostra.cli.init.prompter import Prompter
 from ostra.config.app_config import AppConfig, FileConfig
-from ostra.embedding.providers.ollama_check import OllamaStatus, check_ollama
+from ostra.embedding.providers.ollama_check import check_ollama
+
+if TYPE_CHECKING:
+    from ostra.cli.init.prompter import Prompter
+    from ostra.types.embedding import OllamaStatus
 
 MODEL_CHANGE = "model"
 """The name of the embedding model setting in the list of index changes. A new model needs a new index."""
@@ -19,6 +23,19 @@ INDEX_SETTING_NAMES = {
 """The settings that decide what the index holds, with the name the user sees. A change to one of them needs a run of
 ostra index. The Ollama address is not one of them: another server with the same model makes the same vectors.
 """
+
+
+@dataclass(frozen=True)
+class SearchOutputOptions:
+    """Hold how the search results are printed.
+
+    Attributes:
+        full_text: Print the whole text of each chunk instead of its first characters.
+        as_json: Print the results as JSON instead of text.
+    """
+
+    full_text: bool = False
+    as_json: bool = False
 
 
 @dataclass
@@ -137,6 +154,39 @@ class SetupContext:
     def index_changes(self) -> tuple[str, ...]:
         """Name the answers so far that need a run of ostra index."""
         return index_changes(self.starting or self.draft, self.draft)
+
+
+@dataclass(frozen=True)
+class SetupResult:
+    """The saved settings and what the user must do so that the index follows them.
+
+    Attributes:
+        config: The saved settings.
+        index_changes: The names of the changed settings that need a run of ostra index, such as model or chunk size.
+    """
+
+    config: AppConfig
+    index_changes: tuple[str, ...]
+
+    @property
+    def model_changed(self) -> bool:
+        """Tell whether the model changed, so that searches find nothing until the new index is filled."""
+        return MODEL_CHANGE in self.index_changes
+
+
+@dataclass(frozen=True)
+class Choice:
+    """One option of a select question.
+
+    Attributes:
+        title: The text of the option that the user sees.
+        value: The answer that the question returns when the user picks the option.
+        description: An optional explanation shown below the options while the option is selected. Empty shows none.
+    """
+
+    title: str
+    value: str
+    description: str = ""
 
 
 def index_changes(before: SetupDraft, after: SetupDraft) -> tuple[str, ...]:

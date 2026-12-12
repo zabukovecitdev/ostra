@@ -1,5 +1,3 @@
-from dataclasses import dataclass
-
 import httpx
 from ollama import Client, ResponseError
 
@@ -8,25 +6,10 @@ from ostra.embedding.catalog import get_model_spec
 from ostra.embedding.errors import OllamaModelMissingError, OllamaUnavailableError
 from ostra.embedding.factory import ollama_base_url
 from ostra.embedding.providers.ollama import DEFAULT_TAG, pull_command
-from ostra.embedding.types import EmbeddingProviderName
+from ostra.types.embedding import EmbeddingProviderName, OllamaStatus
 
 CONNECT_TIMEOUT_SECONDS = 5.0
 """Seconds that the setup waits for the Ollama server to answer."""
-
-
-@dataclass(frozen=True)
-class OllamaStatus:
-    """What an Ollama server reported about itself and one model.
-
-    Attributes:
-        reachable: Whether the server answered.
-        model_present: Whether the server has the model.
-        error: Why the server could not be reached. Empty when it answered.
-    """
-
-    reachable: bool
-    model_present: bool = False
-    error: str = ""
 
 
 def check_ollama(base_url: str, provider_model: str) -> OllamaStatus:

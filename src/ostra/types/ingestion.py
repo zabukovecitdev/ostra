@@ -60,3 +60,18 @@ class NearDuplicateChunk:
     text: str
     matched_document_id: str
     similarity: float
+
+
+@dataclass(frozen=True)
+class SignatureMatch:
+    """Name the stored chunk that a signature matches, and how similar the two chunks are.
+
+    Attributes:
+        document_id: The ID of the document of the matched chunk.
+        digest: The digest of the matched chunk.
+        similarity: The estimated Jaccard similarity of the two chunks, from 0 to 1.
+    """
+
+    document_id: str
+    digest: str
+    similarity: float

@@ -4,7 +4,7 @@ from pathlib import Path
 from fastembed import TextEmbedding
 
 from ostra.embedding.providers.base import EmbeddingProvider
-from ostra.embedding.types import EmbeddingModelSpec
+from ostra.types.embedding import EmbeddingModelSpec
 
 logger = logging.getLogger(__name__)
 

@@ -3,13 +3,13 @@ from pathlib import Path
 
 from conftest import TEST_SPEC
 
-from ostra.embedding.types import Vector
 from ostra.ingestion.cleanup import remove_missing_documents
 from ostra.ingestion.sources.base import DocumentSource
 from ostra.ingestion.sources.file_system_source import FileSystemSource
-from ostra.ingestion.types import Document
 from ostra.storage.sqlite.repository import SqliteModelIndex
-from ostra.storage.types import DocumentRecord, EmbeddedChunk
+from ostra.types.embedding import Vector
+from ostra.types.ingestion import Document
+from ostra.types.storage import DocumentRecord, EmbeddedChunk
 
 
 def store_file(index: SqliteModelIndex, path: Path) -> None:

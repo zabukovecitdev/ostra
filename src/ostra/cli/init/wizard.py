@@ -1,34 +1,15 @@
 import os
 from collections.abc import Sequence
-from dataclasses import dataclass
 from pathlib import Path
 
-from ostra.cli.init.draft import MODEL_CHANGE, SetupContext, SetupDraft, SetupServices
 from ostra.cli.init.prompter import Prompter, SetupCancelled
 from ostra.cli.init.steps import SETUP_STEPS, SetupStep
 from ostra.config.app_config import AppConfig, FileConfig
 from ostra.config.config_file import read_config_file, save_config
+from ostra.types.cli import SetupContext, SetupDraft, SetupResult, SetupServices
 
 ENVIRONMENT_PREFIX = "OSTRA_"
 """Prefix of the environment variables that override the settings of the config file."""
-
-
-@dataclass(frozen=True)
-class SetupResult:
-    """The saved settings and what the user must do so that the index follows them.
-
-    Attributes:
-        config: The saved settings.
-        index_changes: The names of the changed settings that need a run of ostra index, such as model or chunk size.
-    """
-
-    config: AppConfig
-    index_changes: tuple[str, ...]
-
-    @property
-    def model_changed(self) -> bool:
-        """Tell whether the model changed, so that searches find nothing until the new index is filled."""
-        return MODEL_CHANGE in self.index_changes
 
 
 def run_setup(

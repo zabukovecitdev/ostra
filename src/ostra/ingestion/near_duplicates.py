@@ -1,12 +1,13 @@
 from collections import defaultdict
 from collections.abc import Iterable, Set
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import numpy as np
 
 from ostra.config.defaults import DEFAULT_NEAR_DUPLICATE_THRESHOLD
-from ostra.storage.types import SignatureRecord
+from ostra.types.ingestion import SignatureMatch
+from ostra.types.storage import SignatureRecord
 
 if TYPE_CHECKING:
     from datasketch import MinHash
@@ -167,21 +168,6 @@ class NearDuplicateDetector:
             return None
 
         return self.signature(record.text)
-
-
-@dataclass(frozen=True)
-class SignatureMatch:
-    """Name the stored chunk that a signature matches, and how similar the two chunks are.
-
-    Attributes:
-        document_id: The ID of the document of the matched chunk.
-        digest: The digest of the matched chunk.
-        similarity: The estimated Jaccard similarity of the two chunks, from 0 to 1.
-    """
-
-    document_id: str
-    digest: str
-    similarity: float
 
 
 def signature_to_bytes(signature: MinHash) -> bytes:
