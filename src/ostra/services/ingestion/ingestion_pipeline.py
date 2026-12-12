@@ -202,6 +202,12 @@ class _Chunk:
     """Hold the first position, the digest, the text and the MinHash signature of a chunk of the processed document.
 
     The signature is None when near-duplicate detection is off.
+
+    Attributes:
+        number: The 1-based position of the first chunk of the document with this text.
+        digest: The SHA-256 digest of the chunk text.
+        text: The text of the chunk.
+        signature: The MinHash signature of the chunk, or None when near-duplicate detection is off.
     """
 
     number: int

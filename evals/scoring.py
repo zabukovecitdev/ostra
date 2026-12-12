@@ -13,11 +13,14 @@ class TaskResult:
     """Hold the outcome of one task.
 
     Attributes:
+        id: The ID of the task.
+        question: The question of the task.
+        expected: The file or files that answer the question.
         seconds: The time of the search: embedding the question plus the vector search.
         first_result: The document of the nearest chunk, or None when the search found nothing.
         first_distance: The cosine distance of the nearest chunk.
-        expected_rank: The position of the expected document among the found documents, from 1, or None when it
-            was not found. With several expected documents, the position of the best-ranked of them.
+        expected_rank: The position of the expected document among the found documents, from 1, or None when it was not
+            found. With several expected documents, the position of the best-ranked of them.
         top_documents: The first five documents.
         group: The group of the task, such as sl-en, or None when the task has no group.
     """

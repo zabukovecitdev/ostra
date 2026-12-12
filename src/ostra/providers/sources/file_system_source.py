@@ -10,6 +10,7 @@ from ostra.providers.sources.file_readers import FILE_READERS
 logger = logging.getLogger(__name__)
 
 SOURCE_NAME = "filesystem"
+"""Source name of the documents that this source reads from files."""
 
 
 class FileSystemSource(DocumentSource):

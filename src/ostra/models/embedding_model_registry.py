@@ -52,6 +52,7 @@ chunk size default is the same as for mxbai-embed-large, so that the results of 
 EMBEDDING_MODELS: Mapping[str, EmbeddingModelSpec] = MappingProxyType(
     {spec.model_id: spec for spec in (POTION_MULTILINGUAL_128M, MXBAI_EMBED_LARGE, BGE_M3)}
 )
+"""The supported embedding models, by model ID."""
 
 
 def get_model_spec(model_id: str) -> EmbeddingModelSpec:

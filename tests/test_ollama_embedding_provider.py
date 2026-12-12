@@ -16,6 +16,7 @@ from ostra.providers.embeddings.embedding_provider import EmbeddingProvider
 from ostra.providers.embeddings.ollama_embedding_provider import OllamaEmbeddingProvider
 
 SPEC = make_spec("test-model", 3, query_prefix="query: ", document_prefix="doc: ")
+"""An Ollama model with 3 dimensions and query and document prefixes."""
 
 
 @pytest.fixture
@@ -31,7 +32,13 @@ def fake_server() -> Iterator[HTTPServer]:
 
 
 class FakeOllamaHandler(BaseHTTPRequestHandler):
-    """Answer embed requests with a fixed response and remember the last request body."""
+    """Answer embed requests with a fixed response and remember the last request body.
+
+    Attributes:
+        response_body: The JSON body of each response.
+        last_request: The JSON body of the last request.
+        status: The HTTP status of each response.
+    """
 
     response_body: dict = {}
     last_request: dict = {}

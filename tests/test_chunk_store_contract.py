@@ -14,6 +14,7 @@ from ostra.repositories.sqlite.sqlite_chunk_store import SqliteChunkStore
 from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
 
 OTHER_SPEC = make_spec("other-model", 3)
+"""A second embedding model with 3 dimensions, whose index must stay apart from the one of TEST_SPEC."""
 
 
 def chunk(digest: str, text: str = "chunk text", position: int = 0) -> EmbeddedChunk:

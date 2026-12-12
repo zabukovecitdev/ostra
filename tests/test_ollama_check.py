@@ -11,7 +11,13 @@ from ostra.services.setup.ollama_check import check_ollama, require_ollama_model
 
 
 class FakeClient:
-    """Stand in for the Ollama client and return a fixed model list, or raise an error."""
+    """Stand in for the Ollama client and return a fixed model list, or raise an error.
+
+    Attributes:
+        models: The model names that list returns.
+        error: The error that list raises, or None to return the models.
+        hosts: The address of each client that was created.
+    """
 
     models: list[str] = []
     error: Exception | None = None

@@ -21,7 +21,11 @@ class FakeLauncher:
 
 
 class FakePopen:
-    """Stand in for subprocess.Popen and remember the command and its options."""
+    """Stand in for subprocess.Popen and remember the command and its options.
+
+    Attributes:
+        calls: The command and the keyword arguments of each process that was started.
+    """
 
     calls: list[tuple[list[str], dict[str, object]]] = []
     waits = 0

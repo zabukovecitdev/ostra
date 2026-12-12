@@ -14,10 +14,15 @@ from ostra.providers.embeddings.embedding_provider import EmbeddingProvider
 from ostra.services.embedding.embedding_model import EmbeddingModel
 
 KEYWORDS = ("bees", "rivers", "stars", "ships")
+"""The words that the keyword embedding provider gives a dimension each."""
 KEYWORD_SPEC = make_spec("keyword-model", len(KEYWORDS))
+"""The embedding model of the keyword provider, with one dimension per keyword."""
 FIXED_SYSTEM = CodeVersion(commit="abc123", branch="main", uncommitted_changes=False)
+"""The code version recorded in a run, fixed so that the output is predictable."""
 STARTED = datetime(2026, 11, 26, 23, 12, 45, tzinfo=UTC)
+"""The start time of a run in the result name tests."""
 COMMIT = "b7d489ac643be82a63e8f89feb0d82b6dfd5a7d3"
+"""A full commit hash, which the result name shortens to 12 characters."""
 
 
 @pytest.fixture

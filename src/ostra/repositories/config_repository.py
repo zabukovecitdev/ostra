@@ -13,6 +13,7 @@ from ostra.utils.owner_only import ensure_owner_only_directory, open_owner_only_
 LEGACY_CONFIG_PATH = Path.home() / "ostra" / "config.json"
 """Earlier versions kept the config file here. An existing file at this path stays in use."""
 DEFAULT_CONFIG_PATH = user_config_path(APP_NAME) / "config.json"
+"""Location of the config file in the user config folder of the application."""
 
 logger = logging.getLogger(__name__)
 
@@ -99,6 +100,29 @@ def read_config_file(config_path: Path) -> AppConfig | None:
         raise ValueError(f"Config file has invalid settings. Path={config_path}\n{error}") from error
 
 
+def add_directory(directory: Path, config_path: Path) -> bool:
+    """Add a folder to the directories list of the config file and keep the other settings of the file.
+
+    Read the file without the OSTRA_ environment variables, so that a temporary variable is not written into it.
+
+    Args:
+        directory: The folder to add. Nothing changes when the list already has it.
+        config_path: Location of the JSON config file.
+
+    Returns:
+        True when the folder was added, False when the list already had it.
+
+    Raises:
+        ValueError: When the config file does not contain a valid JSON object or when a setting is not valid.
+    """
+    config = read_config_file(config_path) or AppConfig.model_construct()
+    if directory in config.directories:
+        return False
+
+    save_config(config.model_copy(update={"directories": [*config.directories, directory]}), config_path)
+    return True
+
+
 def _read_config_text(config_path: Path) -> str:
     """Read the text of the config file and check that it holds a JSON object.
 
@@ -121,29 +145,6 @@ def _read_config_text(config_path: Path) -> str:
         raise ValueError(f"Config file must contain a JSON object. Path={config_path}")
 
     return text
-
-
-def add_directory(directory: Path, config_path: Path) -> bool:
-    """Add a folder to the directories list of the config file and keep the other settings of the file.
-
-    Read the file without the OSTRA_ environment variables, so that a temporary variable is not written into it.
-
-    Args:
-        directory: The folder to add. Nothing changes when the list already has it.
-        config_path: Location of the JSON config file.
-
-    Returns:
-        True when the folder was added, False when the list already had it.
-
-    Raises:
-        ValueError: When the config file does not contain a valid JSON object or when a setting is not valid.
-    """
-    config = read_config_file(config_path) or AppConfig.model_construct()
-    if directory in config.directories:
-        return False
-
-    save_config(config.model_copy(update={"directories": [*config.directories, directory]}), config_path)
-    return True
 
 
 def _write_default_config(config_path: Path) -> None:

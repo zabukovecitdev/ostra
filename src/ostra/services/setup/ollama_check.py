@@ -12,11 +12,18 @@ from ostra.providers.embeddings.ollama_embedding_provider import DEFAULT_TAG, pu
 from ostra.services.embedding.embedding_model_factory import ollama_base_url
 
 CONNECT_TIMEOUT_SECONDS = 5.0
+"""Seconds that the setup waits for the Ollama server to answer."""
 
 
 @dataclass(frozen=True)
 class OllamaStatus:
-    """What an Ollama server reported about itself and one model."""
+    """What an Ollama server reported about itself and one model.
+
+    Attributes:
+        reachable: Whether the server answered.
+        model_present: Whether the server has the model.
+        error: Why the server could not be reached. Empty when it answered.
+    """
 
     reachable: bool
     model_present: bool = False

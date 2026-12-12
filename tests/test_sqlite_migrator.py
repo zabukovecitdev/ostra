@@ -12,6 +12,7 @@ from ostra.repositories.sqlite.sqlite_database import SqliteDatabase
 from ostra.repositories.sqlite.sqlite_migrator import SqliteMigrator
 
 LOGGER_NAME = "ostra.repositories.sqlite.sqlite_migrator"
+"""Name of the logger of the SQLite migrator module."""
 
 
 def test_migrate__new_database__creates_documents_table_with_expected_columns(tmp_path: Path) -> None:

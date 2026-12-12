@@ -9,7 +9,9 @@ import sqlite_vec
 from ostra.repositories.sqlite.sqlite_database import SqliteDatabase
 
 LOGGER_NAME = "ostra.repositories.sqlite.sqlite_database"
+"""Name of the logger of the SQLite database module."""
 POSIX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission modes do not apply on Windows")
+"""Skip a test on Windows, where POSIX permission modes do not apply."""
 
 
 def test_ensure_database__database_missing__creates_file_in_missing_directory(tmp_path: Path) -> None:

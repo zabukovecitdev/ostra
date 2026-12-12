@@ -28,6 +28,7 @@ ARTICLES = [
         "category": "science",
     },
 ]
+"""Two articles of a small MultiHop-RAG corpus, one title with HTML entities."""
 QUESTIONS = [
     {
         "query": "What rose and what shines,\n\nas reported by The Verge and TechCrunch?",
@@ -37,6 +38,7 @@ QUESTIONS = [
     },
     {"query": "Who won?", "answer": "Insufficient information.", "question_type": "null_query", "evidence_list": []},
 ]
+"""Questions about the articles of ARTICLES, in the form of the MultiHop-RAG question file."""
 
 
 class FakeServer:

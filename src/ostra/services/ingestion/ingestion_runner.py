@@ -7,7 +7,9 @@ from ostra.providers.sources.document_source import DocumentSource
 from ostra.services.ingestion.ingestion_pipeline import IngestionPipeline
 
 DEFAULT_QUEUE_SIZE = 8
+"""Documents that the reading thread may queue before it waits for the pipeline."""
 PUT_TIMEOUT_SECONDS = 0.1
+"""Seconds that the reading thread waits for room in the queue before it checks again whether to stop."""
 
 
 def run_ingestion(source: DocumentSource, pipeline: IngestionPipeline, queue_size: int = DEFAULT_QUEUE_SIZE) -> int:
