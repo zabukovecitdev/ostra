@@ -112,6 +112,53 @@ def test_model_index__dimensions_not_multiple_of_8__creates_no_binary_column(tmp
     assert columns == ["rowid", "embedding"]
 
 
+def test_search__binary_search__reranks_candidates_by_cosine_distance(tmp_path: Path) -> None:
+    """Return the candidates of the binary search nearest first, with the cosine distance of the full vectors."""
+    with SqliteChunkStore.open(tmp_path / "ostra.db") as store:
+        index = store.model_index(make_spec("bits", 8), create=True)
+        save_chunk(index, _bits_vector(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0), digest="same")
+        save_chunk(index, _bits_vector(1.0, 0.5, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1), digest="close")
+        save_chunk(index, _bits_vector(-1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0), digest="opposite")
+        query = _bits_vector(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
+
+        binary = index.search(query, limit=3)
+        full = index.search(query, limit=3, binary_search=False)
+
+    assert [match.digest for match in binary] == ["same", "close", "opposite"]
+    assert [match.distance for match in binary] == pytest.approx([match.distance for match in full])
+
+
+def test_search__binary_search__returns_only_the_candidates_of_the_binary_column(tmp_path: Path) -> None:
+    """Miss a chunk that is close by the full vector but outside the 20 binary candidates, unless the flag is off."""
+    with SqliteChunkStore.open(tmp_path / "ostra.db") as store:
+        index = store.model_index(make_spec("bits", 8), create=True)
+        for number in range(20):
+            save_chunk(
+                index, _bits_vector(0.1, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 + number / 100), f"same-signs-{number}"
+            )
+
+        save_chunk(index, _bits_vector(10.0, -0.1, -0.1, -0.1, -0.1, -0.1, -0.1, -0.1), digest="other-signs")
+        query = _bits_vector(10.0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1)
+
+        binary = index.search(query, limit=1)
+        full = index.search(query, limit=1, binary_search=False)
+
+    assert binary[0].digest.startswith("same-signs-")
+    assert full[0].digest == "other-signs"
+
+
+def test_search__limit_above_candidates__returns_limit_chunks(tmp_path: Path) -> None:
+    """Take as many binary candidates as the limit when it is above 20."""
+    with SqliteChunkStore.open(tmp_path / "ostra.db") as store:
+        index = store.model_index(make_spec("bits", 8), create=True)
+        for number in range(25):
+            save_chunk(index, _bits_vector(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 + number / 100), f"chunk-{number}")
+
+        matches = index.search(_bits_vector(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0), limit=25)
+
+    assert len(matches) == 25
+
+
 def _vectors_table(store: SqliteChunkStore, model_id: str) -> str:
     """Return the name of the vector table of a model from the registry."""
     return (
@@ -126,3 +173,8 @@ def _tables(store: SqliteChunkStore, model_id: str) -> tuple[str, str]:
         .execute("SELECT chunks_table, vectors_table FROM model_indexes WHERE model_id = ?", (model_id,))
         .fetchone()
     )
+
+
+def _bits_vector(*values: float) -> Vector:
+    """Return a vector of the 8-dimension test model "bits"."""
+    return Vector(model_id="bits", values=values)

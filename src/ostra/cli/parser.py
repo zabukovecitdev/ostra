@@ -122,6 +122,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Hide chunks with a larger cosine distance. Distance runs from 0 (same direction) to 2 (opposite).",
     )
     search.add_argument(
+        "--binary-search",
+        action=argparse.BooleanOptionalAction,
+        help="Take 20 candidates by the binary quantized vectors, then rerank them by the full vectors. "
+        "--no-binary-search compares the query with every full vector. By default the binary_search setting applies.",
+    )
+    search.add_argument(
         "--full",
         action="store_true",
         help="Print the whole text of each chunk. By default the text is shortened.",

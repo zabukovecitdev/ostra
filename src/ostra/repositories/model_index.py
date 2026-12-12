@@ -39,12 +39,14 @@ class ChunkSearchIndex(ABC):
     """Define what the search needs from the index of an embedding model."""
 
     @abstractmethod
-    def search(self, query: Vector, limit: int) -> list[ChunkMatch]:
+    def search(self, query: Vector, limit: int, binary_search: bool = True) -> list[ChunkMatch]:
         """Return the stored chunks that are closest to a query vector.
 
         Args:
             query: The embedding vector of the query.
             limit: The number of chunks to return.
+            binary_search: Take the candidates by the binary quantized vectors first, then rerank them by the full
+                vectors. False compares the query with every full vector.
 
         Returns:
             The closest chunks, nearest first. Each match has a cosine distance, where 0 means the same direction.

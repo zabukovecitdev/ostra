@@ -33,6 +33,8 @@ class AppConfig(BaseSettings):
         near_duplicate_detection: Skip a new chunk that is almost the same as a stored chunk of another document.
         near_duplicate_threshold: The lowest estimated Jaccard similarity of the 3-word shingles that counts as a
             near-duplicate.
+        binary_search: Search by the binary quantized vectors first, then rerank the candidates by the full vectors.
+            False compares the query with every full vector. The --no-binary-search option turns it off for one run.
     """
 
     model_config = SettingsConfigDict(env_prefix="OSTRA_", frozen=True, extra="ignore")
@@ -46,6 +48,7 @@ class AppConfig(BaseSettings):
     ollama_base_url: str | None = None
     near_duplicate_detection: bool = True
     near_duplicate_threshold: float = DEFAULT_NEAR_DUPLICATE_THRESHOLD
+    binary_search: bool = True
 
     @classmethod
     def settings_customise_sources(

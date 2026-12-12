@@ -13,6 +13,15 @@ def testbuild_parser__database_option__parsed_for_every_command() -> None:
         assert parser.parse_args([*command, "--database", "x.db"]).database == Path("x.db")
 
 
+def test_build_parser__binary_search_option__parsed_as_on_off_or_unset() -> None:
+    """Leave --binary-search unset by default, so that the setting applies, and accept both forms."""
+    parser = build_parser()
+
+    assert parser.parse_args(["search", "q"]).binary_search is None
+    assert parser.parse_args(["search", "q", "--binary-search"]).binary_search is True
+    assert parser.parse_args(["search", "q", "--no-binary-search"]).binary_search is False
+
+
 def test_apply_database_override__path_given__replaces_configured_path(tmp_path: Path) -> None:
     """Use the database of the option instead of the configured one."""
     config = AppConfig(database_path=tmp_path / "config.db")
