@@ -48,7 +48,7 @@ The changes of each version, and how to remove `ostra-daemon` from an earlier ve
 - **Local embeddings with no setup.** The default model, `potion-multilingual-128m`, runs inside ostra on the CPU and supports more than 100 languages. It needs no GPU and no server. Switch to [Ollama](https://ollama.com) with `mxbai-embed-large` or `bge-m3` for larger models.
 - **One index for each model.** Vectors of two models never mix, so you can compare models on the same files.
 - **Vector search** with cosine distance, from the command line, with plain text or JSON output.
-- **SQLite storage with `sqlite-vec`.** One database holds an index for each embedding model, with versioned migrations.
+- **SQLite storage with `sqlite-vec`.** Each embedding model has its own database file, with versioned migrations. A file holds a `chunks` table, with the source and title of each file on its chunks, and a `vec0` `vectors` table with the full and the binary quantized vector of each chunk.
 - **Owner-only file permissions** on the database, the config file and their folders. Linux and macOS apply these modes. On Windows they have no effect.
 
 ## How it works
@@ -144,12 +144,12 @@ The config file is `config.json` in your user config folder, for example `~/.con
 
 | Key | Default | Meaning |
 |---|---|---|
-| `database_path` | `ostra.db` in your user data folder, for example `~/.local/share/ostra/ostra.db` on Linux | SQLite database. |
+| `database_path` | `ostra.db` in your user data folder, for example `~/.local/share/ostra/ostra.db` on Linux | Where the SQLite databases go. Each model has its own file next to this path, named after it and the model, such as `ostra-potion-multilingual-128m.db`. The path itself is not created. |
 | `directories` | none | Folders to process. Add at least one before the first run. The top-level `.txt`, `.md`, `.csv` and `.pdf` files are read, and the subfolders too when `recursive` is set. |
 | `recursive` | `false` | Read the files in the subfolders of each folder too. Hidden subfolders, such as `.git`, are skipped. `ostra index --recursive` and `--no-recursive` override it for one run. |
 | `chunk_size_tokens` | not set | Tokens per chunk. When not set, the default of the embedding model applies: 128 for `potion-multilingual-128m`, 510 for `mxbai-embed-large` and `bge-m3`. After a change, run `ostra index` to chunk the files again. The value must fit the model input after its special tokens. |
 | `chunk_overlap_tokens` | `50` | Tokens shared by consecutive chunks |
-| `embedding_model` | `potion-multilingual-128m` | The embedding model. The model decides where it runs; see the table below. Each model has its own index in the database. `ostra index --model ID` and `ostra search --model ID` override it for one run. |
+| `embedding_model` | `potion-multilingual-128m` | The embedding model. The model decides where it runs; see the table below. Each model has its own database file. `ostra index --model ID` and `ostra search --model ID` override it for one run. |
 | `ollama_base_url` | not set | Address of the Ollama server, for example `http://192.168.1.20:11434`. It wins over `OLLAMA_BASE_URL`. The text of your files is sent to this server. Only the Ollama models use it. |
 | `near_duplicate_detection` | `true` | Skip a new chunk that is almost the same as a stored chunk of another file. See [Near-duplicate chunks](#near-duplicate-chunks). |
 | `near_duplicate_threshold` | `0.85` | The lowest estimated similarity, above 0 and at most 1, that counts as a near-duplicate. A higher value skips fewer chunks. |
@@ -180,7 +180,7 @@ The similarity is the Jaccard similarity of the sets of 3-word shingles of the t
 
 - Nothing is stored for a skipped chunk, so each run checks it again and prints it again. When the file of the matched chunk is deleted or moved, the run removes it and then indexes the skipped file again, so it is stored in the same run. When the matched chunk is only changed, the skipped chunk is stored on the next run.
 - The chunks of the same file are not compared with each other. An edited chunk replaces its old version.
-- The signature of each stored chunk is kept in the database (512 bytes per chunk), so a run does not compute it again. Chunks from an earlier version get their signature on the first run.
+- The signature of each stored chunk is kept in the database (512 bytes per chunk), so a run does not compute it again.
 - Only new chunks are checked. Copies that were stored before are removed by `ostra index --reindex`.
 
 ## Usage
@@ -203,7 +203,7 @@ The similarity is the Jaccard similarity of the sets of 3-word shingles of the t
 | `ostra search "query" --json` | Print the chunks as a JSON list with the full text |
 | `ostra status` | Show the config file, the folders (marking missing ones), the indexed files and chunks of each model (the current model first), how many files in the folders are indexed, new or gone, the database size and whether the Ollama server answers and has the model. Changes nothing |
 | `ostra status --json` | Print the same overview as JSON, for scripts |
-| `ostra index --database PATH` / `ostra search "query" --database PATH` | Use another SQLite database file for one run instead of `database_path` from the config |
+| `ostra index --database PATH` / `ostra search "query" --database PATH` | Use another database path for one run instead of `database_path` from the config. The model's file goes next to it |
 
 Run `ostra --help` or `ostra index --help` for the full list of options.
 

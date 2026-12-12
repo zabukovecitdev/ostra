@@ -75,28 +75,35 @@ def test_read_index_statistics__stored_files__counts_files_and_chunks(
 
     statistics = {stats.model_id: stats for stats in read_index_statistics(database_path)}
 
+    assert list(statistics) == ["test-model"]
     assert (statistics["test-model"].files, statistics["test-model"].chunks) == (2, 5)
     assert statistics["test-model"].last_indexed is not None
-    assert statistics["mxbai-embed-large"].chunks == 0
 
 
 def test_read_index_statistics__any_database__leaves_it_unchanged(index: SqliteModelIndex, database_path: Path) -> None:
     """Open the database read-only, so that reading changes no byte of it."""
     save_file(index, "a.txt", 1)
-    before = database_path.read_bytes()
+    model_database = database_path.with_name("ostra-test-model.db")
+    before = model_database.read_bytes()
 
     read_index_statistics(database_path)
 
-    assert database_path.read_bytes() == before
+    assert model_database.read_bytes() == before
 
 
-def test_read_index_statistics__database_without_index_registry__raises_sqlite_error(tmp_path: Path) -> None:
-    """Report a database that an older version wrote, instead of updating it."""
-    database_path = tmp_path / "old.db"
-    sqlite3.connect(database_path).close()
+def test_read_index_statistics__file_that_names_no_model__is_left_out(tmp_path: Path) -> None:
+    """Skip a file next to the database path that is not a model database, such as an empty one."""
+    sqlite3.connect(tmp_path / "ostra-unrelated.db").close()
+
+    assert read_index_statistics(tmp_path / "ostra.db") == []
+
+
+def test_read_index_statistics__damaged_database__raises_sqlite_error(tmp_path: Path) -> None:
+    """Report a model database that cannot be read, instead of skipping it."""
+    (tmp_path / "ostra-potion-multilingual-128m.db").write_text("not a database")
 
     with pytest.raises(sqlite3.Error):
-        read_index_statistics(database_path)
+        read_index_statistics(tmp_path / "ostra.db")
 
 
 def test_collect_status__no_database__reports_it_and_creates_none(tmp_path: Path) -> None:
@@ -149,7 +156,7 @@ def test_print_status__indexed_files__shows_counts_size_and_current_model(
 
     output = text_of(status_for(database_path), capsys)
 
-    assert f"Index       {database_path}, " in output
+    assert f"Index       {database_path.parent}, " in output
     assert re.search(r"potion-multilingual-128m +1 file +1,200 chunks +last indexed ", output)
     assert "UTC  (current)" in output
     assert "mxbai-embed-large" not in output
@@ -348,17 +355,13 @@ def test_collect_status__no_folders__counts_nothing_as_gone(
     assert coverage is not None and coverage.gone == 0
 
 
-def test_collect_status__invalid_table_name__reports_the_database_as_unreadable(tmp_path: Path) -> None:
-    """Report a damaged registry as unreadable instead of failing on it."""
-    database_path = tmp_path / "damaged.db"
-    with sqlite3.connect(database_path) as connection:
-        connection.execute("CREATE TABLE model_indexes (model_index_id INTEGER, model_id TEXT, chunks_table TEXT)")
-        connection.execute("INSERT INTO model_indexes VALUES (1, 'potion-multilingual-128m', 'chunks 1')")
-    connection.close()
+def test_collect_status__damaged_database__reports_it_as_unreadable(tmp_path: Path) -> None:
+    """Report a model database that cannot be read instead of failing on it."""
+    (tmp_path / "ostra-potion-multilingual-128m.db").write_text("not a database")
 
-    status = status_for(database_path)
+    status = status_for(tmp_path / "ostra.db")
 
-    assert status.index.error is not None and "plain identifier" in status.index.error
+    assert status.index.error is not None
     assert status.coverage is None
 
 
@@ -377,7 +380,8 @@ def test_collect_status__log_file_disappears__counts_it_as_empty(
 
     status = status_for(database_path)
 
-    remaining = [database_path, database_path.with_name(database_path.name + "-shm")]
+    model_database = database_path.with_name("ostra-potion-multilingual-128m.db")
+    remaining = [model_database, model_database.with_name(model_database.name + "-shm")]
     assert status.index.database_bytes == sum(original_stat(path).st_size for path in remaining if path.exists())
 
 

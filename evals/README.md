@@ -28,7 +28,7 @@ evals/
   runs/
     v1-baseline/
       config.json               the dataset name and the settings
-      ostra.db                  the database of the last run (written by the run, not committed)
+      ostra-<model>.db          the database of the last run (written by the run, not committed)
       results/                  the results of every run, one file each (written by the run)
         20261126T231245Z-v1-baseline-b7d489ac643b.json
 ```
@@ -70,7 +70,7 @@ Change one thing per run, so you know what moved the score.
 | `near_duplicate_threshold` | The lowest estimated similarity that counts as a near-duplicate | 0.85 |
 | `binary_search` | Take 20 candidates by the binary quantized vectors, then rerank them by the full vectors, as `ostra search` does. `false` compares each question with every full vector. The result records the setting | `true` |
 
-A run always uses its own `ostra.db` and its dataset's `data/`, so it never touches your own index, even when
+A run always uses its own `ostra-<model>.db` and its dataset's `data/`, so it never touches your own index, even when
 `OSTRA_` environment variables are set.
 
 ### tasks.json
@@ -98,7 +98,7 @@ it documents the task and is ready for answer-generation evals later. `group` is
 [1/7] Run v4-potion-wiki-v2: dataset wiki-v2, model potion-multilingual-128m
 [2/7] Read 30 questions
 [3/7] Loaded model potion-multilingual-128m
-[4/7] Created an empty database evals/runs/v4-potion-wiki-v2/ostra.db
+[4/7] Created an empty database evals/runs/v4-potion-wiki-v2/ostra-potion-multilingual-128m.db
 [5/7] Indexed 16 documents in 3.9 s, skipped 0 near-duplicate chunks
 [6/7] Asking 30 questions
       ok   rank= 1 0.002s  first=normans.txt  Which king signed the treaty of Saint-Clair-sur-Epte with Rollo?

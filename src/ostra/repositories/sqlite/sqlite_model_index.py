@@ -10,35 +10,28 @@ from ostra.models.embedded_chunk import EmbeddedChunk
 from ostra.models.signature_record import SignatureRecord
 from ostra.models.vector import Vector
 from ostra.repositories.model_index import ModelIndex
-from ostra.repositories.sqlite.table_name import checked_table_name
 
 BINARY_EMBEDDING_COLUMN = "embedding_binary"
-"""The bit column of a vector table that keeps the binary quantized vector of each chunk."""
+"""The bit column of the vectors table that keeps the binary quantized vector of each chunk."""
+
+MatchRow = tuple[str, str, str, str, str, float]
+"""A search result row: the document ID, source, title, digest, text and cosine distance of a chunk."""
 
 
 class SqliteModelIndex(ModelIndex):
-    """Keep the chunks of one embedding model in a chunk table and a vec0 vector table.
+    """Keep the chunks of one embedding model in the chunks table and the vec0 vectors table of its database.
 
-    The vector table uses the chunk ID of the chunk table as its row ID. The MinHash signature of a chunk is a
-    column of the chunk table, so it is deleted together with the chunk. When the vector table has a binary column,
-    each row also keeps the binary quantized vector of the chunk there.
+    Each chunk row also holds the source and the title of its document, so a document has no row of its own and is
+    gone when its last chunk is deleted. The vectors table uses the chunk ID as its row ID. The MinHash signature of
+    a chunk is a column of the chunks table, so it is deleted together with the chunk. When the dimensions are a
+    multiple of 8, each vectors row also keeps the binary quantized vector of the chunk.
     """
 
-    def __init__(
-        self,
-        connection: sqlite3.Connection,
-        model_id: str,
-        dimensions: int,
-        chunks_table: str,
-        vectors_table: str,
-        binary_column: bool = False,
-    ) -> None:
+    def __init__(self, connection: sqlite3.Connection, model_id: str, dimensions: int) -> None:
         self._connection = connection
         self._model_id = model_id
         self._dimensions = dimensions
-        self._chunks_table = chunks_table
-        self._vectors_table = vectors_table
-        self._binary_column = binary_column
+        self._binary_column = has_binary_column(dimensions)
 
     def search(self, query: Vector, limit: int, binary_search: bool = True) -> list[ChunkMatch]:
         """Return the stored chunks that are closest to a query vector.
@@ -76,18 +69,16 @@ class SqliteModelIndex(ModelIndex):
         Returns:
             The SHA-256 hex digests of the stored chunks.
         """
-        rows = self._connection.execute(
-            f"SELECT digest FROM {self._chunks_table} WHERE document_id = ?", (document_id,)
-        ).fetchall()
+        rows = self._connection.execute("SELECT digest FROM chunks WHERE document_id = ?", (document_id,)).fetchall()
         return {row[0] for row in rows}
 
     def save_document(
         self, document: DocumentRecord, new_chunks: Iterable[EmbeddedChunk], current_digests: Set[str]
     ) -> None:
-        """Save a document and its new chunks, then delete the chunks that the document no longer has.
+        """Save the new chunks of a document, then delete the chunks that the document no longer has.
 
-        Commit after the document row and after each chunk. The text and the vector of a chunk are written in one
-        transaction.
+        The stored chunks of the document get its current source and title first. Commit after that and after each
+        chunk. The text and the vector of a chunk are written in one transaction.
 
         Args:
             document: The ID, source and title of the document.
@@ -95,15 +86,13 @@ class SqliteModelIndex(ModelIndex):
             current_digests: The digests of all chunks that the document has now.
         """
         self._connection.execute(
-            "INSERT INTO documents (document_id, source, title) VALUES (?, ?, ?) "
-            "ON CONFLICT (document_id) DO UPDATE SET "
-            "source = excluded.source, title = excluded.title, processed_at = CURRENT_TIMESTAMP",
-            (document.document_id, document.source, document.title),
+            "UPDATE chunks SET source = ?, title = ? WHERE document_id = ?",
+            (document.source, document.title, document.document_id),
         )
         self._connection.commit()
 
         for chunk in new_chunks:
-            self._save_chunk(document.document_id, chunk)
+            self._save_chunk(document, chunk)
 
         self._delete_stale_chunks(document.document_id, current_digests)
 
@@ -115,7 +104,7 @@ class SqliteModelIndex(ModelIndex):
         """
         rows = self._connection.execute(
             "SELECT document_id, digest, signature, CASE WHEN signature IS NULL THEN chunk_text END "
-            f"FROM {self._chunks_table} ORDER BY chunk_id"
+            "FROM chunks ORDER BY chunk_id"
         ).fetchall()
         return [
             SignatureRecord(document_id=document_id, digest=digest, signature=signature, text=text)
@@ -129,7 +118,7 @@ class SqliteModelIndex(ModelIndex):
             records: The records with the signatures to store. A record for a chunk that is not stored is ignored.
         """
         self._connection.executemany(
-            f"UPDATE {self._chunks_table} SET signature = ? WHERE document_id = ? AND digest = ?",
+            "UPDATE chunks SET signature = ? WHERE document_id = ? AND digest = ?",
             [(record.signature, record.document_id, record.digest) for record in records],
         )
         self._connection.commit()
@@ -137,15 +126,11 @@ class SqliteModelIndex(ModelIndex):
     def stored_documents(self) -> list[DocumentRecord]:
         """Return the documents that have at least one chunk in the index.
 
-        A document without a row in the documents table gets its ID as its title and an empty source.
-
         Returns:
             The ID, source and title of each document, in document ID order.
         """
         rows = self._connection.execute(
-            "SELECT c.document_id, COALESCE(d.source, ''), COALESCE(d.title, c.document_id) "
-            f"FROM (SELECT DISTINCT document_id FROM {self._chunks_table}) c "
-            "LEFT JOIN documents d ON d.document_id = c.document_id ORDER BY c.document_id"
+            "SELECT document_id, source, title FROM chunks GROUP BY document_id ORDER BY document_id"
         ).fetchall()
         return [
             DocumentRecord(document_id=document_id, source=source, title=title) for document_id, source, title in rows
@@ -154,70 +139,17 @@ class SqliteModelIndex(ModelIndex):
     def delete_documents(self, document_ids: Iterable[str]) -> None:
         """Delete the chunks and vectors of documents from the index, in one transaction.
 
-        The row of a document in the documents table is deleted too, when no index of another model has chunks
-        of the document.
-
         Args:
             document_ids: The IDs of the documents to delete.
         """
         for document_id in document_ids:
             self._connection.execute(
-                f"DELETE FROM {self._vectors_table} WHERE rowid IN "
-                f"(SELECT chunk_id FROM {self._chunks_table} WHERE document_id = ?)",
+                "DELETE FROM vectors WHERE rowid IN (SELECT chunk_id FROM chunks WHERE document_id = ?)",
                 (document_id,),
             )
-            self._connection.execute(f"DELETE FROM {self._chunks_table} WHERE document_id = ?", (document_id,))
-            if not self._indexed_by_any_model(document_id):
-                self._connection.execute("DELETE FROM documents WHERE document_id = ?", (document_id,))
+            self._connection.execute("DELETE FROM chunks WHERE document_id = ?", (document_id,))
 
         self._connection.commit()
-
-    def _binary_search_rows(self, query_values: bytes, limit: int) -> list[tuple[str, str, str, str, str, float]]:
-        """Take the candidates by the binary column and rerank them by the full vectors, in one query.
-
-        The candidates CTE runs a KNN query on the binary column, which ranks by Hamming distance. It takes
-        BINARY_SEARCH_CANDIDATES chunks, or `limit` when that is larger, so that the search can still return
-        `limit` chunks. The outer query computes the cosine distance of each candidate's full vector to the query
-        and keeps the closest.
-
-        Args:
-            query_values: The query vector, serialized as float32.
-            limit: The number of chunks to return.
-
-        Returns:
-            The document ID, source, title, digest, text and cosine distance of each chunk, nearest first.
-        """
-        return self._connection.execute(
-            "WITH candidates AS ("
-            f"SELECT rowid FROM {self._vectors_table} "
-            f"WHERE {BINARY_EMBEDDING_COLUMN} MATCH vec_quantize_binary(vec_f32(:query)) AND k = :candidates) "
-            "SELECT c.document_id, COALESCE(d.source, ''), COALESCE(d.title, c.document_id), c.digest, "
-            "c.chunk_text, vec_distance_cosine(v.embedding, :query) AS distance FROM candidates "
-            f"JOIN {self._vectors_table} v ON v.rowid = candidates.rowid "
-            f"JOIN {self._chunks_table} c ON c.chunk_id = candidates.rowid "
-            "LEFT JOIN documents d ON d.document_id = c.document_id "
-            "ORDER BY distance LIMIT :limit",
-            {"query": query_values, "candidates": max(BINARY_SEARCH_CANDIDATES, limit), "limit": limit},
-        ).fetchall()
-
-    def _full_search_rows(self, query_values: bytes, limit: int) -> list[tuple[str, str, str, str, str, float]]:
-        """Compare the query with every full vector and return the closest chunks.
-
-        Args:
-            query_values: The query vector, serialized as float32.
-            limit: The number of chunks to return.
-
-        Returns:
-            The document ID, source, title, digest, text and cosine distance of each chunk, nearest first.
-        """
-        return self._connection.execute(
-            "SELECT c.document_id, COALESCE(d.source, ''), COALESCE(d.title, c.document_id), c.digest, "
-            f"c.chunk_text, v.distance FROM {self._vectors_table} v "
-            f"JOIN {self._chunks_table} c ON c.chunk_id = v.rowid "
-            "LEFT JOIN documents d ON d.document_id = c.document_id "
-            "WHERE v.embedding MATCH ? AND k = ? ORDER BY v.distance",
-            (query_values, limit),
-        ).fetchall()
 
     def _checked(self, vector: Vector) -> list[float]:
         """Check that a vector belongs to the model of this index and has its size.
@@ -239,50 +171,78 @@ class SqliteModelIndex(ModelIndex):
 
         return list(vector.values)
 
-    def _indexed_by_any_model(self, document_id: str) -> bool:
-        """Check whether the index of any model has a chunk of a document.
+    def _binary_search_rows(self, query_values: bytes, limit: int) -> list[MatchRow]:
+        """Take the candidates by the binary column and rerank them by the full vectors, in one query.
+
+        The candidates CTE runs a KNN query on the binary column, which ranks by Hamming distance. It takes
+        BINARY_SEARCH_CANDIDATES chunks, or `limit` when that is larger, so that the search can still return
+        `limit` chunks. The outer query computes the cosine distance of each candidate's full vector to the query
+        and keeps the closest.
 
         Args:
-            document_id: The ID of the document.
+            query_values: The query vector, serialized as float32.
+            limit: The number of chunks to return.
 
         Returns:
-            True when at least one chunk table has a chunk of the document.
+            The rows of the closest chunks, nearest first.
         """
-        chunk_tables = [row[0] for row in self._connection.execute("SELECT chunks_table FROM model_indexes")]
-        return any(
-            self._connection.execute(
-                f"SELECT 1 FROM {checked_table_name(table)} WHERE document_id = ? LIMIT 1", (document_id,)
-            ).fetchone()
-            for table in chunk_tables
-        )
+        return self._connection.execute(
+            "WITH candidates AS ("
+            "SELECT rowid FROM vectors "
+            f"WHERE {BINARY_EMBEDDING_COLUMN} MATCH vec_quantize_binary(vec_f32(:query)) AND k = :candidates) "
+            "SELECT c.document_id, c.source, c.title, c.digest, c.chunk_text, "
+            "vec_distance_cosine(v.embedding, :query) AS distance FROM candidates "
+            "JOIN vectors v ON v.rowid = candidates.rowid "
+            "JOIN chunks c ON c.chunk_id = candidates.rowid "
+            "ORDER BY distance LIMIT :limit",
+            {"query": query_values, "candidates": max(BINARY_SEARCH_CANDIDATES, limit), "limit": limit},
+        ).fetchall()
 
-    def _save_chunk(self, document_id: str, chunk: EmbeddedChunk) -> None:
+    def _full_search_rows(self, query_values: bytes, limit: int) -> list[MatchRow]:
+        """Compare the query with every full vector and return the closest chunks.
+
+        Args:
+            query_values: The query vector, serialized as float32.
+            limit: The number of chunks to return.
+
+        Returns:
+            The rows of the closest chunks, nearest first.
+        """
+        return self._connection.execute(
+            "SELECT c.document_id, c.source, c.title, c.digest, c.chunk_text, v.distance FROM vectors v "
+            "JOIN chunks c ON c.chunk_id = v.rowid "
+            "WHERE v.embedding MATCH ? AND k = ? ORDER BY v.distance",
+            (query_values, limit),
+        ).fetchall()
+
+    def _save_chunk(self, document: DocumentRecord, chunk: EmbeddedChunk) -> None:
         """Insert a chunk and its vector, or replace both when the digest is already stored.
 
         Args:
-            document_id: The ID of the document.
+            document: The ID, source and title of the document.
             chunk: The chunk with its embedding.
         """
         embedding = sqlite_vec.serialize_float32(self._checked(chunk.embedding))
         connection = self._connection
         connection.execute(
-            f"INSERT INTO {self._chunks_table} (document_id, digest, chunk_text, signature) VALUES (?, ?, ?, ?) "
-            "ON CONFLICT (document_id, digest) DO UPDATE SET "
-            "processed_at = CURRENT_TIMESTAMP, chunk_text = excluded.chunk_text, signature = excluded.signature",
-            (document_id, chunk.digest, chunk.text, chunk.signature),
+            "INSERT INTO chunks (document_id, source, title, digest, chunk_text, signature) "
+            "VALUES (?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT (document_id, digest) DO UPDATE SET processed_at = CURRENT_TIMESTAMP, "
+            "source = excluded.source, title = excluded.title, chunk_text = excluded.chunk_text, "
+            "signature = excluded.signature",
+            (document.document_id, document.source, document.title, chunk.digest, chunk.text, chunk.signature),
         )
         chunk_id = connection.execute(
-            f"SELECT chunk_id FROM {self._chunks_table} WHERE document_id = ? AND digest = ?",
-            (document_id, chunk.digest),
+            "SELECT chunk_id FROM chunks WHERE document_id = ? AND digest = ?", (document.document_id, chunk.digest)
         ).fetchone()[0]
-        connection.execute(f"DELETE FROM {self._vectors_table} WHERE rowid = ?", (chunk_id,))
+        connection.execute("DELETE FROM vectors WHERE rowid = ?", (chunk_id,))
         self._insert_vector(chunk_id, embedding)
         connection.commit()
 
     def _insert_vector(self, chunk_id: int, embedding: bytes) -> None:
-        """Insert the vector of a chunk into the vector table, without committing.
+        """Insert the vector of a chunk into the vectors table, without committing.
 
-        When the vector table has a binary column, sqlite-vec also quantizes the vector into it, one bit for each
+        When the vectors table has a binary column, sqlite-vec also quantizes the vector into it, one bit for each
         dimension, 1 when the value is positive.
 
         Args:
@@ -290,13 +250,11 @@ class SqliteModelIndex(ModelIndex):
             embedding: The vector, serialized as float32.
         """
         if not self._binary_column:
-            self._connection.execute(
-                f"INSERT INTO {self._vectors_table} (rowid, embedding) VALUES (?, ?)", (chunk_id, embedding)
-            )
+            self._connection.execute("INSERT INTO vectors (rowid, embedding) VALUES (?, ?)", (chunk_id, embedding))
             return
 
         self._connection.execute(
-            f"INSERT INTO {self._vectors_table} (rowid, embedding, {BINARY_EMBEDDING_COLUMN}) "
+            f"INSERT INTO vectors (rowid, embedding, {BINARY_EMBEDDING_COLUMN}) "
             "VALUES (?, ?, vec_quantize_binary(vec_f32(?)))",
             (chunk_id, embedding, embedding),
         )
@@ -309,17 +267,29 @@ class SqliteModelIndex(ModelIndex):
             current_digests: The digests that the document has now.
         """
         stale = [
-            (chunk_id, digest)
+            (chunk_id,)
             for chunk_id, digest in self._connection.execute(
-                f"SELECT chunk_id, digest FROM {self._chunks_table} WHERE document_id = ?", (document_id,)
+                "SELECT chunk_id, digest FROM chunks WHERE document_id = ?", (document_id,)
             ).fetchall()
             if digest not in current_digests
         ]
         if not stale:
             return
 
-        self._connection.executemany(f"DELETE FROM {self._vectors_table} WHERE rowid = ?", [(row[0],) for row in stale])
-        self._connection.executemany(
-            f"DELETE FROM {self._chunks_table} WHERE chunk_id = ?", [(row[0],) for row in stale]
-        )
+        self._connection.executemany("DELETE FROM vectors WHERE rowid = ?", stale)
+        self._connection.executemany("DELETE FROM chunks WHERE chunk_id = ?", stale)
         self._connection.commit()
+
+
+def has_binary_column(dimensions: int) -> bool:
+    """Tell whether the vectors table of a model has the binary column.
+
+    sqlite-vec packs eight dimensions into a byte, so only dimensions that are a multiple of 8 get one.
+
+    Args:
+        dimensions: The dimensions of the model.
+
+    Returns:
+        True when the vectors table has the binary column.
+    """
+    return dimensions % 8 == 0

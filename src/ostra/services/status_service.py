@@ -8,6 +8,7 @@ from ostra.models.app_config import AppConfig
 from ostra.models.embedding_model_registry import get_model_spec
 from ostra.models.model_index_statistics import ModelIndexStatistics
 from ostra.providers.sources.file_system_source import FileSystemSource
+from ostra.repositories.sqlite.model_database_path import model_database_paths
 from ostra.repositories.sqlite.sqlite_index_statistics import read_documents, read_index_statistics
 from ostra.services.embedding.embedding_model_factory import ollama_base_url
 from ostra.services.setup.ollama_check import OllamaStatus, check_ollama
@@ -21,13 +22,14 @@ OllamaChecker = Callable[[str, str], OllamaStatus]
 
 @dataclass(frozen=True)
 class IndexStatus:
-    """Describe the database and the index of each embedding model in it.
+    """Describe the databases of the embedding models and the index in each.
 
     Attributes:
-        database_path: The SQLite database file.
-        database_bytes: The size of the database and its log files, or None when the database does not exist yet.
+        database_path: The configured database path. The database file of each model is next to it.
+        database_bytes: The size of the model databases and their log files, or None when no model has a database
+            yet.
         indexes: The statistics of each model index.
-        error: Why the database could not be read, or None.
+        error: Why a database could not be read, or None.
     """
 
     database_path: Path
@@ -142,23 +144,24 @@ def collect_status(
 
 
 def _index_status(database_path: Path) -> IndexStatus:
-    """Read the size and the statistics of the database, when it exists.
+    """Read the size and the statistics of the model databases, when any exists.
 
-    A database that cannot be read, or whose registry names an invalid table, is reported with the error.
+    A database that cannot be read is reported with the error.
 
     Args:
-        database_path: The SQLite database file.
+        database_path: The configured database path.
 
     Returns:
-        The index status, with the error when the database cannot be read.
+        The index status, with the error when a database cannot be read.
     """
-    if not database_path.is_file():
+    paths = model_database_paths(database_path)
+    if not paths:
         return IndexStatus(database_path=database_path, database_bytes=None, indexes=[])
 
-    size = _database_bytes(database_path)
+    size = sum(_database_bytes(path) for path in paths)
     try:
         indexes = read_index_statistics(database_path)
-    except (sqlite3.Error, ValueError) as error:
+    except sqlite3.Error as error:
         return IndexStatus(database_path=database_path, database_bytes=size, indexes=[], error=str(error))
 
     return IndexStatus(database_path=database_path, database_bytes=size, indexes=indexes)
@@ -185,7 +188,7 @@ def _coverage(config: AppConfig, model_id: str, index: IndexStatus) -> FolderCov
     source = FileSystemSource(config.directories, recursive=config.recursive, owns_all_files=True)
     try:
         stored = read_documents(index.database_path, model_id)
-    except sqlite3.Error, ValueError:
+    except sqlite3.Error:
         return None
 
     on_disk = {str(path) for path in source.file_paths()}

@@ -104,8 +104,8 @@ def test_run_evals_writes_the_rank_of_each_expected_document(run_directory: Path
     assert output.groups["easy"]["hit_at_1"] == 1.0
     assert output.groups["hard"]["not_found"] == 1
     assert [task.group for task in output.tasks] == ["easy", "easy", "hard"]
-    assert (run_directory / "ostra.db").is_file()
-    assert not (datasets_directory / "tiny" / "ostra.db").exists()
+    assert len(list(run_directory.glob("ostra-*.db"))) == 1
+    assert list((datasets_directory / "tiny").glob("*.db")) == []
 
 
 def test_run_evals_prints_each_step(
@@ -138,7 +138,10 @@ def test_run_evals_keeps_each_result_in_its_own_file(run_directory: Path, datase
 
 
 def test_run_evals_starts_from_an_empty_database_each_time(run_directory: Path, datasets_directory: Path) -> None:
-    (run_directory / "ostra.db").write_text("not a database")
+    run(run_directory, datasets_directory)
+    for database in run_directory.glob("ostra-*.db"):
+        database.write_text("not a database")
+
     run(run_directory, datasets_directory)
     (datasets_directory / "tiny" / "data" / "stars.txt").unlink()
 
@@ -154,8 +157,8 @@ def test_run_evals_keeps_the_database_in_the_run_folder(
 
     run(run_directory, datasets_directory)
 
-    assert (run_directory / "ostra.db").is_file()
-    assert not (run_directory / "elsewhere.db").exists()
+    assert len(list(run_directory.glob("ostra-*.db"))) == 1
+    assert list(run_directory.glob("elsewhere*.db")) == []
 
 
 def test_run_evals_uses_the_default_search_limit(run_directory: Path, datasets_directory: Path) -> None:

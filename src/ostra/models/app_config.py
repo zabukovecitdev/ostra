@@ -20,7 +20,8 @@ class AppConfig(BaseSettings):
     for the home directory.
 
     Attributes:
-        database_path: The SQLite database file.
+        database_path: Where the SQLite databases go. Each embedding model has its own file next to it, named after
+            the path and the model, such as ostra-potion-multilingual-128m.db for ostra.db.
         directories: The folders to index.
         recursive: Index the files in the subfolders of the folders too. The --recursive option overrides it for one
             run.

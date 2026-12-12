@@ -29,7 +29,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--database",
         type=Path,
         metavar="PATH",
-        help="SQLite database file to use. Overrides database_path in the config file.",
+        help="Database path to use. The database file of the model goes next to it, named after the model. "
+        "Overrides database_path in the config file.",
     )
 
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
