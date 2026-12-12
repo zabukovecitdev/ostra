@@ -1,7 +1,10 @@
 import os
 from pathlib import Path
 
-from ostra.constants import OWNER_ONLY_DIRECTORY_MODE, OWNER_ONLY_FILE_MODE
+OWNER_ONLY_DIRECTORY_MODE = 0o700
+"""Permission mode of a folder that only its owner may open."""
+OWNER_ONLY_FILE_MODE = 0o600
+"""Permission mode of a file that only its owner may read and write."""
 
 
 def open_owner_only_file(path: Path, truncate: bool = False) -> int:

@@ -232,26 +232,40 @@ make help             # list every target
 
 ```
 src/ostra/
+├── ingestion/             1. files → documents → chunks
+│   ├── sources/           DocumentSource (abstract), the file system source and the file readers
+│   ├── chunking.py        TextChunker
+│   ├── normalization.py   normalize_chunk: the hook that each chunk passes before it is hashed and embedded
+│   ├── near_duplicates.py the MinHash near-duplicate detector
+│   ├── pipeline.py        chunk, embed and store each document; runner.py feeds it from a source thread
+│   ├── indexing.py        run_indexing: builds the pipeline for an embedding model
+│   └── document.py        Document, ProcessedDocument, NearDuplicateChunk
+├── embedding/             2. chunks → vectors
+│   ├── providers/         EmbeddingProvider (abstract, applies query and document prefixes), FastEmbed and Ollama
+│   ├── tokenizers/        Tokenizer (abstract), the tokenizer-file implementation and the bundled tokenizer data
+│   ├── catalog.py         EmbeddingModelSpec and the supported models
+│   ├── model.py           EmbeddingModel: a spec with its provider and tokenizer
+│   ├── postprocessing.py  process_embedding: the hook that each chunk and query vector passes
+│   └── vector.py, errors.py
+├── storage/               3. vectors ↔ database
+│   ├── model_index.py     the index interfaces (ChunkWriteIndex, ChunkSearchIndex, ChunkSignatureIndex)
+│   ├── records.py         what the store keeps and returns
+│   └── sqlite/            SQLite + sqlite-vec, versioned migrations, one index for each model
+├── search.py              ChunkSearchService: query → closest chunks
+├── status.py              what ostra status shows
+├── config/                the config file, AppConfig and the defaults
+├── wiring/                builds the objects from the config: embedding model, sources, index session, Ollama check
 ├── cli/                   command line: parser, command handlers, search output and result browser, indexing progress
 │   └── init/              ostra init: the setup steps, and the Prompter with its questionary implementation
-├── services/
-│   ├── ingestion/         pipeline, runner, text chunker, near-duplicate detector, source factory, run_indexing
-│   ├── embedding/         EmbeddingModel bundle, provider registry and model factory
-│   ├── setup/             Ollama server check for ostra init
-│   └── ...                search service, index session
-├── providers/             adapters to outside systems
-│   ├── sources/           DocumentSource (abstract) and the file system source
-│   ├── embeddings/        EmbeddingProvider (abstract, applies query and document prefixes), the FastEmbed and Ollama providers
-│   └── tokenizers/        Tokenizer (abstract) and the tokenizer-file implementation
-├── repositories/          storage: the config file, the index interfaces, and SqliteChunkStore with one SqliteModelIndex for each model
-│   └── sqlite/            SQLite + sqlite-vec, versioned migrations, one index for each model
-├── models/                data types and the model registry (one spec for each model)
-└── enums/, errors/, utils/, constants.py
+└── utils/                 hashing, owner-only files
 ```
+
+Each stage owns its data types, interfaces, implementations and errors, so a change to one stage stays in one folder.
+The tests mirror the layout under `tests/`.
 
 A source reads documents in its own thread and puts them in a bounded queue. The pipeline takes them from the queue, and it does not know where they come from. A new source, such as notes or email, is one new `DocumentSource` class. The document ID is the key of the stored chunks. The file system source uses the file path.
 
-The services depend on abstract classes (`DocumentSource`, `EmbeddingProvider`, `ChunkSearchIndex`, `ChunkWriteIndex`, `ChunkSignatureIndex`), not on SQLite or Ollama. A new embedding provider is one name in `EmbeddingProviderName` and one builder in `PROVIDER_BUILDERS` of `services/embedding/embedding_model_factory.py`. A new embedding model is one `EmbeddingModelSpec` in `models/embedding_model_registry.py`, which names its provider, plus its `tokenizer.json` file under `providers/tokenizers/data/`.
+The stages depend on abstract classes (`DocumentSource`, `EmbeddingProvider`, `ChunkSearchIndex`, `ChunkWriteIndex`, `ChunkSignatureIndex`), not on SQLite or Ollama. A new embedding provider is one name in `EmbeddingProviderName` and one builder in `PROVIDER_BUILDERS` of `wiring/embedding.py`. A new embedding model is one `EmbeddingModelSpec` in `embedding/catalog.py`, which names its provider, plus its `tokenizer.json` file under `embedding/tokenizers/data/`.
 
 ## Development
 
@@ -310,4 +324,4 @@ More detail is in [reports/embedding-timing.md](reports/embedding-timing.md).
 
 ostra is released under the [MIT License](LICENSE).
 
-The `potion-multilingual-128M` tokenizer file is MIT licensed by Minish Lab; see its [SOURCE.md](src/ostra/providers/tokenizers/data/potion-multilingual-128M/SOURCE.md). The `mxbai-embed-large-v1` tokenizer file has its own license. See [src/ostra/providers/tokenizers/data/mxbai-embed-large-v1/LICENSE.txt](src/ostra/providers/tokenizers/data/mxbai-embed-large-v1/LICENSE.txt).
+The `potion-multilingual-128M` tokenizer file is MIT licensed by Minish Lab; see its [SOURCE.md](src/ostra/embedding/tokenizers/data/potion-multilingual-128M/SOURCE.md). The `mxbai-embed-large-v1` tokenizer file has its own license. See [src/ostra/embedding/tokenizers/data/mxbai-embed-large-v1/LICENSE.txt](src/ostra/embedding/tokenizers/data/mxbai-embed-large-v1/LICENSE.txt).

@@ -2,7 +2,7 @@ import argparse
 from pathlib import Path
 
 from ostra.cli.commands import run_index, run_init, run_search, run_status
-from ostra.models.embedding_model_registry import EMBEDDING_MODELS
+from ostra.embedding.catalog import EMBEDDING_MODELS
 
 DEFAULT_SEARCH_LIMIT = 5
 """Number of chunks that ostra search shows when --limit is not given."""

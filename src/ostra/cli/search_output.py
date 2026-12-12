@@ -1,7 +1,7 @@
 import json
 from dataclasses import dataclass
 
-from ostra.models.chunk_match import ChunkMatch
+from ostra.storage.records import ChunkMatch
 
 MAX_SHORT_TEXT_CHARACTERS = 300
 """Characters of a chunk that a search result shows before it cuts the text with an ellipsis."""

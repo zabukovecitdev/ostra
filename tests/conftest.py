@@ -5,16 +5,14 @@ import pytest
 import sqlite_vec
 
 from ostra.cli import commands
-from ostra.enums.embedding_provider_name import EmbeddingProviderName
-from ostra.models.embedding_model_registry import MXBAI_EMBED_LARGE
-from ostra.models.embedding_model_spec import EmbeddingModelSpec
-from ostra.providers.embeddings.embedding_provider import EmbeddingProvider
-from ostra.providers.tokenizers.tokenizer import Tokenizer
-from ostra.repositories.sqlite.sqlite_chunk_store import SqliteChunkStore
-from ostra.repositories.sqlite.sqlite_database import SqliteDatabase
-from ostra.repositories.sqlite.sqlite_migrator import SQLITE_MIGRATIONS_DIRECTORY, SqliteMigrator
-from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
-from ostra.services.embedding.embedding_model import EmbeddingModel
+from ostra.embedding.catalog import MXBAI_EMBED_LARGE, EmbeddingModelSpec, EmbeddingProviderName
+from ostra.embedding.model import EmbeddingModel
+from ostra.embedding.providers.base import EmbeddingProvider
+from ostra.embedding.tokenizers.base import Tokenizer
+from ostra.storage.sqlite.sqlite_chunk_store import SqliteChunkStore
+from ostra.storage.sqlite.sqlite_database import SqliteDatabase
+from ostra.storage.sqlite.sqlite_migrator import SQLITE_MIGRATIONS_DIRECTORY, SqliteMigrator
+from ostra.storage.sqlite.sqlite_model_index import SqliteModelIndex
 
 
 @pytest.fixture(autouse=True)
@@ -96,7 +94,7 @@ def build_legacy_database(database_path: Path, tmp_path: Path, monkeypatch: pyte
     for migration in sorted(SQLITE_MIGRATIONS_DIRECTORY.glob("00[1-5]_*.sql")):
         (old_migrations / migration.name).write_text(migration.read_text())
 
-    monkeypatch.setattr("ostra.repositories.sqlite.sqlite_migrator.SQLITE_MIGRATIONS_DIRECTORY", old_migrations)
+    monkeypatch.setattr("ostra.storage.sqlite.sqlite_migrator.SQLITE_MIGRATIONS_DIRECTORY", old_migrations)
     database = SqliteDatabase(database_path)
     database.ensure_database()
     SqliteMigrator(database).migrate()

@@ -13,18 +13,22 @@ from ostra.cli.progress import ProgressReporter
 from ostra.cli.search_browser import browse_results
 from ostra.cli.search_output import SearchOutputOptions, print_search_results
 from ostra.cli.status_output import print_status
-from ostra.constants import NO_DIRECTORIES_MESSAGE
-from ostra.models.app_config import AppConfig
-from ostra.providers.sources.document_source import DocumentSource
-from ostra.providers.sources.selected_documents_source import SelectedDocumentsSource
-from ostra.repositories.config_repository import add_directory, default_config_path, load_config
-from ostra.services.chunk_search_service import ChunkSearchService
-from ostra.services.index_session import IndexSession, open_index
-from ostra.services.ingestion.document_cleanup import remove_missing_documents
-from ostra.services.ingestion.indexing_service import build_detector, run_indexing
-from ostra.services.ingestion.near_duplicate_detector import NearDuplicateDetector
-from ostra.services.ingestion.source_factory import build_sources
-from ostra.services.status_service import collect_status
+from ostra.config.app_config import AppConfig
+from ostra.config.config_file import add_directory, default_config_path, load_config
+from ostra.ingestion.cleanup import remove_missing_documents
+from ostra.ingestion.indexing import build_detector, run_indexing
+from ostra.ingestion.near_duplicates import NearDuplicateDetector
+from ostra.ingestion.sources.document_source import DocumentSource
+from ostra.ingestion.sources.selected_documents_source import SelectedDocumentsSource
+from ostra.search import ChunkSearchService
+from ostra.status import collect_status
+from ostra.wiring.session import IndexSession, open_index
+from ostra.wiring.sources import build_sources
+
+NO_DIRECTORIES_MESSAGE = (
+    "No folders are configured. Run ostra index in a folder to index it and add it to the list, or run ostra init."
+)
+"""The message of ostra index --all when the config file lists no folders."""
 
 
 def apply_database_override(config: AppConfig, database: Path | None) -> AppConfig:

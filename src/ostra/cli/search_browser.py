@@ -11,7 +11,7 @@ from textual.widgets import Footer, Label, ListItem, ListView, Static
 
 from ostra.cli.result_opener import open_result
 from ostra.cli.search_output import similarity
-from ostra.models.chunk_match import ChunkMatch
+from ostra.storage.records import ChunkMatch
 
 MIN_HIGHLIGHT_LENGTH = 3
 """Query words shorter than this are not marked in the preview, so that words like "a" or "of" do not light up."""

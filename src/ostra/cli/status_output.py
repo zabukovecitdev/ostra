@@ -1,9 +1,9 @@
 import json
 from dataclasses import asdict
 
-from ostra.models.model_index_statistics import ModelIndexStatistics
-from ostra.providers.embeddings.ollama_embedding_provider import pull_command
-from ostra.services.status_service import AppStatus, FolderCoverage, IndexStatus, OllamaConnection
+from ostra.embedding.providers.ollama import pull_command
+from ostra.status import AppStatus, FolderCoverage, IndexStatus, OllamaConnection
+from ostra.storage.records import ModelIndexStatistics
 
 LABEL_WIDTH = 12
 """The width of the section labels, so that the values line up."""

@@ -31,16 +31,16 @@ from evals.code_version import CodeVersion, code_version, describe
 from evals.dataset import DATA_DIRECTORY, TASKS_FILE, Task, dataset_fingerprint, load_language, load_tasks
 from evals.download import ensure_dataset
 from evals.scoring import Summary, TaskResult, expected_rank, summarize, summarize_groups
-from ostra.models.app_config import AppConfig
-from ostra.models.near_duplicate_chunk import NearDuplicateChunk
-from ostra.repositories.model_index import ModelIndex
-from ostra.repositories.sqlite.sqlite_chunk_store import SqliteChunkStore
-from ostra.services.chunk_search_service import ChunkSearchService
-from ostra.services.embedding.embedding_model import EmbeddingModel
-from ostra.services.embedding.embedding_model_factory import build_embedding_model
-from ostra.services.ingestion.indexing_service import build_detector, run_indexing
-from ostra.services.ingestion.source_factory import build_sources
-from ostra.services.setup.ollama_check import require_ollama_model
+from ostra.config.app_config import AppConfig
+from ostra.embedding.model import EmbeddingModel
+from ostra.ingestion.document import NearDuplicateChunk
+from ostra.ingestion.indexing import build_detector, run_indexing
+from ostra.search import ChunkSearchService
+from ostra.storage.model_index import ModelIndex
+from ostra.storage.sqlite.sqlite_chunk_store import SqliteChunkStore
+from ostra.wiring.embedding import build_embedding_model
+from ostra.wiring.ollama_check import require_ollama_model
+from ostra.wiring.sources import build_sources
 
 EVALS_DIRECTORY = Path(__file__).parent
 """The folder of the evals."""

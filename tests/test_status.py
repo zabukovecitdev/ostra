@@ -6,16 +6,15 @@ from pathlib import Path
 import pytest
 
 from ostra.cli.status_output import format_size, print_status
-from ostra.models.app_config import AppConfig
-from ostra.models.document_record import DocumentRecord
-from ostra.models.embedded_chunk import EmbeddedChunk
-from ostra.models.embedding_model_registry import BGE_M3, POTION_MULTILINGUAL_128M
-from ostra.models.vector import Vector
-from ostra.repositories.sqlite.sqlite_chunk_store import SqliteChunkStore
-from ostra.repositories.sqlite.sqlite_index_statistics import read_documents, read_index_statistics
-from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
-from ostra.services.setup.ollama_check import OllamaStatus
-from ostra.services.status_service import AppStatus, collect_status
+from ostra.config.app_config import AppConfig
+from ostra.embedding.catalog import BGE_M3, POTION_MULTILINGUAL_128M
+from ostra.embedding.vector import Vector
+from ostra.status import AppStatus, collect_status
+from ostra.storage.records import DocumentRecord, EmbeddedChunk
+from ostra.storage.sqlite.sqlite_chunk_store import SqliteChunkStore
+from ostra.storage.sqlite.sqlite_index_statistics import read_documents, read_index_statistics
+from ostra.storage.sqlite.sqlite_model_index import SqliteModelIndex
+from ostra.wiring.ollama_check import OllamaStatus
 
 UNREACHABLE = OllamaStatus(reachable=False, error="Failed to connect.")
 """The answer of an Ollama server that does not run."""
