@@ -3,9 +3,9 @@ from pathlib import Path
 import pytest
 
 from ostra.config.app_config import AppConfig
-from ostra.storage.records import DocumentRecord
-from ostra.wiring import sources as source_factory
-from ostra.wiring.sources import build_sources
+from ostra.ingestion.sources import factory as source_factory
+from ostra.ingestion.sources.factory import build_sources
+from ostra.storage.types import DocumentRecord
 
 
 def test_build_sources__no_directories_given__uses_configured_folders(tmp_path: Path) -> None:

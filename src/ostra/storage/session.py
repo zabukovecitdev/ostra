@@ -3,10 +3,10 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 from ostra.config.app_config import AppConfig
+from ostra.embedding.factory import build_embedding_model
 from ostra.embedding.model import EmbeddingModel
-from ostra.storage.model_index import ModelIndex
-from ostra.storage.sqlite.sqlite_chunk_store import SqliteChunkStore
-from ostra.wiring.embedding import build_embedding_model
+from ostra.storage.base import ModelIndex
+from ostra.storage.sqlite.repository import SqliteChunkStore
 
 
 @dataclass(frozen=True)

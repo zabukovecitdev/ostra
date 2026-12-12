@@ -8,8 +8,8 @@ from rich.progress import BarColumn, MofNCompleteColumn, Progress, SpinnerColumn
 from rich.table import Column
 from rich.text import Text
 
-from ostra.ingestion.document import NearDuplicateChunk, ProcessedDocument
-from ostra.ingestion.sources.document_source import DocumentSource
+from ostra.ingestion.sources.base import DocumentSource
+from ostra.ingestion.types import NearDuplicateChunk, ProcessedDocument
 
 PREVIEW_CHARACTERS = 60
 """The number of characters of a skipped chunk that its line shows."""

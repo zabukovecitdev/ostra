@@ -2,9 +2,9 @@ import queue
 import threading
 from collections.abc import Iterator
 
-from ostra.ingestion.document import Document
 from ostra.ingestion.pipeline import IngestionPipeline
-from ostra.ingestion.sources.document_source import DocumentSource
+from ostra.ingestion.sources.base import DocumentSource
+from ostra.ingestion.types import Document
 
 DEFAULT_QUEUE_SIZE = 8
 """Documents that the reading thread may queue before it waits for the pipeline."""

@@ -233,28 +233,34 @@ make help             # list every target
 ```
 src/ostra/
 ├── ingestion/             1. files → documents → chunks
-│   ├── sources/           DocumentSource (abstract), the file system source and the file readers
+│   ├── sources/           DocumentSource (abstract), the file system source, the file readers, and build_sources
 │   ├── chunking.py        TextChunker
 │   ├── normalization.py   normalize_chunk: the hook that each chunk passes before it is hashed and embedded
 │   ├── near_duplicates.py the MinHash near-duplicate detector
 │   ├── pipeline.py        chunk, embed and store each document; runner.py feeds it from a source thread
 │   ├── indexing.py        run_indexing: builds the pipeline for an embedding model
-│   └── document.py        Document, ProcessedDocument, NearDuplicateChunk
+│   └── types.py           Document, ProcessedDocument, NearDuplicateChunk
 ├── embedding/             2. chunks → vectors
-│   ├── providers/         EmbeddingProvider (abstract, applies query and document prefixes), FastEmbed and Ollama
+│   ├── providers/         EmbeddingProvider (abstract, applies query and document prefixes), FastEmbed and Ollama, the Ollama check
 │   ├── tokenizers/        Tokenizer (abstract), the tokenizer-file implementation and the bundled tokenizer data
-│   ├── catalog.py         EmbeddingModelSpec and the supported models
+│   ├── types.py           Vector, EmbeddingModelSpec, EmbeddingProviderName
+│   ├── catalog.py         the supported models
 │   ├── model.py           EmbeddingModel: a spec with its provider and tokenizer
+│   ├── factory.py         build_embedding_model: the model that the config selects
 │   ├── postprocessing.py  process_embedding: the hook that each chunk and query vector passes
-│   └── vector.py, errors.py
+│   └── errors.py
 ├── storage/               3. vectors ↔ database
-│   ├── model_index.py     the index interfaces (ChunkWriteIndex, ChunkSearchIndex, ChunkSignatureIndex)
-│   ├── records.py         what the store keeps and returns
-│   └── sqlite/            SQLite + sqlite-vec, versioned migrations, one index for each model
+│   ├── base.py            the index interfaces (ModelIndex, ChunkWriteIndex, ChunkSearchIndex, ChunkSignatureIndex)
+│   ├── types.py           what the store keeps and returns
+│   ├── session.py         open_index: the embedding model and its index, while the database is open
+│   └── sqlite/
+│       ├── client.py      SqliteClient: opens the database file and its connection, with sqlite-vec loaded
+│       ├── repository.py  every query: SqliteChunkStore (the model registry) and SqliteModelIndex (one model's chunks)
+│       ├── schema.py      the tables that each model index creates at run time
+│       └── migrator.py    applies the versioned SQL files in migrations/
 ├── search.py              ChunkSearchService: query → closest chunks
 ├── status.py              what ostra status shows
 ├── config/                the config file, AppConfig and the defaults
-├── wiring/                builds the objects from the config: embedding model, sources, index session, Ollama check
 ├── cli/                   command line: parser, command handlers, search output and result browser, indexing progress
 │   └── init/              ostra init: the setup steps, and the Prompter with its questionary implementation
 └── utils/                 hashing, owner-only files
@@ -265,7 +271,7 @@ The tests mirror the layout under `tests/`.
 
 A source reads documents in its own thread and puts them in a bounded queue. The pipeline takes them from the queue, and it does not know where they come from. A new source, such as notes or email, is one new `DocumentSource` class. The document ID is the key of the stored chunks. The file system source uses the file path.
 
-The stages depend on abstract classes (`DocumentSource`, `EmbeddingProvider`, `ChunkSearchIndex`, `ChunkWriteIndex`, `ChunkSignatureIndex`), not on SQLite or Ollama. A new embedding provider is one name in `EmbeddingProviderName` and one builder in `PROVIDER_BUILDERS` of `wiring/embedding.py`. A new embedding model is one `EmbeddingModelSpec` in `embedding/catalog.py`, which names its provider, plus its `tokenizer.json` file under `embedding/tokenizers/data/`.
+The stages depend on abstract classes (`DocumentSource`, `EmbeddingProvider`, `ChunkSearchIndex`, `ChunkWriteIndex`, `ChunkSignatureIndex`), not on SQLite or Ollama. A new embedding provider is one name in `EmbeddingProviderName` and one builder in `PROVIDER_BUILDERS` of `embedding/factory.py`. A new embedding model is one `EmbeddingModelSpec` in `embedding/catalog.py`, which names its provider, plus its `tokenizer.json` file under `embedding/tokenizers/data/`.
 
 ## Development
 

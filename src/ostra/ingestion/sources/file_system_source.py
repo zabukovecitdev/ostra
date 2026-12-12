@@ -2,10 +2,10 @@ import logging
 from collections.abc import Iterator
 from pathlib import Path
 
-from ostra.ingestion.document import Document
-from ostra.ingestion.sources.document_source import DocumentSource
+from ostra.ingestion.sources.base import DocumentSource
 from ostra.ingestion.sources.file_readers import FILE_READERS
-from ostra.storage.records import DocumentRecord
+from ostra.ingestion.types import Document
+from ostra.storage.types import DocumentRecord
 
 logger = logging.getLogger(__name__)
 

@@ -20,8 +20,8 @@ from ostra.embedding.catalog import MXBAI_EMBED_LARGE
 from ostra.embedding.errors import OllamaModelMissingError, OllamaUnavailableError
 from ostra.embedding.model import EmbeddingModel
 from ostra.embedding.providers.base import EmbeddingProvider
-from ostra.storage.records import ChunkMatch
-from ostra.wiring import session as index_session
+from ostra.storage import session as index_session
+from ostra.storage.types import ChunkMatch
 
 NOTE = " ".join(f"word{number}" for number in range(200))
 """A note of 200 distinct words, long enough for the near-duplicate check."""

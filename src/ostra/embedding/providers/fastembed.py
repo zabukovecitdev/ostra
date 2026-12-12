@@ -3,8 +3,8 @@ from pathlib import Path
 
 from fastembed import TextEmbedding
 
-from ostra.embedding.catalog import EmbeddingModelSpec
 from ostra.embedding.providers.base import EmbeddingProvider
+from ostra.embedding.types import EmbeddingModelSpec
 
 logger = logging.getLogger(__name__)
 

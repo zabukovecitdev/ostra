@@ -8,9 +8,9 @@ from ostra.embedding.catalog import (
     EMBEDDING_MODELS,
     MXBAI_EMBED_LARGE,
     POTION_MULTILINGUAL_128M,
-    EmbeddingProviderName,
     get_model_spec,
 )
+from ostra.embedding.types import EmbeddingProviderName
 
 
 def test_embedding_models__each_entry__is_keyed_by_its_model_id() -> None:

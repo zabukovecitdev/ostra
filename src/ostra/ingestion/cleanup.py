@@ -1,7 +1,7 @@
 from collections.abc import Set
 
-from ostra.ingestion.sources.document_source import DocumentSource
-from ostra.storage.model_index import StoredDocumentIndex
+from ostra.ingestion.sources.base import DocumentSource
+from ostra.storage.base import StoredDocumentIndex
 
 
 def remove_missing_documents(

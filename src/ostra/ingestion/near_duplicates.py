@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from ostra.config.defaults import DEFAULT_NEAR_DUPLICATE_THRESHOLD
-from ostra.storage.records import SignatureRecord
+from ostra.storage.types import SignatureRecord
 
 if TYPE_CHECKING:
     from datasketch import MinHash

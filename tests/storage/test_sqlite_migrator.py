@@ -6,18 +6,18 @@ import pytest
 from conftest import build_legacy_database
 
 from ostra.embedding.catalog import MXBAI_EMBED_LARGE
-from ostra.embedding.vector import Vector
-from ostra.storage.sqlite.sqlite_chunk_store import SqliteChunkStore
-from ostra.storage.sqlite.sqlite_database import SqliteDatabase
-from ostra.storage.sqlite.sqlite_migrator import SqliteMigrator
+from ostra.embedding.types import Vector
+from ostra.storage.sqlite.client import SqliteClient
+from ostra.storage.sqlite.migrator import SqliteMigrator
+from ostra.storage.sqlite.repository import SqliteChunkStore
 
-LOGGER_NAME = "ostra.storage.sqlite.sqlite_migrator"
+LOGGER_NAME = "ostra.storage.sqlite.migrator"
 """Name of the logger of the SQLite migrator module."""
 
 
 def test_migrate__new_database__creates_documents_table_with_expected_columns(tmp_path: Path) -> None:
     """Create the documents table with the document_id, source, title, and processed_at columns."""
-    database = SqliteDatabase(tmp_path / "ostra.db")
+    database = SqliteClient(tmp_path / "ostra.db")
     database.ensure_database()
 
     SqliteMigrator(database).migrate()
@@ -34,7 +34,7 @@ def test_migrate__new_database__creates_documents_table_with_expected_columns(tm
 
 def test_migrate__run_twice__records_each_migration_once(tmp_path: Path) -> None:
     """Record each migration once when migrate runs twice."""
-    database = SqliteDatabase(tmp_path / "ostra.db")
+    database = SqliteClient(tmp_path / "ostra.db")
     database.ensure_database()
 
     SqliteMigrator(database).migrate()
@@ -54,7 +54,7 @@ def test_migrate__run_twice__records_each_migration_once(tmp_path: Path) -> None
 
 def test_migrate__migration_logged__logs_each_applied_version(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     """Log the version of each migration that it applies."""
-    database = SqliteDatabase(tmp_path / "ostra.db")
+    database = SqliteClient(tmp_path / "ostra.db")
     database.ensure_database()
 
     with caplog.at_level(logging.INFO, logger=LOGGER_NAME):

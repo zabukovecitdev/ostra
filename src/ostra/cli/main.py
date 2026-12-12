@@ -3,7 +3,7 @@ from ostra.cli.commands import apply_database_override
 from ostra.cli.parser import build_parser
 from ostra.config.config_file import load_config
 from ostra.embedding.errors import OllamaModelMissingError, OllamaUnavailableError
-from ostra.wiring.session import open_index
+from ostra.storage.session import open_index
 
 
 def main(argv: list[str] | None = None) -> None:

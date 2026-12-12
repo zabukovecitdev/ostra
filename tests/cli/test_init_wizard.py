@@ -11,7 +11,7 @@ from ostra.cli.init.steps import CHANGE_ADDRESS, CONTINUE, RETRY
 from ostra.cli.init.wizard import run_setup
 from ostra.config.app_config import FileConfig
 from ostra.config.defaults import DEFAULT_CHUNK_OVERLAP_TOKENS
-from ostra.wiring.ollama_check import OllamaStatus
+from ostra.embedding.providers.ollama_check import OllamaStatus
 
 KEEP = object()
 """Answer with the default of the question."""

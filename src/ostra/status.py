@@ -4,12 +4,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ostra.config.app_config import AppConfig
-from ostra.embedding.catalog import EmbeddingProviderName, get_model_spec
+from ostra.embedding.catalog import get_model_spec
+from ostra.embedding.factory import ollama_base_url
+from ostra.embedding.providers.ollama_check import OllamaStatus, check_ollama
+from ostra.embedding.types import EmbeddingProviderName
 from ostra.ingestion.sources.file_system_source import FileSystemSource
-from ostra.storage.records import ModelIndexStatistics
-from ostra.storage.sqlite.sqlite_index_statistics import read_documents, read_index_statistics
-from ostra.wiring.embedding import ollama_base_url
-from ostra.wiring.ollama_check import OllamaStatus, check_ollama
+from ostra.storage.sqlite.repository import read_documents, read_index_statistics
+from ostra.storage.types import ModelIndexStatistics
 
 DATABASE_FILE_SUFFIXES = ("", "-wal", "-shm")
 """The files of a SQLite database in write-ahead logging mode: the database, its log and its shared memory."""

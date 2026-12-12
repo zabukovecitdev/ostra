@@ -4,7 +4,7 @@ from pathlib import Path
 
 from ostra.cli.init.prompter import Prompter
 from ostra.config.app_config import AppConfig, FileConfig
-from ostra.wiring.ollama_check import OllamaStatus, check_ollama
+from ostra.embedding.providers.ollama_check import OllamaStatus, check_ollama
 
 MODEL_CHANGE = "model"
 """The name of the embedding model setting in the list of index changes. A new model needs a new index."""

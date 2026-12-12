@@ -4,10 +4,11 @@ import httpx
 from ollama import Client, ResponseError
 
 from ostra.config.app_config import AppConfig
-from ostra.embedding.catalog import EmbeddingProviderName, get_model_spec
+from ostra.embedding.catalog import get_model_spec
 from ostra.embedding.errors import OllamaModelMissingError, OllamaUnavailableError
+from ostra.embedding.factory import ollama_base_url
 from ostra.embedding.providers.ollama import DEFAULT_TAG, pull_command
-from ostra.wiring.embedding import ollama_base_url
+from ostra.embedding.types import EmbeddingProviderName
 
 CONNECT_TIMEOUT_SECONDS = 5.0
 """Seconds that the setup waits for the Ollama server to answer."""

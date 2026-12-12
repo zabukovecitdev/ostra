@@ -5,11 +5,10 @@ from pathlib import Path
 import pytest
 from conftest import TEST_SPEC, make_spec
 
-from ostra.embedding.vector import Vector
+from ostra.embedding.types import Vector
 from ostra.storage.errors import ModelIndexMismatchError, ModelNotIndexedError
-from ostra.storage.records import DocumentRecord, EmbeddedChunk
-from ostra.storage.sqlite.sqlite_chunk_store import SqliteChunkStore
-from ostra.storage.sqlite.sqlite_model_index import SqliteModelIndex
+from ostra.storage.sqlite.repository import SqliteChunkStore, SqliteModelIndex
+from ostra.storage.types import DocumentRecord, EmbeddedChunk
 
 OTHER_SPEC = make_spec("other-model", 3)
 """A second embedding model with 3 dimensions, whose index must stay apart from the one of TEST_SPEC."""

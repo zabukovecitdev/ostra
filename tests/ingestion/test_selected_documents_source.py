@@ -1,9 +1,9 @@
 from collections.abc import Iterator
 
-from ostra.ingestion.document import Document
-from ostra.ingestion.sources.document_source import DocumentSource
+from ostra.ingestion.sources.base import DocumentSource
 from ostra.ingestion.sources.selected_documents_source import SelectedDocumentsSource
-from ostra.storage.records import DocumentRecord
+from ostra.ingestion.types import Document
+from ostra.storage.types import DocumentRecord
 
 
 class ThreeDocuments(DocumentSource):

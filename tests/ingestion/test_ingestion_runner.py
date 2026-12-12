@@ -3,9 +3,9 @@ from collections.abc import Iterable, Iterator
 
 import pytest
 
-from ostra.ingestion.document import Document
 from ostra.ingestion.runner import run_ingestion
-from ostra.ingestion.sources.document_source import DocumentSource
+from ostra.ingestion.sources.base import DocumentSource
+from ostra.ingestion.types import Document
 
 
 def make_document(number: int) -> Document:

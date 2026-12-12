@@ -6,7 +6,7 @@ import pytest
 from pdf_factory import make_pdf
 
 from ostra.ingestion.sources.file_system_source import SOURCE_NAME, FileSystemSource
-from ostra.storage.records import DocumentRecord
+from ostra.storage.types import DocumentRecord
 
 
 def read_texts(source: FileSystemSource) -> list[str]:

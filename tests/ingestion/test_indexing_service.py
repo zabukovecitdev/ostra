@@ -3,11 +3,11 @@ from pathlib import Path
 
 from conftest import make_fake_model
 
-from ostra.ingestion.document import Document
 from ostra.ingestion.indexing import run_indexing
-from ostra.ingestion.sources.document_source import DocumentSource
-from ostra.storage.model_index import ChunkWriteIndex
-from ostra.storage.records import DocumentRecord, EmbeddedChunk
+from ostra.ingestion.sources.base import DocumentSource
+from ostra.ingestion.types import Document
+from ostra.storage.base import ChunkWriteIndex
+from ostra.storage.types import DocumentRecord, EmbeddedChunk
 
 
 class ListSource(DocumentSource):

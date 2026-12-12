@@ -6,8 +6,8 @@ import pytest
 from rich.console import Console
 
 from ostra.cli.progress import ProgressReporter, display_name, format_near_duplicate
-from ostra.ingestion.document import Document, NearDuplicateChunk, ProcessedDocument
-from ostra.ingestion.sources.document_source import DocumentSource
+from ostra.ingestion.sources.base import DocumentSource
+from ostra.ingestion.types import Document, NearDuplicateChunk, ProcessedDocument
 
 
 class CountedSource(DocumentSource):

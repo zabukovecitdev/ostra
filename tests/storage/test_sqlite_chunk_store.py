@@ -6,11 +6,10 @@ import sqlite_vec
 from conftest import build_legacy_database, make_spec
 
 from ostra.embedding.catalog import MXBAI_EMBED_LARGE
-from ostra.embedding.vector import Vector
+from ostra.embedding.types import Vector
 from ostra.storage.errors import ModelIndexMismatchError
-from ostra.storage.records import DocumentRecord, EmbeddedChunk
-from ostra.storage.sqlite.sqlite_chunk_store import SqliteChunkStore
-from ostra.storage.sqlite.sqlite_model_index import SqliteModelIndex
+from ostra.storage.sqlite.repository import SqliteChunkStore, SqliteModelIndex
+from ostra.storage.types import DocumentRecord, EmbeddedChunk
 
 
 def save_chunk(index: SqliteModelIndex, vector: Vector, digest: str = "c1") -> None:

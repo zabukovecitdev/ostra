@@ -1,10 +1,10 @@
 import httpx
 from ollama import Client, ResponseError
 
-from ostra.embedding.catalog import EmbeddingModelSpec
 from ostra.embedding.errors import OllamaModelMissingError, OllamaUnavailableError
 from ostra.embedding.providers.base import EmbeddingProvider
 from ostra.embedding.providers.ollama_settings import OllamaSettings
+from ostra.embedding.types import EmbeddingModelSpec
 
 DEFAULT_TAG = ":latest"
 """The tag that Ollama assumes when a model name has none."""

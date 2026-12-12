@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ostra.embedding.vector import Vector
+from ostra.embedding.types import Vector
 
 
 @dataclass(frozen=True)

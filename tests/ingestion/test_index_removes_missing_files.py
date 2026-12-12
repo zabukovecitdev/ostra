@@ -6,7 +6,7 @@ from conftest import make_fake_model
 
 from ostra.cli import commands, main
 from ostra.config.app_config import AppConfig
-from ostra.wiring import session as index_session
+from ostra.storage import session as index_session
 
 
 @pytest.fixture

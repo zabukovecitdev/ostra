@@ -1,8 +1,8 @@
 from dataclasses import dataclass
 
-from ostra.embedding.catalog import EmbeddingModelSpec
 from ostra.embedding.providers.base import EmbeddingProvider
 from ostra.embedding.tokenizers.base import Tokenizer
+from ostra.embedding.types import EmbeddingModelSpec
 
 
 @dataclass(frozen=True)

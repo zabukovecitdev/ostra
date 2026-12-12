@@ -3,14 +3,14 @@ from collections.abc import Iterable, Set
 from conftest import ConstantEmbeddingProvider, WordTokenizer
 
 from ostra.embedding.catalog import MXBAI_EMBED_LARGE as MXBAI
-from ostra.embedding.vector import Vector
+from ostra.embedding.types import Vector
 from ostra.ingestion.chunking import TextChunker
-from ostra.ingestion.document import Document
 from ostra.ingestion.pipeline import IngestionPipeline
+from ostra.ingestion.types import Document
 from ostra.search import ChunkSearchService
-from ostra.storage.model_index import ChunkSearchIndex, ChunkWriteIndex, ModelIndex
-from ostra.storage.records import ChunkMatch, DocumentRecord, EmbeddedChunk
-from ostra.storage.sqlite.sqlite_model_index import SqliteModelIndex
+from ostra.storage.base import ChunkSearchIndex, ChunkWriteIndex, ModelIndex
+from ostra.storage.sqlite.repository import SqliteModelIndex
+from ostra.storage.types import ChunkMatch, DocumentRecord, EmbeddedChunk
 
 
 class RecordingIndex(ChunkWriteIndex):

@@ -15,8 +15,11 @@ BUSY_TIMEOUT_SECONDS = 30
 """A connection waits this long for a lock that another connection holds before it fails."""
 
 
-class SqliteDatabase:
-    """Own the SQLite database file and its connection, with the sqlite-vec extension loaded."""
+class SqliteClient:
+    """Own the SQLite database file and its connection, with the sqlite-vec extension loaded.
+
+    It knows how to open the database, not what is in it: the queries are in the repository.
+    """
 
     def __init__(self, path: Path) -> None:
         self._path = path
@@ -86,3 +89,15 @@ class SqliteDatabase:
             self.close()
 
         logger.info("Database created with sqlite-vec. VecVersion=%s", vec_version)
+
+
+def connect_read_only(database_path: Path) -> sqlite3.Connection:
+    """Open the database read-only, so that the caller cannot create, migrate or change it.
+
+    Args:
+        database_path: The SQLite database file. It must exist.
+
+    Returns:
+        A new read-only connection, without the sqlite-vec extension. The caller closes it.
+    """
+    return sqlite3.connect(f"{database_path.resolve().as_uri()}?mode=ro", uri=True)

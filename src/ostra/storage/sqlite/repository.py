@@ -1,18 +1,35 @@
 import sqlite3
 from collections.abc import Iterable, Set
+from contextlib import closing
+from pathlib import Path
+from types import TracebackType
+from typing import Self
 
 import sqlite_vec
 
-from ostra.embedding.vector import Vector
-from ostra.storage.model_index import ModelIndex
-from ostra.storage.records import ChunkMatch, DocumentRecord, EmbeddedChunk, SignatureRecord
-from ostra.storage.sqlite.table_name import checked_table_name
+from ostra.embedding.types import EmbeddingModelSpec, Vector
+from ostra.storage.base import ModelIndex
+from ostra.storage.errors import ModelIndexMismatchError, ModelNotIndexedError
+from ostra.storage.sqlite.client import SqliteClient, connect_read_only
+from ostra.storage.sqlite.migrator import SqliteMigrator
+from ostra.storage.sqlite.schema import (
+    BINARY_EMBEDDING_COLUMN,
+    add_binary_column,
+    add_signature_column,
+    checked_table_name,
+    create_index_tables,
+    has_binary_column,
+)
+from ostra.storage.types import ChunkMatch, DocumentRecord, EmbeddedChunk, ModelIndexStatistics, SignatureRecord
 
 BINARY_SEARCH_CANDIDATES = 20
 """The chunks that the binary search takes by Hamming distance before it reranks them by the full vector."""
 
-BINARY_EMBEDDING_COLUMN = "embedding_binary"
-"""The bit column of a vector table that keeps the binary quantized vector of each chunk."""
+RegistryRow = tuple[int, int, str | None, str, str]
+"""A row of model_indexes: the model index ID, the dimensions, the fingerprint and the two table names.
+
+The fingerprint is None for an index that an earlier version created.
+"""
 
 
 class SqliteModelIndex(ModelIndex):
@@ -322,3 +339,242 @@ class SqliteModelIndex(ModelIndex):
             f"DELETE FROM {self._chunks_table} WHERE chunk_id = ?", [(row[0],) for row in stale]
         )
         self._connection.commit()
+
+
+class SqliteChunkStore:
+    """Keep the chunks of each embedding model in a local SQLite database with the sqlite-vec extension.
+
+    The store opens the database through the client, applies the migrations, and finds, creates and opens the
+    index of each model through the model_indexes registry table. Each index is a SqliteModelIndex.
+    """
+
+    def __init__(self, database: SqliteClient) -> None:
+        self._database = database
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exception_type: type[BaseException] | None,
+        exception: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    def close(self) -> None:
+        """Close the connection of the database."""
+        self._database.close()
+
+    def model_index(self, spec: EmbeddingModelSpec, create: bool) -> SqliteModelIndex:
+        """Return the index of an embedding model, and create it first when asked.
+
+        A new index gets its own chunk table and its own vector table, sized for the model. Only a call with
+        `create` set can change the schema. It also adds the signature column to a chunk table from an earlier
+        version, and rebuilds a vector table from an earlier version with a binary column. The index of the first
+        model has no fingerprint until a call with
+        `create` set stores it.
+
+        Args:
+            spec: The embedding model.
+            create: Create the index when it does not exist.
+
+        Returns:
+            The index of the model.
+
+        Raises:
+            ModelNotIndexedError: When the index does not exist and `create` is False.
+            ModelIndexMismatchError: When the stored dimensions or fingerprint differ from the spec.
+        """
+        connection = self._database.connect()
+        row = self._find_index(connection, spec.model_id)
+        if row is None:
+            if not create:
+                raise ModelNotIndexedError(spec.model_id, self._indexed_model_ids(connection))
+
+            row = self._create_index(connection, spec)
+
+        _, stored_dimensions, stored_fingerprint, chunks_table, vectors_table = row
+        if stored_dimensions != spec.dimensions or stored_fingerprint not in (None, spec.fingerprint):
+            raise ModelIndexMismatchError(spec.model_id, stored_dimensions, spec.dimensions)
+
+        if stored_fingerprint is None and create:
+            connection.execute(
+                "UPDATE model_indexes SET fingerprint = ? WHERE model_id = ?", (spec.fingerprint, spec.model_id)
+            )
+            connection.commit()
+
+        if create:
+            add_signature_column(connection, checked_table_name(chunks_table))
+            add_binary_column(connection, checked_table_name(vectors_table), spec.dimensions)
+
+        return SqliteModelIndex(
+            connection,
+            model_id=spec.model_id,
+            dimensions=spec.dimensions,
+            chunks_table=checked_table_name(chunks_table),
+            vectors_table=checked_table_name(vectors_table),
+            binary_column=has_binary_column(connection, checked_table_name(vectors_table)),
+        )
+
+    def connect(self) -> sqlite3.Connection:
+        """Return the open connection of the database."""
+        return self._database.connect()
+
+    @classmethod
+    def open(cls, path: Path) -> Self:
+        """Create the database when it is missing, apply the migrations and return the store.
+
+        Args:
+            path: Location of the database file.
+
+        Returns:
+            A store that is ready for use.
+        """
+        database = SqliteClient(path)
+        database.ensure_database()
+        SqliteMigrator(database).migrate()
+        return cls(database)
+
+    def _find_index(self, connection: sqlite3.Connection, model_id: str) -> RegistryRow | None:
+        """Read the registry row of a model.
+
+        Args:
+            connection: An open connection.
+            model_id: The ID of the model.
+
+        Returns:
+            The model index ID, the dimensions, the fingerprint and the two table names. None when the model has
+            no index.
+        """
+        return connection.execute(
+            "SELECT model_index_id, dimensions, fingerprint, chunks_table, vectors_table "
+            "FROM model_indexes WHERE model_id = ?",
+            (model_id,),
+        ).fetchone()
+
+    def _indexed_model_ids(self, connection: sqlite3.Connection) -> list[str]:
+        """List the models that have an index with at least one chunk.
+
+        Args:
+            connection: An open connection.
+
+        Returns:
+            The model IDs in the order of their creation.
+        """
+        model_ids = []
+        for model_id, chunks_table in connection.execute(
+            "SELECT model_id, chunks_table FROM model_indexes ORDER BY model_index_id"
+        ).fetchall():
+            if connection.execute(f"SELECT 1 FROM {checked_table_name(chunks_table)} LIMIT 1").fetchone():
+                model_ids.append(model_id)
+
+        return model_ids
+
+    def _create_index(self, connection: sqlite3.Connection, spec: EmbeddingModelSpec) -> RegistryRow:
+        """Create the chunk table and the vector table of a model in one write transaction.
+
+        The registry is read again after the write lock is held, so two processes cannot create the same index.
+
+        Args:
+            connection: An open connection.
+            spec: The embedding model.
+
+        Returns:
+            The registry row of the index.
+        """
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            row = self._find_index(connection, spec.model_id)
+            if row is not None:
+                connection.rollback()
+                return row
+
+            cursor = connection.execute(
+                "INSERT INTO model_indexes (model_id, dimensions, fingerprint, chunks_table, vectors_table) "
+                "VALUES (?, ?, ?, '', '')",
+                (spec.model_id, spec.dimensions, spec.fingerprint),
+            )
+            model_index_id = int(cursor.lastrowid or 0)
+            chunks_table = f"chunks_{model_index_id}"
+            vectors_table = f"vectors_{model_index_id}"
+            connection.execute(
+                "UPDATE model_indexes SET chunks_table = ?, vectors_table = ? WHERE model_id = ?",
+                (chunks_table, vectors_table, spec.model_id),
+            )
+            create_index_tables(connection, chunks_table, vectors_table, spec.dimensions)
+            connection.commit()
+        except BaseException:
+            connection.rollback()
+            raise
+
+        return model_index_id, spec.dimensions, spec.fingerprint, chunks_table, vectors_table
+
+
+def read_index_statistics(database_path: Path) -> list[ModelIndexStatistics]:
+    """Count the files and chunks of the index of each embedding model, without changing the database.
+
+    The database is opened read-only, so that reading the statistics never creates or migrates it.
+
+    Args:
+        database_path: The SQLite database file. It must exist.
+
+    Returns:
+        The statistics of each model index, in the order the indexes were created.
+
+    Raises:
+        sqlite3.Error: When the database cannot be read, for example because an older version wrote it and
+            ostra index has not updated it yet.
+        ValueError: When the registry names a chunk table that is not a plain identifier.
+    """
+    with closing(connect_read_only(database_path)) as connection:
+        rows = connection.execute("SELECT model_id, chunks_table FROM model_indexes ORDER BY model_index_id").fetchall()
+        return [_model_index_statistics(connection, model_id, chunks_table) for model_id, chunks_table in rows]
+
+
+def read_documents(database_path: Path, model_id: str) -> list[DocumentRecord]:
+    """Return the documents with at least one chunk in the index of a model, without changing the database.
+
+    A document without a row in the documents table gets its ID as its title and an empty source, as in the index.
+
+    Args:
+        database_path: The SQLite database file. It must exist.
+        model_id: The embedding model of the index.
+
+    Returns:
+        The documents, whose IDs are the file paths for files. Empty when the model has no index.
+
+    Raises:
+        sqlite3.Error: When the database cannot be read.
+        ValueError: When the registry names a chunk table that is not a plain identifier.
+    """
+    with closing(connect_read_only(database_path)) as connection:
+        row = connection.execute("SELECT chunks_table FROM model_indexes WHERE model_id = ?", (model_id,)).fetchone()
+        if row is None:
+            return []
+
+        table = checked_table_name(row[0])
+        rows = connection.execute(
+            f"SELECT c.document_id, COALESCE(d.source, ''), COALESCE(d.title, c.document_id) "
+            f"FROM (SELECT DISTINCT document_id FROM {table}) c "
+            "LEFT JOIN documents d ON d.document_id = c.document_id"
+        ).fetchall()
+        return [DocumentRecord(document_id=row[0], source=row[1], title=row[2]) for row in rows]
+
+
+def _model_index_statistics(connection: sqlite3.Connection, model_id: str, chunks_table: str) -> ModelIndexStatistics:
+    """Count the files and chunks in the chunk table of one model index.
+
+    Args:
+        connection: A read-only connection.
+        model_id: The embedding model of the index.
+        chunks_table: The chunk table of the index.
+
+    Returns:
+        The statistics of the index.
+    """
+    table = checked_table_name(chunks_table)
+    files, chunks, last_indexed = connection.execute(
+        f"SELECT COUNT(DISTINCT document_id), COUNT(*), MAX(processed_at) FROM {table}"
+    ).fetchone()
+    return ModelIndexStatistics(model_id=model_id, files=files, chunks=chunks, last_indexed=last_indexed)

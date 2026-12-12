@@ -1,8 +1,8 @@
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Set
 
-from ostra.embedding.vector import Vector
-from ostra.storage.records import ChunkMatch, DocumentRecord, EmbeddedChunk, SignatureRecord
+from ostra.embedding.types import Vector
+from ostra.storage.types import ChunkMatch, DocumentRecord, EmbeddedChunk, SignatureRecord
 
 
 class ChunkWriteIndex(ABC):

@@ -4,13 +4,13 @@ from typing import TYPE_CHECKING
 
 from ostra.embedding.postprocessing import process_embedding
 from ostra.embedding.providers.base import EmbeddingProvider
-from ostra.embedding.vector import Vector
+from ostra.embedding.types import Vector
 from ostra.ingestion.chunking import TextChunker
-from ostra.ingestion.document import Document, NearDuplicateChunk, ProcessedDocument
 from ostra.ingestion.near_duplicates import NearDuplicateDetector, signature_to_bytes
 from ostra.ingestion.normalization import normalize_chunk
-from ostra.storage.model_index import ChunkWriteIndex
-from ostra.storage.records import DocumentRecord, EmbeddedChunk
+from ostra.ingestion.types import Document, NearDuplicateChunk, ProcessedDocument
+from ostra.storage.base import ChunkWriteIndex
+from ostra.storage.types import DocumentRecord, EmbeddedChunk
 from ostra.utils.hashing import hash_text
 
 if TYPE_CHECKING:

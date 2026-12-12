@@ -4,9 +4,9 @@ from ollama import ListResponse
 
 from ostra.config.app_config import AppConfig
 from ostra.embedding.errors import OllamaModelMissingError, OllamaUnavailableError
+from ostra.embedding.providers import ollama_check
 from ostra.embedding.providers.ollama import pull_command
-from ostra.wiring import ollama_check
-from ostra.wiring.ollama_check import check_ollama, require_ollama_model
+from ostra.embedding.providers.ollama_check import check_ollama, require_ollama_model
 
 
 class FakeClient:

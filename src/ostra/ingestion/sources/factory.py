@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from ostra.config.app_config import AppConfig
-from ostra.ingestion.sources.document_source import DocumentSource
+from ostra.ingestion.sources.base import DocumentSource
 from ostra.ingestion.sources.file_system_source import FileSystemSource
 
 

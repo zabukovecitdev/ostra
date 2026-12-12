@@ -18,12 +18,12 @@ from ostra.config.config_file import add_directory, default_config_path, load_co
 from ostra.ingestion.cleanup import remove_missing_documents
 from ostra.ingestion.indexing import build_detector, run_indexing
 from ostra.ingestion.near_duplicates import NearDuplicateDetector
-from ostra.ingestion.sources.document_source import DocumentSource
+from ostra.ingestion.sources.base import DocumentSource
+from ostra.ingestion.sources.factory import build_sources
 from ostra.ingestion.sources.selected_documents_source import SelectedDocumentsSource
 from ostra.search import ChunkSearchService
 from ostra.status import collect_status
-from ostra.wiring.session import IndexSession, open_index
-from ostra.wiring.sources import build_sources
+from ostra.storage.session import IndexSession, open_index
 
 NO_DIRECTORIES_MESSAGE = (
     "No folders are configured. Run ostra index in a folder to index it and add it to the list, or run ostra init."

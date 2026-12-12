@@ -1,7 +1,6 @@
 from abc import ABC, abstractmethod
 
-from ostra.embedding.catalog import EmbeddingModelSpec
-from ostra.embedding.vector import Vector
+from ostra.embedding.types import EmbeddingModelSpec, Vector
 
 
 class EmbeddingProvider(ABC):

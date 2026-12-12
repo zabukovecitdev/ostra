@@ -4,12 +4,13 @@ import pytest
 from conftest import ConstantEmbeddingProvider
 
 from ostra.config.app_config import AppConfig
-from ostra.embedding.catalog import MXBAI_EMBED_LARGE, POTION_MULTILINGUAL_128M, EmbeddingProviderName
+from ostra.embedding import factory as embedding_model_factory
+from ostra.embedding.catalog import MXBAI_EMBED_LARGE, POTION_MULTILINGUAL_128M
+from ostra.embedding.factory import build_embedding_model, ollama_settings
 from ostra.embedding.providers.fastembed import FastEmbedEmbeddingProvider
 from ostra.embedding.providers.ollama import OllamaEmbeddingProvider
 from ostra.embedding.tokenizers.hugging_face import HuggingFaceTokenizer
-from ostra.wiring import embedding as embedding_model_factory
-from ostra.wiring.embedding import build_embedding_model, ollama_settings
+from ostra.embedding.types import EmbeddingProviderName
 
 
 def test_ollama_settings__base_url_in_config__overrides_environment(

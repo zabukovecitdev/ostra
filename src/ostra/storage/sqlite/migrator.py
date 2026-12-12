@@ -3,7 +3,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-from ostra.storage.sqlite.sqlite_database import SqliteDatabase
+from ostra.storage.sqlite.client import SqliteClient
 from ostra.utils.owner_only import open_owner_only_file
 
 logger = logging.getLogger(__name__)
@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 class SqliteMigrator:
     """Apply the SQL migrations of the database schema, each one once."""
 
-    def __init__(self, database: SqliteDatabase) -> None:
+    def __init__(self, database: SqliteClient) -> None:
         self._database = database
 
     def migrate(self) -> None:

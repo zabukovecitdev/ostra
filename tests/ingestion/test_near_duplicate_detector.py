@@ -8,7 +8,7 @@ from ostra.ingestion.near_duplicates import (
     signature_from_bytes,
     signature_to_bytes,
 )
-from ostra.storage.records import SignatureRecord
+from ostra.storage.types import SignatureRecord
 
 TEXT = " ".join(f"word{number}" for number in range(200))
 """A chunk of 200 distinct words."""
