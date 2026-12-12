@@ -1,13 +1,13 @@
 """Put the newest result of every run in one table: a row for each run, the metrics and settings on top.
 
 Run it with `make report`. It reads evals/results/, prints the tables, and writes them to evals/RESULTS.md, and the
-same rows to evals/results.json and evals/results.csv.
+same rows to evals/results.csv.
 """
 
 import csv
 import io
 import json
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from evals.scoring import Summary
@@ -20,8 +20,6 @@ RESULTS_DIRECTORY = EVALS_DIRECTORY / "results"
 """The folder that keeps the results of all runs."""
 REPORT_FILE = EVALS_DIRECTORY / "RESULTS.md"
 """The file that keeps the last report as tables."""
-JSON_REPORT_FILE = EVALS_DIRECTORY / "results.json"
-"""The file that keeps the last report as JSON."""
 CSV_REPORT_FILE = EVALS_DIRECTORY / "results.csv"
 """The file that keeps the last report as CSV, one line for each run, for a spreadsheet."""
 CSV_SUMMARY_KEYS = ("tasks", "hit_at_1", "hit_at_3", "hit_at_5", "mrr", "not_found", "median_seconds")
@@ -150,18 +148,6 @@ def build_markdown(report: Report) -> str:
     return "\n\n".join(sections) + "\n"
 
 
-def build_json(report: Report) -> str:
-    """Write the report as JSON: the same rows as the tables, for scripts.
-
-    Args:
-        report: The rows and the runs without a result.
-
-    Returns:
-        An object with the rows under rows and the names of the runs without a result under not_run.
-    """
-    return json.dumps(asdict(report), indent=2, ensure_ascii=False) + "\n"
-
-
 def build_csv(report: Report) -> str:
     """Write the report as CSV: one line for each run, with plain numbers, for a spreadsheet.
 
@@ -223,14 +209,13 @@ def read_row(path: Path) -> ReportRow:
 
 
 def main() -> None:
-    """Print the report, and write it to evals/RESULTS.md, evals/results.json and evals/results.csv."""
+    """Print the report, and write it to evals/RESULTS.md and evals/results.csv."""
     report = collect_rows()
     markdown = build_markdown(report)
     REPORT_FILE.write_text(markdown, encoding="utf-8")
-    JSON_REPORT_FILE.write_text(build_json(report), encoding="utf-8")
     CSV_REPORT_FILE.write_text(build_csv(report), encoding="utf-8")
     print(markdown, end="")
-    print(f"Wrote {REPORT_FILE}, {JSON_REPORT_FILE} and {CSV_REPORT_FILE}")
+    print(f"Wrote {REPORT_FILE} and {CSV_REPORT_FILE}")
 
 
 def _share(summary: Summary, key: str) -> str:
@@ -328,7 +313,7 @@ def _csv_values(row: ReportRow, groups: list[str]) -> list[object]:
 
 
 def _csv_bool(value: bool) -> str:
-    """Write a setting that is on or off as true or false, as spreadsheets and JSON spell it."""
+    """Write a setting that is on or off as true or false, as spreadsheets spell it."""
     return "true" if value else "false"
 
 

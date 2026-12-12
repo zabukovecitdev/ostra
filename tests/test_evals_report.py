@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from evals.report import Report, build_csv, build_json, build_markdown, collect_rows, read_row
+from evals.report import Report, build_csv, build_markdown, collect_rows, read_row
 
 
 def write_result(results: Path, run: str, name: str, mrr: float, database_bytes: int | None = 2 * 1024 * 1024) -> Path:
@@ -78,15 +78,6 @@ def test_build_markdown_has_a_table_of_each_group(report: Report) -> None:
 
 def test_build_markdown_lists_the_runs_without_a_result(report: Report) -> None:
     assert "Not run yet: `bge-m3`." in build_markdown(report)
-
-
-def test_build_json_holds_the_same_rows(report: Report) -> None:
-    data = json.loads(build_json(report))
-
-    assert [row["run"] for row in data["rows"]] == ["chunk256", "chunk128", "chunk128-binary"]
-    assert data["rows"][1]["summary"]["mrr"] == 0.6
-    assert data["rows"][1]["database_bytes"] == 2 * 1024 * 1024
-    assert data["not_run"] == ["bge-m3"]
 
 
 def test_read_row_marks_uncommitted_changes(tmp_path: Path) -> None:
