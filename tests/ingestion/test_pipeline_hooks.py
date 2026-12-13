@@ -45,17 +45,17 @@ class RecordingIndex(ChunkWriteIndex, ChunkSearchIndex):
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("Mixed CASE Straße", "mixed case strasse"),
+        ("Mixed CASE Straße", "Mixed CASE Straße"),
         ("café", "café"),
         ("one\r\ntwo\rthree\nfour", "one\ntwo\nthree\nfour"),
         ("a  b\t\tc d", "a b c d"),
         ("  \t padded \r\n", "padded"),
         (" \t\r\n ", ""),
     ],
-    ids=["casefold", "nfc", "line-endings", "whitespace-runs", "strip-ends", "only-whitespace"],
+    ids=["keeps-case", "nfc", "line-endings", "whitespace-runs", "strip-ends", "only-whitespace"],
 )
 def test_normalize_chunk__text__returns_the_normalized_text(text: str, expected: str) -> None:
-    """Fold the case, compose to NFC, use newline endings, keep one space per whitespace run and strip the ends."""
+    """Keep the case, compose to NFC, use newline endings, keep one space per whitespace run and strip the ends."""
     assert normalize_chunk(text) == expected
 
 
