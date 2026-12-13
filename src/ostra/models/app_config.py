@@ -8,6 +8,7 @@ from ostra.constants import (
     DEFAULT_DATABASE_PATH,
     DEFAULT_NEAR_DUPLICATE_THRESHOLD,
 )
+from ostra.enums.chunking_strategy import ChunkingStrategy
 from ostra.models.embedding_model_registry import DEFAULT_EMBEDDING_MODEL, EMBEDDING_MODELS
 
 
@@ -27,6 +28,8 @@ class AppConfig(BaseSettings):
             run.
         chunk_size_tokens: Tokens per chunk. None means the default chunk size of the embedding model.
         chunk_overlap_tokens: Tokens that consecutive chunks share.
+        chunking_strategy: How a file that is not Markdown is split into chunks. Markdown files always use the
+            Markdown splitter.
         embedding_model: The embedding model. The model decides the provider: the default runs in the ostra process,
             the Ollama models need a server.
         ollama_base_url: The address of the Ollama server. None means the OLLAMA_BASE_URL environment variable or the
@@ -45,6 +48,7 @@ class AppConfig(BaseSettings):
     recursive: bool = False
     chunk_size_tokens: int | None = None
     chunk_overlap_tokens: int = DEFAULT_CHUNK_OVERLAP_TOKENS
+    chunking_strategy: ChunkingStrategy = ChunkingStrategy.WORDS
     embedding_model: str = DEFAULT_EMBEDDING_MODEL
     ollama_base_url: str | None = None
     near_duplicate_detection: bool = True

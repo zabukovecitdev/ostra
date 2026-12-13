@@ -113,6 +113,10 @@ def test_run_evals_writes_the_rank_of_each_expected_document(run_directory: Path
     assert output.indexing.documents == 3
     (model_database,) = run_directory.glob("ostra-*.db")
     assert output.indexing.database_bytes == model_database.stat().st_size > 0
+    assert output.config["chunking_strategy"] == "words"
+    assert output.indexing.chunks >= 3
+    assert output.indexing.over_budget_chunks == 0
+    assert 0 < output.indexing.mean_chunk_tokens <= output.indexing.max_chunk_tokens
     assert output.summary["hit_at_1"] == pytest.approx(2 / 3, abs=1e-4)
     assert output.summary["not_found"] == 1
     assert output.groups["easy"]["hit_at_1"] == 1.0

@@ -18,9 +18,11 @@ Run it with `make evals <run>`, for example `make evals v1-baseline`, or `make e
 import argparse
 import json
 import re
+import sqlite3
 import sys
 import time
 from collections.abc import Callable
+from contextlib import closing
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -98,12 +100,20 @@ class Indexing:
         seconds: The time to embed and store all documents, including the load of the near-duplicate detector.
         near_duplicate_chunks: The chunks skipped as near-duplicates. 0 when the detection is off.
         database_bytes: The size of the database file once the run closed it.
+        chunks: The number of stored chunks.
+        over_budget_chunks: The stored chunks with more model tokens than the chunk size.
+        max_chunk_tokens: The model tokens of the longest stored chunk.
+        mean_chunk_tokens: The mean model tokens of a stored chunk.
     """
 
     documents: int
     seconds: float
     near_duplicate_chunks: int
     database_bytes: int = 0
+    chunks: int = 0
+    over_budget_chunks: int = 0
+    max_chunk_tokens: int = 0
+    mean_chunk_tokens: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -185,7 +195,10 @@ def run_evals(
         )
         results = _ask_questions(search, tasks, settings.search_limit)
 
-    indexing = replace(indexing, database_bytes=_database_bytes(store.database_path(model.spec.model_id)))
+    database_path = store.database_path(model.spec.model_id)
+    chunk_size = model.chunk_size_tokens(settings.app_config.chunk_size_tokens)
+    indexing = replace(indexing, database_bytes=_database_bytes(database_path))
+    indexing = _measure_chunks(indexing, database_path, model, chunk_size)
     name = result_name(started, run_directory.name, system, label)
     output = RunOutput(
         name=name,
@@ -410,6 +423,7 @@ def _index_documents(settings: RunSettings, model_index: ModelIndex, model: Embe
         sources=build_sources(config),
         detector=detector,
         on_near_duplicate=skipped.append,
+        chunking_strategy=config.chunking_strategy,
     )
     indexing = Indexing(documents, round(time.perf_counter() - started, 3), len(skipped))
     _step(5, f"Indexed {documents} documents in {indexing.seconds:.1f} s, skipped {len(skipped)} near-duplicate chunks")
@@ -507,6 +521,32 @@ def _database_bytes(database_path: Path) -> int:
     return sum(path.stat().st_size for path in files if path.is_file())
 
 
+def _measure_chunks(indexing: Indexing, database_path: Path, model: EmbeddingModel, chunk_size: int) -> Indexing:
+    """Count the stored chunks of a run and measure their model tokens.
+
+    Args:
+        indexing: The indexing block of the run so far.
+        database_path: The model database of the run, closed.
+        model: The embedding model, whose tokenizer counts the tokens.
+        chunk_size: The chunk size in tokens that the run used.
+
+    Returns:
+        The indexing block with the chunks, over_budget_chunks, max_chunk_tokens and mean_chunk_tokens fields set.
+        A chunk is over the budget when it has more tokens than the chunk size.
+    """
+    with closing(sqlite3.connect(f"file:{database_path}?mode=ro", uri=True)) as connection:
+        texts = [text for (text,) in connection.execute("SELECT chunk_text FROM chunks") if text]
+
+    tokens = [model.tokenizer.count_tokens(text) for text in texts]
+    return replace(
+        indexing,
+        chunks=len(tokens),
+        over_budget_chunks=sum(count > chunk_size for count in tokens),
+        max_chunk_tokens=max(tokens, default=0),
+        mean_chunk_tokens=round(sum(tokens) / len(tokens), 1) if tokens else 0.0,
+    )
+
+
 def _describe_config(settings: RunSettings, model: EmbeddingModel) -> dict[str, str | int | bool]:
     """Return the config block of a result: the settings that the run actually used, with the real chunk size."""
     config = settings.app_config
@@ -514,6 +554,7 @@ def _describe_config(settings: RunSettings, model: EmbeddingModel) -> dict[str, 
         "embedding_model": model.spec.model_id,
         "chunk_size_tokens": model.chunk_size_tokens(config.chunk_size_tokens),
         "chunk_overlap_tokens": config.chunk_overlap_tokens,
+        "chunking_strategy": config.chunking_strategy.value,
         "search_limit": settings.search_limit,
         "near_duplicate_detection": config.near_duplicate_detection,
         "binary_search": config.binary_search,

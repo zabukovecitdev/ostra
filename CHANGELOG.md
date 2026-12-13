@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). ost
 
 ## [Unreleased]
 
+### Added
+
+- The `chunking_strategy` setting picks how files that are not Markdown are split: `words` (the default, unchanged), `words-split-long` (cuts a word that is over the chunk size into the longest pieces that fit, found by binary search with the model's token count), `recursive` (LangChain's `RecursiveCharacterTextSplitter` at paragraphs, lines, spaces and characters, with the model's token count) and `token-windows` (windows of exactly the chunk size in model tokens with the overlap, sliced from the original text by the tokenizer's offsets). `Tokenizer` has a new `token_spans` method for it. `build_splitters` takes the strategy and builds its splitter, `RecursiveSplitter` or `TokenWindowSplitter` for the new ones, once for the run.
+- Eval results record the `chunking_strategy`, and the `indexing` block records the stored `chunks`, the `over_budget_chunks` with more tokens than the chunk size, and the `max_chunk_tokens` and `mean_chunk_tokens`. The report has Chunking, Chunks and Over budget columns, and `results.csv` has `chunking`, `chunks` and `over_budget_chunks`. New runs try each strategy at 128 and 512 tokens: `potion-chunk{128,512}-{words-split-long,recursive,token-windows}`.
+
 ### Changed
 
 - Markdown files (`.md`, `.markdown`) are chunked by their headings: LangChain's `MarkdownHeaderTextSplitter` cuts a file at its `#`, `##` and `###` headings, and `RecursiveCharacterTextSplitter` splits a section that is over the token budget at paragraphs, then lines, then words, with the model's tokenizer and the configured overlap. Each chunk keeps its heading line and its line breaks. Every other file is chunked by words as before, so its chunks do not change. The chunkers are now called splitters, after LangChain's text splitters, and the `Splitter` base class has `split_text`. `build_splitters` builds each splitter once, with the chunk size, overlap and tokenizer, into a `SplitterRegistry`; the pipeline looks up the splitter of each document with `splitters.get(extension)`, the extension of its ID. The next `ostra index` embeds the Markdown files again. `langchain-text-splitters` is a direct dependency.

@@ -1,5 +1,6 @@
 from collections.abc import Callable
 
+from ostra.enums.chunking_strategy import ChunkingStrategy
 from ostra.models.near_duplicate_chunk import NearDuplicateChunk
 from ostra.models.processed_document import ProcessedDocument
 from ostra.providers.sources.document_source import DocumentSource
@@ -43,6 +44,7 @@ def run_indexing(
     on_document_started: Callable[[str], None] | None = None,
     detector: NearDuplicateDetector | None = None,
     on_near_duplicate: Callable[[NearDuplicateChunk], None] | None = None,
+    chunking_strategy: ChunkingStrategy = ChunkingStrategy.WORDS,
 ) -> int:
     """Read the documents of every source and embed and store their chunks.
 
@@ -57,6 +59,7 @@ def run_indexing(
         on_document_started: Callback that receives the ID of each document before it is processed.
         detector: The near-duplicate detector, loaded with the stored chunks. None turns the detection off.
         on_near_duplicate: Callback that receives each new chunk that is skipped as a near-duplicate.
+        chunking_strategy: How a file that is not Markdown is split into chunks.
 
     Returns:
         The number of documents that were processed.
@@ -71,6 +74,7 @@ def run_indexing(
         on_document_started=on_document_started,
         detector=detector,
         on_near_duplicate=on_near_duplicate,
+        chunking_strategy=chunking_strategy,
     )
     return sum(run_ingestion(source, pipeline) for source in sources)
 
@@ -85,6 +89,7 @@ def build_pipeline(
     on_document_started: Callable[[str], None] | None = None,
     detector: NearDuplicateDetector | None = None,
     on_near_duplicate: Callable[[NearDuplicateChunk], None] | None = None,
+    chunking_strategy: ChunkingStrategy = ChunkingStrategy.WORDS,
 ) -> IngestionPipeline:
     """Build the pipeline that chunks, embeds and stores documents.
 
@@ -98,6 +103,7 @@ def build_pipeline(
         on_document_started: Callback that receives the ID of each document before it is processed.
         detector: The near-duplicate detector, loaded with the stored chunks. None turns the detection off.
         on_near_duplicate: Callback that receives each new chunk that is skipped as a near-duplicate.
+        chunking_strategy: How a file that is not Markdown is split into chunks.
 
     Returns:
         The ingestion pipeline.
@@ -108,6 +114,7 @@ def build_pipeline(
             chunk_size_tokens=embedding_model.chunk_size_tokens(chunk_size_tokens),
             chunk_overlap_tokens=chunk_overlap_tokens,
             tokenizer=embedding_model.tokenizer,
+            strategy=chunking_strategy,
         ),
         embedding_provider=embedding_model.provider,
         reindex=reindex,

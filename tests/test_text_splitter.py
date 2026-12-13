@@ -84,3 +84,39 @@ def test_split_text__text_with_line_breaks__yields_the_chunks_of_its_words() -> 
     chunks = list(splitter.split_text("# a\n\nb  c\td"))
 
     assert chunks == list(splitter.stream_chunks(iter(["#", "a", "b", "c", "d"])))
+
+
+def test_split_text__long_word_without_split__keeps_it_whole_over_the_budget() -> None:
+    """Keep a word whole by default, even when it alone is over the budget."""
+    splitter = TextSplitter(3, 0, count_tokens=len)
+
+    assert list(splitter.split_text("ab abcdefgh")) == ["ab", "abcdefgh"]
+
+
+def test_split_text__long_word_with_split__cuts_it_into_pieces_that_fit() -> None:
+    """Cut a word that is over the budget into the longest pieces that fit, so that no chunk is over it."""
+    splitter = TextSplitter(3, 0, count_tokens=len, split_long_words=True)
+
+    chunks = list(splitter.split_text("ab abcdefgh"))
+
+    assert chunks == ["ab", "abc", "def", "gh"]
+    assert all(len(text) <= 3 for text in chunks)
+
+
+def test_split_text__short_words_with_split__chunks_as_without_it() -> None:
+    """Leave the chunks unchanged when no word is over the budget."""
+    text = "one two three four five six"
+
+    assert list(TextSplitter(3, 1, one_token_per_word, split_long_words=True).split_text(text)) == list(
+        TextSplitter(3, 1, one_token_per_word).split_text(text)
+    )
+
+
+def test_split_text__split_piece_after_overlap__keeps_the_chunk_within_the_budget() -> None:
+    """Keep less overlap before a piece of a long word when the overlap and the piece would be over the budget."""
+    splitter = TextSplitter(4, 2, count_tokens=len, split_long_words=True)
+
+    chunks = list(splitter.split_text("ab cd abcdefgh"))
+
+    assert all(len(chunk.replace(" ", "")) <= 4 for chunk in chunks)
+    assert chunks == ["ab cd", "abcd", "efgh"]

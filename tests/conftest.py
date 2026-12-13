@@ -1,3 +1,4 @@
+import re
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -71,6 +72,10 @@ class WordTokenizer(Tokenizer):
     def count_tokens(self, text: str) -> int:
         """Return the number of words in the text."""
         return len(text.split())
+
+    def token_spans(self, text: str) -> list[tuple[int, int]]:
+        """Return the start and end of each word of the text."""
+        return [match.span() for match in re.finditer(r"\S+", text)]
 
 
 class ConstantEmbeddingProvider(EmbeddingProvider):
