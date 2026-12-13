@@ -10,6 +10,7 @@ from ostra.models.app_config import AppConfig, FileConfig
 from ostra.repositories.config_repository import read_config_file, save_config
 
 ENVIRONMENT_PREFIX = "OSTRA_"
+"""Prefix of the environment variables that override the settings of the config file."""
 
 
 @dataclass(frozen=True)

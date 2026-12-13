@@ -1,6 +1,7 @@
 from ostra.cli import configure_logging
 from ostra.cli.commands import apply_database_override
 from ostra.cli.parser import build_parser
+from ostra.errors.model_not_indexed_error import ModelNotIndexedError
 from ostra.errors.ollama_model_missing_error import OllamaModelMissingError
 from ostra.errors.ollama_unavailable_error import OllamaUnavailableError
 from ostra.repositories.config_repository import load_config
@@ -11,14 +12,14 @@ def main(argv: list[str] | None = None) -> None:
     """Run the command given on the command line, or print the help when no command is given.
 
     An Ollama server that does not answer, or that does not have the model, ends the command with a message that names
-    its address, not a traceback.
+    its address, not a traceback. So does a search with a model that has no index yet.
 
     Args:
         argv: Command line arguments without the program name. Read sys.argv when None.
 
     Raises:
         SystemExit: With status 1 and the message, when the Ollama server of the model does not answer or does not
-            have the model.
+            have the model, or when the model has no index to search.
     """
     configure_logging()
     parser = build_parser()
@@ -35,7 +36,7 @@ def main(argv: list[str] | None = None) -> None:
     try:
         with open_index(config, model_id=arguments.model, create=arguments.create_index) as session:
             arguments.handler(arguments, config, session)
-    except (OllamaUnavailableError, OllamaModelMissingError) as error:
+    except (OllamaUnavailableError, OllamaModelMissingError, ModelNotIndexedError) as error:
         raise SystemExit(f"Error: {error}") from None
 
 

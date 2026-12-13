@@ -5,6 +5,7 @@ from ostra.cli.commands import run_index, run_init, run_search, run_status
 from ostra.models.embedding_model_registry import EMBEDDING_MODELS
 
 DEFAULT_SEARCH_LIMIT = 5
+"""Number of chunks that ostra search shows when --limit is not given."""
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -29,7 +30,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--database",
         type=Path,
         metavar="PATH",
-        help="SQLite database file to use. Overrides database_path in the config file.",
+        help="Database path to use. The database file of the model goes next to it, named after the model. "
+        "Overrides database_path in the config file.",
     )
 
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
@@ -120,6 +122,12 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         metavar="DISTANCE",
         help="Hide chunks with a larger cosine distance. Distance runs from 0 (same direction) to 2 (opposite).",
+    )
+    search.add_argument(
+        "--binary-search",
+        action=argparse.BooleanOptionalAction,
+        help="Take 20 candidates by the binary quantized vectors, then rerank them by the full vectors. "
+        "--no-binary-search compares the query with every full vector. By default the binary_search setting applies.",
     )
     search.add_argument(
         "--full",

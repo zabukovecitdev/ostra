@@ -8,8 +8,9 @@ A dataset holds the documents and the questions. It stays the same once runs use
 A run holds the settings of one experiment and its results:
 
     evals/runs/<run>/config.json          the dataset name and the settings (model, chunk size, search limit)
-    evals/runs/<run>/ostra.db             the database of the last run, rebuilt by every run
-    evals/runs/<run>/results/             one file for each run, named after its time, run, commit and label
+    evals/runs/<run>/ostra-<model>.db     the database of the last run, rebuilt by every run
+    evals/results/                        one file for each run of any run folder, named after its time, run,
+                                          commit and label
 
 Run it with `make evals <run>`, for example `make evals v1-baseline`, or `make evals v1-baseline LABEL=new-chunker`.
 """
@@ -20,15 +21,16 @@ import re
 import sys
 import time
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
 from ollama import ResponseError
 
 from evals.code_version import CodeVersion, code_version, describe
-from evals.dataset import DATA_DIRECTORY, TASKS_FILE, Task, dataset_fingerprint, load_tasks
-from evals.scoring import Summary, TaskResult, summarize, summarize_groups
+from evals.dataset import DATA_DIRECTORY, TASKS_FILE, Task, dataset_fingerprint, load_language, load_tasks
+from evals.download import ensure_dataset
+from evals.scoring import Summary, TaskResult, expected_rank, summarize, summarize_groups
 from ostra.models.app_config import AppConfig
 from ostra.models.near_duplicate_chunk import NearDuplicateChunk
 from ostra.repositories.model_index import ModelIndex
@@ -49,9 +51,10 @@ RUNS_DIRECTORY = EVALS_DIRECTORY / "runs"
 CONFIG_FILE = "config.json"
 """The file of a run folder that holds its dataset name and settings."""
 DATABASE_FILE = "ostra.db"
-"""The database of a run folder, rebuilt by every run."""
-RESULTS_DIRECTORY = "results"
-"""The folder of a run folder that keeps the result of every run, each in its own file."""
+"""The database path of a run folder. The run rebuilds the database of its model next to it, such as
+ostra-potion-multilingual-128m.db."""
+RESULTS_DIRECTORY = EVALS_DIRECTORY / "results"
+"""The one folder that keeps the results of all runs, each in its own file named after the time, run and commit."""
 RESULT_COMMIT_LENGTH = 12
 """The length of the commit hash in the name of a result file."""
 DEFAULT_SEARCH_LIMIT = 50
@@ -94,11 +97,13 @@ class Indexing:
         documents: The number of indexed documents.
         seconds: The time to embed and store all documents, including the load of the near-duplicate detector.
         near_duplicate_chunks: The chunks skipped as near-duplicates. 0 when the detection is off.
+        database_bytes: The size of the database file once the run closed it.
     """
 
     documents: int
     seconds: float
     near_duplicate_chunks: int
+    database_bytes: int = 0
 
 
 @dataclass(frozen=True)
@@ -111,9 +116,9 @@ class RunOutput:
         run: The name of the run folder.
         started_at: When the run started, in UTC, in ISO 8601.
         system: The version of the code and of the libraries.
-        dataset: The dataset name, its fingerprint and its number of documents and tasks.
+        dataset: The dataset name, its language, its fingerprint and its number of documents and tasks.
         config: The settings that the run actually used.
-        indexing: The indexing time and the skipped near-duplicate chunks.
+        indexing: The indexing time, the skipped near-duplicate chunks and the size of the database.
         summary: The totals of all tasks.
         groups: The totals of each group of tasks. Empty when no task has a group.
         tasks: The result of each task.
@@ -124,7 +129,7 @@ class RunOutput:
     run: str
     started_at: str
     system: CodeVersion
-    dataset: dict[str, str | int]
+    dataset: dict[str, str | int | None]
     config: dict[str, str | int | bool]
     indexing: Indexing
     summary: Summary
@@ -142,6 +147,7 @@ def run_evals(
     build_model: ModelBuilder = build_embedding_model,
     datasets_directory: Path = DATASETS_DIRECTORY,
     read_code_version: CodeVersionReader = code_version,
+    results_directory: Path = RESULTS_DIRECTORY,
 ) -> RunOutput:
     """Run one eval. Each step prints one line, so the output shows how far the run got.
 
@@ -151,7 +157,7 @@ def run_evals(
     4. Create an empty database in the run folder, replacing the one of the last run.
     5. Index the documents of the dataset into it.
     6. Search for each question and find the rank of the document that answers it.
-    7. Score the run and save the result in a new file in results/.
+    7. Score the run and save the result in a new file in evals/results/.
 
     Args:
         run_directory: The run folder.
@@ -159,21 +165,27 @@ def run_evals(
         build_model: Builds the embedding model from the settings.
         datasets_directory: The folder that holds the datasets.
         read_code_version: Describes the code that runs.
+        results_directory: The folder that keeps the results of all runs.
 
     Returns:
-        The result of the run, as written to its file in results/.
+        The result of the run, as written to its file in the results folder.
     """
     started = datetime.now(UTC).replace(microsecond=0)
     system = read_code_version()
     settings = _read_config(run_directory, datasets_directory)
     tasks = _read_tasks(settings)
     model = _load_model(settings, build_model)
-    with _empty_database(run_directory) as store:
+    with _empty_database(run_directory, model.spec.model_id) as store:
         model_index = store.model_index(model.spec, create=True)
         indexing = _index_documents(settings, model_index, model)
-        search = ChunkSearchService(embedding_provider=model.provider, model_index=model_index)
+        search = ChunkSearchService(
+            embedding_provider=model.provider,
+            model_index=model_index,
+            binary_search=settings.app_config.binary_search,
+        )
         results = _ask_questions(search, tasks, settings.search_limit)
 
+    indexing = replace(indexing, database_bytes=_database_bytes(store.database_path(model.spec.model_id)))
     name = result_name(started, run_directory.name, system, label)
     output = RunOutput(
         name=name,
@@ -188,7 +200,7 @@ def run_evals(
         groups=summarize_groups(results),
         tasks=results,
     )
-    _save(run_directory, output)
+    _save(results_directory, output)
     return output
 
 
@@ -196,7 +208,7 @@ def resolve_run_directory(name: str) -> Path:
     """Find the run folder from the name on the command line.
 
     Args:
-        name: A folder name inside evals/runs, such as v1-baseline, or a path to a run folder.
+        name: A folder name inside evals/runs, such as potion-chunk128, or a path to a run folder.
 
     Returns:
         The run folder.
@@ -290,7 +302,7 @@ def _scores(summary: Summary) -> str:
 
 
 def _read_config(run_directory: Path, datasets_directory: Path) -> RunSettings:
-    """Step 1: read config.json of the run folder and find its dataset.
+    """Step 1: read config.json of the run folder and find its dataset. Download the dataset when it is missing.
 
     The database always lives in the run folder and the documents always come from the dataset, so a run never
     touches the database of the config file in the home folder, even when OSTRA_ environment variables are set.
@@ -303,7 +315,8 @@ def _read_config(run_directory: Path, datasets_directory: Path) -> RunSettings:
         The settings of the run.
 
     Raises:
-        ValueError: When the config file names no dataset, or the dataset has no tasks.json.
+        ValueError: When the config file names no dataset, or the dataset has no tasks.json and cannot be
+            downloaded.
     """
     values = json.loads((run_directory / CONFIG_FILE).read_text())
     dataset_name = values.pop("dataset", None)
@@ -311,6 +324,7 @@ def _read_config(run_directory: Path, datasets_directory: Path) -> RunSettings:
         raise ValueError(f"{CONFIG_FILE} must name a dataset of {datasets_directory}. Run={run_directory}")
 
     dataset_directory = datasets_directory / dataset_name
+    ensure_dataset(dataset_directory)
     if not (dataset_directory / TASKS_FILE).is_file():
         raise ValueError(f"Dataset with a {TASKS_FILE} not found. Dataset={dataset_directory}")
 
@@ -352,21 +366,23 @@ def _load_model(settings: RunSettings, build_model: ModelBuilder) -> EmbeddingMo
     return model
 
 
-def _empty_database(run_directory: Path) -> SqliteChunkStore:
-    """Step 4: create an empty database in the run folder, after deleting the database of the last run.
+def _empty_database(run_directory: Path, model_id: str) -> SqliteChunkStore:
+    """Step 4: start an empty database of the model in the run folder, after deleting the one of the last run.
 
     Args:
         run_directory: The run folder.
+        model_id: The embedding model of the run.
 
     Returns:
-        The open store of the new database.
+        The store, which creates the database when the run opens the index of the model.
     """
-    database_path = run_directory / DATABASE_FILE
+    store = SqliteChunkStore.open(run_directory / DATABASE_FILE)
+    database_path = store.database_path(model_id)
     for suffix in ("", "-wal", "-shm", "-journal"):
         Path(f"{database_path}{suffix}").unlink(missing_ok=True)
 
     _step(4, f"Created an empty database {database_path}")
-    return SqliteChunkStore.open(database_path)
+    return store
 
 
 def _index_documents(settings: RunSettings, model_index: ModelIndex, model: EmbeddingModel) -> Indexing:
@@ -421,18 +437,18 @@ def _ask_questions(search: ChunkSearchService, tasks: list[Task], search_limit: 
     return results
 
 
-def _save(run_directory: Path, output: RunOutput) -> Path:
-    """Step 7: print the scores and save the result in a new file in results/.
+def _save(results_directory: Path, output: RunOutput) -> Path:
+    """Step 7: print the scores and save the result in a new file in the results folder.
 
     Args:
-        run_directory: The run folder.
+        results_directory: The folder that keeps the results of all runs.
         output: The result of the run.
 
     Returns:
         The location of the result file.
     """
-    path = run_directory / RESULTS_DIRECTORY / f"{output.name}.json"
-    path.parent.mkdir(exist_ok=True)
+    path = results_directory / f"{output.name}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(output.to_json(), encoding="utf-8")
     _step(7, f"Scored: {_scores(output.summary)}")
     for group, summary in output.groups.items():
@@ -468,16 +484,27 @@ def _ask(search: ChunkSearchService, task: Task, search_limit: int) -> TaskResul
         seconds=round(seconds, 4),
         first_result=documents[0] if documents else None,
         first_distance=round(matches[0].distance, 4) if matches else None,
-        expected_rank=documents.index(task.expected) + 1 if task.expected in documents else None,
+        expected_rank=expected_rank(documents, task.expected),
         top_documents=documents[:TOP_DOCUMENTS],
         group=task.group,
     )
 
 
-def _describe_dataset(settings: RunSettings, documents: int, tasks: int) -> dict[str, str | int]:
-    """Return the dataset block of a result: the name, the fingerprint and the number of documents and tasks."""
-    fingerprint = dataset_fingerprint(settings.dataset_directory)
-    return {"name": settings.dataset_name, "fingerprint": fingerprint, "documents": documents, "tasks": tasks}
+def _describe_dataset(settings: RunSettings, documents: int, tasks: int) -> dict[str, str | int | None]:
+    """Return the dataset block of a result: the name, the language, the fingerprint and the counts."""
+    return {
+        "name": settings.dataset_name,
+        "language": load_language(settings.dataset_directory),
+        "fingerprint": dataset_fingerprint(settings.dataset_directory),
+        "documents": documents,
+        "tasks": tasks,
+    }
+
+
+def _database_bytes(database_path: Path) -> int:
+    """Return the size of the model database of a run, with its write-ahead log when one is left."""
+    files = [Path(f"{database_path}{suffix}") for suffix in ("", "-wal")]
+    return sum(path.stat().st_size for path in files if path.is_file())
 
 
 def _describe_config(settings: RunSettings, model: EmbeddingModel) -> dict[str, str | int | bool]:
@@ -489,6 +516,7 @@ def _describe_config(settings: RunSettings, model: EmbeddingModel) -> dict[str, 
         "chunk_overlap_tokens": config.chunk_overlap_tokens,
         "search_limit": settings.search_limit,
         "near_duplicate_detection": config.near_duplicate_detection,
+        "binary_search": config.binary_search,
     }
 
 

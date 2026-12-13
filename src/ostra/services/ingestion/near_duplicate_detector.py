@@ -12,11 +12,17 @@ if TYPE_CHECKING:
     from datasketch import MinHash
 
 NUM_PERMUTATIONS = 128
+"""Hash functions of a MinHash signature. More make the similarity estimate more precise and the signature larger."""
 SHINGLE_WORDS = 3
+"""Words of each shingle that a signature is built from."""
 MINHASH_SEED = 1
+"""Seed of the hash functions, fixed so that the stored signatures stay comparable between runs."""
 MINHASH_SCHEME = "affine32"
+"""Hash scheme of the MinHash signatures, fixed for the same reason as the seed."""
 LSH_THRESHOLD = 0.7
+"""Highest similarity at which the LSH index looks for candidates. A lower detector threshold lowers it."""
 SIGNATURE_DTYPE = np.dtype("<u4")
+"""Type of each hash value of a stored signature: a little-endian unsigned 32-bit integer."""
 
 
 class NearDuplicateDetector:
@@ -165,7 +171,13 @@ class NearDuplicateDetector:
 
 @dataclass(frozen=True)
 class SignatureMatch:
-    """Name the stored chunk that a signature matches, and how similar the two chunks are."""
+    """Name the stored chunk that a signature matches, and how similar the two chunks are.
+
+    Attributes:
+        document_id: The ID of the document of the matched chunk.
+        digest: The digest of the matched chunk.
+        similarity: The estimated Jaccard similarity of the two chunks, from 0 to 1.
+    """
 
     document_id: str
     digest: str

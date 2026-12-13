@@ -7,7 +7,13 @@ from ostra.providers.tokenizers.tokenizer import Tokenizer
 
 @dataclass(frozen=True)
 class EmbeddingModel:
-    """Bundle an embedding model with the provider that serves it and the tokenizer that matches it."""
+    """Bundle an embedding model with the provider that serves it and the tokenizer that matches it.
+
+    Attributes:
+        spec: The description of the model.
+        provider: The provider that computes the vectors.
+        tokenizer: The tokenizer of the model, which sizes the chunks.
+    """
 
     spec: EmbeddingModelSpec
     provider: EmbeddingProvider

@@ -1,5 +1,7 @@
+import io
 import json
 import logging
+import sys
 from pathlib import Path
 from typing import Never
 
@@ -7,7 +9,7 @@ import pytest
 from conftest import WordTokenizer, make_fake_model
 from pdf_factory import make_pdf
 
-from ostra.cli import commands, main
+from ostra.cli import CurrentStderrHandler, commands, main
 from ostra.cli.init.prompter import SetupCancelled
 from ostra.cli.init.wizard import SetupResult
 from ostra.cli.parser import build_parser
@@ -23,6 +25,7 @@ from ostra.services import index_session
 from ostra.services.embedding.embedding_model import EmbeddingModel
 
 NOTE = " ".join(f"word{number}" for number in range(200))
+"""A note of 200 distinct words, long enough for the near-duplicate check."""
 
 
 class AnswerPrompter:
@@ -75,14 +78,14 @@ def working_folder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 def test_main__database_ready__prints_message(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    """Print that the database is ready and create the database file."""
+    """Print that the database is ready and create the database file of the model."""
     database_path = tmp_path / "ostra.db"
     monkeypatch.setattr(main, "load_config", lambda: AppConfig(database_path=database_path, directories=[]))
 
     main.main(["index"])
 
     assert capsys.readouterr().out.startswith("Database ready.\n")
-    assert database_path.is_file()
+    assert [path.name for path in tmp_path.glob("ostra-*.db")] == ["ostra-mxbai-embed-large.db"]
 
 
 def test_main__started__configures_info_logging(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -93,7 +96,20 @@ def test_main__started__configures_info_logging(monkeypatch: pytest.MonkeyPatch,
 
     main.main(["index"])
 
-    assert basic_config_calls == [{"level": logging.INFO}]
+    assert [call["level"] for call in basic_config_calls] == [logging.INFO]
+
+
+def test_current_stderr_handler__stderr_replaced__writes_to_the_new_one(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Write to sys.stderr as it is when the record is logged, not as it was when the handler was made."""
+    handler = CurrentStderrHandler()
+    replacement = io.StringIO()
+    monkeypatch.setattr(sys, "stderr", replacement)
+
+    handler.emit(logging.makeLogRecord({"msg": "Loading the model", "levelno": logging.INFO}))
+
+    assert replacement.getvalue() == "Loading the model\n"
 
 
 def test_main__directories_have_files__prints_no_chunk_text(
@@ -197,11 +213,23 @@ def test_main__search__prints_only_results_without_database_status(
     assert capsys.readouterr().out == f"match 100%  file={file_path}\nalpha beta\n\n"
 
 
+def test_main__search_model_never_indexed__exits_with_message(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Exit with a message that says to run ostra index when the model has no database yet, and create none."""
+    monkeypatch.setattr(main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[]))
+
+    with pytest.raises(SystemExit, match="Error: No index exists for the model .*Run: ostra index"):
+        main.main(["search", "alpha"])
+
+    assert list(tmp_path.glob("*.db")) == []
+
+
 def test_main__search_no_stored_chunks__prints_no_matching_chunks(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     """Print a message when the search finds no stored chunks."""
     monkeypatch.setattr(main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[]))
+    main.main(["index"])
+    capsys.readouterr()
 
     main.main(["search", "alpha"])
 
@@ -522,8 +550,8 @@ def test_main__init_index_now__uses_environment_like_ostra_index(
 
     _run_init_with_folder(monkeypatch, tmp_path, answer=True)
 
-    assert (tmp_path / "env.db").is_file()
-    assert not (tmp_path / "file.db").exists()
+    assert [path.name for path in tmp_path.glob("env-*.db")] == ["env-mxbai-embed-large.db"]
+    assert list(tmp_path.glob("file*.db")) == []
 
 
 def test_main__init_index_now_server_down__prints_message(
@@ -637,9 +665,9 @@ def test_main__index_folder_with_near_duplicate__prints_chunk_and_summary(
     main.main(["index", "--all"])
 
     lines = capsys.readouterr().out.splitlines()
-    assert lines[1] == str(notes / "b.txt")
-    assert lines[2].startswith(f"  ~ chunk 1 matches {notes / 'a.txt'} (similarity 0.9")
-    assert lines[-1] == "Skipped 1 near-duplicate chunk in 1 document."
+    assert lines[1:3] == [f"✓ {notes / 'a.txt'}", f"≈ {notes / 'b.txt'}"]
+    assert lines[3].startswith(f"  ~ chunk 1 matches {notes / 'a.txt'} (similarity 0.9")
+    assert lines[-2:] == ["Indexed 1 file, 1 unchanged.", "Skipped 1 near-duplicate chunk in 1 document."]
 
 
 def test_main__index_near_duplicate_detection_off__stores_the_copy_and_prints_no_summary(
@@ -655,7 +683,7 @@ def test_main__index_near_duplicate_detection_off__stores_the_copy_and_prints_no
 
     main.main(["index", "--all"])
 
-    assert capsys.readouterr().out == "Database ready.\n"
+    assert capsys.readouterr().out == f"Database ready.\n✓ {notes / 'a.txt'}\n✓ {notes / 'b.txt'}\nIndexed 2 files.\n"
     with index_session.open_index(config) as session:
         assert session.model_index.stored_digests(str(notes / "b.txt"))
 
@@ -736,6 +764,27 @@ def test_main__status_with_ollama_model_variable__does_not_fail(
     main.main(["status", "--model", "potion-multilingual-128m"])
 
     assert "Not checked: potion-multilingual-128m does not need Ollama." in capsys.readouterr().out
+
+
+def test_main__index_twice__second_run_lists_no_file_and_says_up_to_date(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """List no file on a run over an indexed folder, only the summary."""
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    (notes / "a.txt").write_text("alpha beta\n")
+    monkeypatch.setattr(
+        main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[notes])
+    )
+    main.main(["index", "--all"])
+    capsys.readouterr()
+
+    main.main(["index", "--all"])
+
+    assert capsys.readouterr().out.splitlines()[-2:] == [
+        "Nothing to index: 1 file up to date.",
+        "No near-duplicate chunks found.",
+    ]
 
 
 def _index_text(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> Path:

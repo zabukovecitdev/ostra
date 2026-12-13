@@ -14,6 +14,7 @@ from ostra.repositories.sqlite.sqlite_chunk_store import SqliteChunkStore
 from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
 
 OTHER_SPEC = make_spec("other-model", 3)
+"""A second embedding model with 3 dimensions, whose index must stay apart from the one of TEST_SPEC."""
 
 
 def chunk(digest: str, text: str = "chunk text", position: int = 0) -> EmbeddedChunk:
@@ -331,14 +332,3 @@ def test_delete_documents__other_model_has_the_document__keeps_it_in_the_other_m
 
     assert first.stored_documents() == []
     assert second.stored_documents() == [document(title="A title")]
-
-
-def test_delete_documents__no_model_has_the_document__deletes_its_document_row(
-    store: SqliteChunkStore, index: SqliteModelIndex
-) -> None:
-    """Delete the row of the document when no index has chunks of it."""
-    save(index, [chunk("chunk-a")])
-
-    index.delete_documents(["/notes/a.txt"])
-
-    assert store.connect().execute("SELECT COUNT(*) FROM documents").fetchone() == (0,)

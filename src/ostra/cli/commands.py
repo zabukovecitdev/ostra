@@ -119,7 +119,12 @@ def run_search(arguments: argparse.Namespace, config: AppConfig, session: IndexS
         config: The application settings.
         session: The open embedding model and its index.
     """
-    service = ChunkSearchService(embedding_provider=session.embedding_model.provider, model_index=session.model_index)
+    binary_search = config.binary_search if arguments.binary_search is None else arguments.binary_search
+    service = ChunkSearchService(
+        embedding_provider=session.embedding_model.provider,
+        model_index=session.model_index,
+        binary_search=binary_search,
+    )
     matches = service.search(query=arguments.query, limit=arguments.limit, max_distance=arguments.max_distance)
     if _should_browse(arguments):
         browse_results(arguments.query, matches)
@@ -131,9 +136,10 @@ def run_search(arguments: argparse.Namespace, config: AppConfig, session: IndexS
 def _index_with_progress(
     config: AppConfig, session: IndexSession, sources: list[DocumentSource], reindex: bool = False
 ) -> None:
-    """Embed and store the chunks of the sources, show a progress bar, then remove the documents that are gone.
+    """Embed and store the chunks of the sources, show the progress, then remove the documents that are gone.
 
-    The run reports the near-duplicate chunks. The removal runs only after every source was read without an error.
+    The run reports the changed files and the near-duplicate chunks, and ends with a summary. The removal runs only
+    after every source was read without an error.
 
     Args:
         config: The application settings.
@@ -150,6 +156,7 @@ def _index_with_progress(
     if removed:
         print(f"Removed {_count(len(removed), 'file')} from the index (deleted, moved or no longer in the folders).")
         _index_again_after_removal(config, session, sources, progress, detector, set(removed))
+    print(progress.summary())
     if detection:
         print(progress.near_duplicate_summary())
 

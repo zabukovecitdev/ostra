@@ -48,7 +48,7 @@ The changes of each version, and how to remove `ostra-daemon` from an earlier ve
 - **Local embeddings with no setup.** The default model, `potion-multilingual-128m`, runs inside ostra on the CPU and supports more than 100 languages. It needs no GPU and no server. Switch to [Ollama](https://ollama.com) with `mxbai-embed-large` or `bge-m3` for larger models.
 - **One index for each model.** Vectors of two models never mix, so you can compare models on the same files.
 - **Vector search** with cosine distance, from the command line, with plain text or JSON output.
-- **SQLite storage with `sqlite-vec`.** One database holds an index for each embedding model, with versioned migrations.
+- **SQLite storage with `sqlite-vec`.** Each embedding model has its own database file, with versioned migrations. A file holds a `chunks` table, with the source and title of each file on its chunks, and a `vec0` `vectors` table with the full and the binary quantized vector of each chunk.
 - **Owner-only file permissions** on the database, the config file and their folders. Linux and macOS apply these modes. On Windows they have no effect.
 
 ## How it works
@@ -128,6 +128,14 @@ ostra search "solar system" --limit 3
 
 It shows a summary and saves the settings only when you confirm. Press Ctrl-C at any time to stop without saving. Run `ostra init` again later to change the settings. `ostra init --defaults --directory ~/notes` saves the settings without questions, for scripts.
 
+While it runs, `ostra index` prints a line with a check mark for each file whose chunks changed, and keeps a live line at the bottom with a spinner, the current file, a bar, the count and the elapsed time. Files that did not change are only counted, so a run over an indexed folder prints just the summary. Paths are shown from the current folder. The live line shows only in a terminal; the other lines are printed in a pipe too.
+
+```
+✓ notes/2024/meeting.md
+✓ papers/attention.pdf
+⠹ papers/rag-survey.pdf                     ━━━━━━━━━━━╺━━━━━━━  412/1280 0:00:41
+```
+
 ostra indexes only when you run `ostra index`. A change of the model, the folders, the subfolder setting, the chunk settings or the database needs a run of `ostra index` to reach the index. The summary of `ostra init` lists these changes, and after saving it offers to index all configured folders right away. A plain `ostra index` updates only the current folder and adds it to the `directories` list: it embeds the new chunks, removes the outdated chunks of each file it reads, and removes the files under the folder that were deleted or moved. `ostra index --directory PATH` does the same for `PATH`. `ostra index --all` indexes every configured folder, and also removes the files of the folders that are no longer configured. The files of a configured folder that does not exist, such as a drive that is not connected, are kept. `--reindex` is only needed to embed unchanged chunks again. After a model change, searches find nothing until `ostra index` has filled the index of the new model.
 
 ## Configuration
@@ -136,15 +144,16 @@ The config file is `config.json` in your user config folder, for example `~/.con
 
 | Key | Default | Meaning |
 |---|---|---|
-| `database_path` | `ostra.db` in your user data folder, for example `~/.local/share/ostra/ostra.db` on Linux | SQLite database. |
+| `database_path` | `ostra.db` in your user data folder, for example `~/.local/share/ostra/ostra.db` on Linux | Where the SQLite databases go. Each model has its own file next to this path, named after it and the model, such as `ostra-potion-multilingual-128m.db`. The path itself is not created. |
 | `directories` | none | Folders to process. Add at least one before the first run. The top-level `.txt`, `.md`, `.csv` and `.pdf` files are read, and the subfolders too when `recursive` is set. |
 | `recursive` | `false` | Read the files in the subfolders of each folder too. Hidden subfolders, such as `.git`, are skipped. `ostra index --recursive` and `--no-recursive` override it for one run. |
 | `chunk_size_tokens` | not set | Tokens per chunk. When not set, the default of the embedding model applies: 128 for `potion-multilingual-128m`, 510 for `mxbai-embed-large` and `bge-m3`. After a change, run `ostra index` to chunk the files again. The value must fit the model input after its special tokens. |
 | `chunk_overlap_tokens` | `50` | Tokens shared by consecutive chunks |
-| `embedding_model` | `potion-multilingual-128m` | The embedding model. The model decides where it runs; see the table below. Each model has its own index in the database. `ostra index --model ID` and `ostra search --model ID` override it for one run. |
+| `embedding_model` | `potion-multilingual-128m` | The embedding model. The model decides where it runs; see the table below. Each model has its own database file. `ostra index --model ID` and `ostra search --model ID` override it for one run. |
 | `ollama_base_url` | not set | Address of the Ollama server, for example `http://192.168.1.20:11434`. It wins over `OLLAMA_BASE_URL`. The text of your files is sent to this server. Only the Ollama models use it. |
 | `near_duplicate_detection` | `true` | Skip a new chunk that is almost the same as a stored chunk of another file. See [Near-duplicate chunks](#near-duplicate-chunks). |
 | `near_duplicate_threshold` | `0.85` | The lowest estimated similarity, above 0 and at most 1, that counts as a near-duplicate. A higher value skips fewer chunks. |
+| `binary_search` | `true` | Search in one query: take 20 candidates by the binary quantized vectors (Hamming distance), then rerank them by the full vectors (cosine distance). `false` compares the query with every full vector, which is exact but slower on a large index. `ostra search --no-binary-search` turns it off for one run. |
 
 | Model | Runs in | Languages | Dimensions | Notes |
 |---|---|---|---|---|
@@ -158,11 +167,12 @@ For the Ollama models, the server address comes from the `OLLAMA_BASE_URL` envir
 
 ### Near-duplicate chunks
 
-`ostra index` compares each new chunk with the stored chunks of the other files. When the estimated similarity is at least `near_duplicate_threshold`, the chunk is not embedded and not stored, and the run prints it under its file:
+`ostra index` compares each new chunk with the stored chunks of the other files. When the estimated similarity is at least `near_duplicate_threshold`, the chunk is not embedded and not stored, and the run prints it under its file. A file that stored nothing, because every new chunk was a near-duplicate, is marked with `≈` instead of `✓` and counts as unchanged:
 
 ```
-notes/meeting-copy.md
+≈ notes/meeting-copy.md
   ~ chunk 3 matches notes/meeting.md (similarity 0.91): "Agenda: review the Q3 budget and the hiring plan for..."
+Nothing to index: 24 files up to date.
 Skipped 1 near-duplicate chunk in 1 document.
 ```
 
@@ -170,7 +180,7 @@ The similarity is the Jaccard similarity of the sets of 3-word shingles of the t
 
 - Nothing is stored for a skipped chunk, so each run checks it again and prints it again. When the file of the matched chunk is deleted or moved, the run removes it and then indexes the skipped file again, so it is stored in the same run. When the matched chunk is only changed, the skipped chunk is stored on the next run.
 - The chunks of the same file are not compared with each other. An edited chunk replaces its old version.
-- The signature of each stored chunk is kept in the database (512 bytes per chunk), so a run does not compute it again. Chunks from an earlier version get their signature on the first run.
+- The signature of each stored chunk is kept in the database (512 bytes per chunk), so a run does not compute it again.
 - Only new chunks are checked. Copies that were stored before are removed by `ostra index --reindex`.
 
 ## Usage
@@ -188,11 +198,12 @@ The similarity is the Jaccard similarity of the sets of 3-word shingles of the t
 | `ostra search "query" --limit 5` | Show at most 5 chunks |
 | `ostra search "query" --no-interactive` | Print the chunks closest to the query, with a similarity percentage and a short preview, instead of the list |
 | `ostra search "query" --max-distance 0.4` | Hide chunks whose cosine distance is above 0.4 (0 is the same direction, 2 is opposite) |
+| `ostra search "query" --no-binary-search` | Compare the query with every full vector instead of reranking 20 candidates of the binary search |
 | `ostra search "query" --full` | Print the whole text of each chunk |
 | `ostra search "query" --json` | Print the chunks as a JSON list with the full text |
 | `ostra status` | Show the config file, the folders (marking missing ones), the indexed files and chunks of each model (the current model first), how many files in the folders are indexed, new or gone, the database size and whether the Ollama server answers and has the model. Changes nothing |
 | `ostra status --json` | Print the same overview as JSON, for scripts |
-| `ostra index --database PATH` / `ostra search "query" --database PATH` | Use another SQLite database file for one run instead of `database_path` from the config |
+| `ostra index --database PATH` / `ostra search "query" --database PATH` | Use another database path for one run instead of `database_path` from the config. The model's file goes next to it |
 
 Run `ostra --help` or `ostra index --help` for the full list of options.
 
@@ -221,7 +232,7 @@ make help             # list every target
 
 ```
 src/ostra/
-├── cli/                   command line: parser, command handlers, search output and result browser, progress bar
+├── cli/                   command line: parser, command handlers, search output and result browser, indexing progress
 │   └── init/              ostra init: the setup steps, and the Prompter with its questionary implementation
 ├── services/
 │   ├── ingestion/         pipeline, runner, text chunker, near-duplicate detector, source factory, run_indexing
@@ -260,7 +271,8 @@ make check            # lint, format check, type check, complexity check and tes
 | `make typecheck` | Check the types with mypy |
 | `make complexity` | Check the cognitive complexity of each function with complexipy. The limit is 15 |
 | `make check` | Run the lint, format check, type check, complexity check and tests |
-| `make evals v2-potion-multilingual` | Run the retrieval evals of a run folder, here `evals/runs/v2-potion-multilingual`. `v1-baseline`, `v6-bge-m3`, `v11-mixed-mxbai` and `v12-mixed-bge-m3` need Ollama. `make evals` without a name runs every folder and lists the failed runs at the end |
+| `make evals potion-chunk128` | Run the retrieval evals of a run folder, here `evals/runs/potion-chunk128`. `bge-m3-chunk510` and `mxbai-chunk510` need Ollama. `make evals` without a name runs every folder, lists the failed runs at the end and writes the report |
+| `make report` | Put the newest result of every eval run in one table, [evals/RESULTS.md](evals/RESULTS.md), and the same rows in [evals/results.csv](evals/results.csv) |
 
 The suite runs 485 tests. The tests call neither Ollama nor Hugging Face: they use fake embedding models and local tokenizer files. The `ostra init` tests answer the questions with a scripted prompter.
 
@@ -268,7 +280,7 @@ CI runs the same checks as `make check` on Linux, macOS and Windows for each pus
 
 ## Evals
 
-`make evals <run>` indexes the dataset that `evals/runs/<run>/config.json` names into a new database in the run folder, asks every question of the dataset and writes the rank of the expected file to a new file in `results/`, named after the start time, the run, the git commit and an optional label (`make evals <run> LABEL=new-chunker`). It prints one line for each of its seven steps. Datasets (`evals/datasets/`) hold the documents and questions and stay fixed; runs (`evals/runs/`) hold the settings and results, so runs on the same dataset compare side by side. See [evals/README.md](evals/README.md).
+`make evals <run>` indexes the dataset that `evals/runs/<run>/config.json` names into a new database in the run folder, asks every question of the dataset and writes the rank of the expected file to a new file in `evals/results/`, the one folder for all results, named after the start time, the run, the git commit and an optional label (`make evals <run> LABEL=new-chunker`). It prints one line for each of its seven steps. Datasets (`evals/datasets/`) hold the documents and questions and stay fixed; runs (`evals/runs/`) hold the settings, so runs on the same dataset compare side by side in the report. See [evals/README.md](evals/README.md).
 
 ## Performance
 

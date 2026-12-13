@@ -7,6 +7,7 @@ import pytest
 from ostra.utils.owner_only import ensure_owner_only_directory, open_owner_only_file, restrict_owner_only_file
 
 POSIX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission modes do not apply on Windows")
+"""Skip a test on Windows, where POSIX permission modes do not apply."""
 
 
 @POSIX_ONLY
