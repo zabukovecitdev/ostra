@@ -1,7 +1,9 @@
 from collections.abc import Callable, Iterable, Iterator
 
+from ostra.services.ingestion.chunker import Chunker
 
-class TextChunker:
+
+class TextChunker(Chunker):
     """Split a stream of words into chunks of a fixed token budget with an overlap between chunks."""
 
     def __init__(self, chunk_size_tokens: int, chunk_overlap_tokens: int, count_tokens: Callable[[str], int]) -> None:
