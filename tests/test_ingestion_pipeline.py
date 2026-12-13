@@ -40,7 +40,7 @@ def make_service(
     provider = embedding_provider or FakeEmbeddingProvider()
     pipeline = IngestionPipeline(
         model_index=index,
-        chunker=TextChunker(
+        select_chunker=lambda _extension: TextChunker(
             chunk_size_tokens=chunk_size_tokens,
             chunk_overlap_tokens=chunk_overlap_tokens,
             count_tokens=one_token_per_word,
@@ -302,7 +302,9 @@ def test_process_documents__document_from_any_source__stores_chunks_under_its_id
     document = Document(source="notes", document_id="note://1", title="One", text="alpha beta")
     pipeline = IngestionPipeline(
         model_index=index,
-        chunker=TextChunker(chunk_size_tokens=510, chunk_overlap_tokens=50, count_tokens=one_token_per_word),
+        select_chunker=lambda _extension: TextChunker(
+            chunk_size_tokens=510, chunk_overlap_tokens=50, count_tokens=one_token_per_word
+        ),
         embedding_provider=FakeEmbeddingProvider(),
         reindex=False,
     )
@@ -320,7 +322,9 @@ def test_process_documents__callback_set__receives_each_document_id(index: Sqlit
     seen: list[ProcessedDocument] = []
     pipeline = IngestionPipeline(
         model_index=index,
-        chunker=TextChunker(chunk_size_tokens=510, chunk_overlap_tokens=50, count_tokens=one_token_per_word),
+        select_chunker=lambda _extension: TextChunker(
+            chunk_size_tokens=510, chunk_overlap_tokens=50, count_tokens=one_token_per_word
+        ),
         embedding_provider=FakeEmbeddingProvider(),
         reindex=False,
         on_document_processed=seen.append,
@@ -337,7 +341,7 @@ def test_process_documents__second_run__reports_unchanged_and_removed_chunks(ind
     seen: list[ProcessedDocument] = []
     chunker = TextChunker(chunk_size_tokens=1, chunk_overlap_tokens=0, count_tokens=one_token_per_word)
     pipeline = IngestionPipeline(
-        index, chunker, FakeEmbeddingProvider(), reindex=False, on_document_processed=seen.append
+        index, lambda _extension: chunker, FakeEmbeddingProvider(), reindex=False, on_document_processed=seen.append
     )
     pipeline.process_documents(
         [Document("notes", "note://1", "t", "alpha beta"), Document("notes", "note://2", "t", "x")]
@@ -361,12 +365,12 @@ def test_process_documents__embedding_fails_midway__keeps_finished_chunks_and_re
 
     chunker = TextChunker(chunk_size_tokens=1, chunk_overlap_tokens=0, count_tokens=one_token_per_word)
     document = Document("notes", "note://1", "t", "alpha beta gamma")
-    failing = IngestionPipeline(index, chunker, FailingProvider(), reindex=False)
+    failing = IngestionPipeline(index, lambda _extension: chunker, FailingProvider(), reindex=False)
 
     with pytest.raises(RuntimeError, match="Ollama is down"):
         failing.process_documents([document])
     provider = FakeEmbeddingProvider()
-    IngestionPipeline(index, chunker, provider, reindex=False).process_documents([document])
+    IngestionPipeline(index, lambda _extension: chunker, provider, reindex=False).process_documents([document])
 
     assert provider.calls == ["gamma"]
 
@@ -378,7 +382,9 @@ def test_process_documents__callbacks__started_before_each_document_and_processe
     events: list[str] = []
     pipeline = IngestionPipeline(
         model_index=index,
-        chunker=TextChunker(chunk_size_tokens=510, chunk_overlap_tokens=0, count_tokens=one_token_per_word),
+        select_chunker=lambda _extension: TextChunker(
+            chunk_size_tokens=510, chunk_overlap_tokens=0, count_tokens=one_token_per_word
+        ),
         embedding_provider=FakeEmbeddingProvider(),
         reindex=False,
         on_document_processed=lambda document: events.append(f"processed {document.document_id}"),
@@ -391,3 +397,20 @@ def test_process_documents__callbacks__started_before_each_document_and_processe
     pipeline.process_documents(documents)
 
     assert events == ["started doc1", "processed doc1", "started doc2", "processed doc2"]
+
+
+def test_process_documents__file_path_id__selects_the_chunker_by_its_extension(index: SqliteModelIndex) -> None:
+    """Ask for the chunker of each document by the extension of its ID, and an empty one when it has none."""
+    extensions: list[str] = []
+    chunker = TextChunker(chunk_size_tokens=510, chunk_overlap_tokens=0, count_tokens=one_token_per_word)
+
+    def select_chunker(extension: str) -> TextChunker:
+        extensions.append(extension)
+        return chunker
+
+    pipeline = IngestionPipeline(index, select_chunker, FakeEmbeddingProvider(), reindex=False)
+    documents = [Document("filesystem", path, "t", "text") for path in ("/notes/a.md", "/notes/b.txt", "note://1")]
+
+    pipeline.process_documents(documents)
+
+    assert extensions == [".md", ".txt", ""]

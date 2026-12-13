@@ -21,7 +21,7 @@ class Run:
         self.events: list[NearDuplicateChunk] = []
         self._pipeline = IngestionPipeline(
             model_index=index,
-            chunker=TextChunker(
+            select_chunker=lambda _extension: TextChunker(
                 chunk_size_tokens=chunk_size_tokens, chunk_overlap_tokens=0, count_tokens=WordTokenizer().count_tokens
             ),
             embedding_provider=self.provider,

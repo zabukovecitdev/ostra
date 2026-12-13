@@ -18,6 +18,17 @@ class TextChunker:
         self._chunk_overlap_tokens = chunk_overlap_tokens
         self._count_tokens = count_tokens
 
+    def chunk_text(self, text: str) -> Iterator[str]:
+        """Split a text at whitespace and yield the chunks of its words.
+
+        Args:
+            text: The full text of a document.
+
+        Yields:
+            The text of one chunk.
+        """
+        yield from self.stream_chunks(iter(text.split()))
+
     def stream_chunks(self, words: Iterable[str]) -> Iterator[str]:
         """Yield each chunk of words, joined with single spaces.
 

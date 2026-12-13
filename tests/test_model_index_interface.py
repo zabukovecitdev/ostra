@@ -54,7 +54,10 @@ def test_ingestion_pipeline__in_memory_index__stores_chunks_without_sqlite() -> 
     index = RecordingIndex()
     chunker = TextChunker(chunk_size_tokens=10, chunk_overlap_tokens=0, count_tokens=WordTokenizer().count_tokens)
     pipeline = IngestionPipeline(
-        model_index=index, chunker=chunker, embedding_provider=ConstantEmbeddingProvider(MXBAI), reindex=False
+        model_index=index,
+        select_chunker=lambda _extension: chunker,
+        embedding_provider=ConstantEmbeddingProvider(MXBAI),
+        reindex=False,
     )
 
     pipeline.process_documents([Document(source="s", document_id="a.txt", title="a", text="alpha beta")])

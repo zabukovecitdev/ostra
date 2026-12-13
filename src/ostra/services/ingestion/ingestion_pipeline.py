@@ -1,5 +1,6 @@
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
+from pathlib import PurePath
 from typing import TYPE_CHECKING
 
 from ostra.models.document import Document
@@ -9,8 +10,8 @@ from ostra.models.near_duplicate_chunk import NearDuplicateChunk
 from ostra.models.processed_document import ProcessedDocument
 from ostra.providers.embeddings.embedding_provider import EmbeddingProvider
 from ostra.repositories.model_index import ChunkWriteIndex
+from ostra.services.ingestion.chunker import Chunker
 from ostra.services.ingestion.near_duplicate_detector import NearDuplicateDetector, signature_to_bytes
-from ostra.services.ingestion.text_chunker import TextChunker
 from ostra.utils.hashing import hash_text
 
 if TYPE_CHECKING:
@@ -21,13 +22,14 @@ class IngestionPipeline:
     """Chunk, embed and store documents, and skip the chunks that a previous run already processed.
 
     With a near-duplicate detector, a new chunk that is almost the same as a stored chunk of another document is
-    skipped too. The pipeline knows nothing about the origin of a document.
+    skipped too. The pipeline knows nothing about the origin of a document. It picks the chunker of each document by
+    the extension of its ID, such as .md for a file path, and a document ID without one gets the chunker for "".
     """
 
     def __init__(
         self,
         model_index: ChunkWriteIndex,
-        chunker: TextChunker,
+        select_chunker: Callable[[str], Chunker],
         embedding_provider: EmbeddingProvider,
         reindex: bool,
         on_document_processed: Callable[[ProcessedDocument], None] | None = None,
@@ -36,7 +38,7 @@ class IngestionPipeline:
         on_near_duplicate: Callable[[NearDuplicateChunk], None] | None = None,
     ) -> None:
         self._model_index = model_index
-        self._chunker = chunker
+        self._select_chunker = select_chunker
         self._embedding_provider = embedding_provider
         self._reindex = reindex
         self._on_document_processed = on_document_processed
@@ -120,7 +122,7 @@ class IngestionPipeline:
         )
 
     def _unique_chunks(self, document: Document) -> dict[str, _Chunk]:
-        """Chunk a document and keep the first chunk of each digest.
+        """Chunk a document with the chunker for the extension of its ID, and keep the first chunk of each digest.
 
         Args:
             document: The document.
@@ -128,8 +130,9 @@ class IngestionPipeline:
         Returns:
             The chunks by digest, in reading order.
         """
+        chunker = self._select_chunker(PurePath(document.document_id).suffix)
         chunks: dict[str, _Chunk] = {}
-        for number, text in enumerate(self._chunker.stream_chunks(iter(document.text.split())), start=1):
+        for number, text in enumerate(chunker.chunk_text(document.text), start=1):
             digest = hash_text(text)
             chunks.setdefault(digest, _Chunk(number=number, digest=digest, text=text))
 

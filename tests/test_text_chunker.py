@@ -75,3 +75,12 @@ def test_text_chunker__negative_overlap__raises_value_error() -> None:
     """Raise ValueError when the overlap is negative."""
     with pytest.raises(ValueError, match="at least 0"):
         TextChunker(3, -1, count_tokens=one_token_per_word)
+
+
+def test_chunk_text__text_with_line_breaks__yields_the_chunks_of_its_words() -> None:
+    """Split the text at any whitespace and chunk the words, as the pipeline did before chunkers were selected."""
+    chunker = TextChunker(3, 1, count_tokens=one_token_per_word)
+
+    chunks = list(chunker.chunk_text("# a\n\nb  c\td"))
+
+    assert chunks == list(chunker.stream_chunks(iter(["#", "a", "b", "c", "d"])))
