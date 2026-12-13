@@ -38,3 +38,15 @@ def test_count_tokens__bge_m3_slovene_text__word_by_word_matches_whole_text_coun
     per_word_total = sum(counter.count_tokens(word) for word in text.split())
 
     assert per_word_total == counter.count_tokens(text)
+
+
+def test_token_spans__text__gives_one_span_per_counted_token_within_the_text() -> None:
+    """Return as many spans as count_tokens counts, each a slice of the text, in order."""
+    tokenizer = HuggingFaceTokenizer("potion-multilingual-128M/tokenizer.json")
+    text = "Ostra indexes notes.\n\nIt splits them into chunks."
+
+    spans = tokenizer.token_spans(text)
+
+    assert len(spans) == tokenizer.count_tokens(text)
+    assert all(0 <= start <= end <= len(text) for start, end in spans)
+    assert [start for start, _ in spans] == sorted(start for start, _ in spans)

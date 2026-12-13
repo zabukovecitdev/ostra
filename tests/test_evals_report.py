@@ -65,7 +65,7 @@ def test_build_markdown_has_a_row_for_each_run(report: Report) -> None:
     rows = [line for line in markdown.splitlines() if line.startswith("| `")]
     assert rows[0].startswith("| `chunk256` | 0.50 | 0.75 | 1.00 | 0.700 |")
     assert rows[1].startswith("| `chunk128` | 0.50 | 0.75 | 1.00 | 0.600 |")
-    assert "| potion | 128 | 50 | off | off | en | 42 s | 2.0 MB | 2.1 ms | `b7d489ac643b` |" in rows[1]
+    assert "| potion | 128 | 50 | words | – | – | off | off | en | 42 s | 2.0 MB | 2.1 ms | `b7d489ac643b` |" in rows[1]
     assert "| 42 s | – |" in rows[0]
 
 
@@ -112,3 +112,20 @@ def test_build_csv_has_a_line_for_each_run_with_plain_numbers(report: Report) ->
     assert lines[1]["temporal_hit_at_1"] == "0.25"
     assert lines[0]["database_bytes"] == ""
     assert lines[0]["label"] == ""
+    assert lines[1]["chunking"] == "words"
+    assert lines[1]["chunks"] == ""
+
+
+def test_read_row__result_with_chunking_and_chunk_counts__shows_them(tmp_path: Path) -> None:
+    """Show the chunking strategy and the chunk counts that a newer result records."""
+    path = write_result(tmp_path, "chunk128-recursive", "20261213T100000Z-chunk128-recursive-b7d489ac643b", mrr=0.5)
+    result = json.loads(path.read_text())
+    result["config"]["chunking_strategy"] = "recursive"
+    result["indexing"] |= {"chunks": 120, "over_budget_chunks": 0}
+    path.write_text(json.dumps(result))
+
+    row = read_row(path)
+
+    assert (row.chunking, row.chunks, row.over_budget_chunks) == ("recursive", 120, 0)
+    line = next(csv.DictReader(build_csv(Report(rows=[row], not_run=[])).splitlines()))
+    assert (line["chunking"], line["chunks"], line["over_budget_chunks"]) == ("recursive", "120", "0")

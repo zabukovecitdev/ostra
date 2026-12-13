@@ -34,7 +34,9 @@ INTRODUCTION = (
     "The newest result of each run in `evals/results`, best MRR first, with the label of the result in bold, such as\n"
     "**baseline**. Written by `make report`; do not edit by hand.\n"
     "hit@k is the share of questions whose answer document is among the first k documents found. MRR is the mean\n"
-    "of 1/rank. Chunk and Overlap are in tokens. Search is the median time of one search. See evals/README.md."
+    "of 1/rank. Chunk and Overlap are in tokens. Chunking is how files that are not Markdown are split, and Over\n"
+    "budget counts the stored chunks with more tokens than Chunk. Search is the median time of one search. See\n"
+    "evals/README.md."
 )
 """The text under the title of the report."""
 COLUMNS = (
@@ -48,6 +50,9 @@ COLUMNS = (
     "Model",
     "Chunk",
     "Overlap",
+    "Chunking",
+    "Chunks",
+    "Over budget",
     "Near-dup",
     "Binary search",
     "Language",
@@ -71,6 +76,8 @@ class ReportRow:
         model: The embedding model.
         chunk_size: The chunk size in tokens that the run used.
         overlap: The tokens that two neighbor chunks share.
+        chunking: The chunking strategy of the files that are not Markdown. words for a result that does not record
+            it, because the word chunker was the only one before.
         near_duplicates: Whether near-duplicate detection was on.
         binary_search: Whether the search took its candidates by the binary vectors and reranked them by the full
             vectors. Off for a result that does not record it, because the search before it had no binary stage.
@@ -78,6 +85,9 @@ class ReportRow:
         groups: The totals of each group of tasks, such as inference.
         index_seconds: The time to index all documents.
         database_bytes: The size of the database, or None when the result does not record it.
+        chunks: The number of stored chunks, or None when the result does not record it.
+        over_budget_chunks: The stored chunks over the chunk size in tokens, or None when the result does not record
+            it.
         commit: The first 12 characters of the commit, or None when it is not known.
         uncommitted: Whether the code had uncommitted changes.
     """
@@ -89,12 +99,15 @@ class ReportRow:
     model: str
     chunk_size: int
     overlap: int
+    chunking: str
     near_duplicates: bool
     binary_search: bool
     summary: Summary
     groups: dict[str, Summary] = field(default_factory=dict)
     index_seconds: float = 0.0
     database_bytes: int | None = None
+    chunks: int | None = None
+    over_budget_chunks: int | None = None
     commit: str | None = None
     uncommitted: bool = False
 
@@ -163,10 +176,10 @@ def build_csv(report: Report) -> str:
     """
     groups = list(dict.fromkeys(group for row in report.rows for group in row.groups))
     header = [
-        *("run", "label", "dataset", "language", "model", "chunk_size", "overlap", "near_duplicates"),
+        *("run", "label", "dataset", "language", "model", "chunk_size", "overlap", "chunking", "near_duplicates"),
         "binary_search",
         *CSV_SUMMARY_KEYS,
-        *("index_seconds", "database_bytes", "commit", "uncommitted"),
+        *("index_seconds", "database_bytes", "chunks", "over_budget_chunks", "commit", "uncommitted"),
         *(f"{group}_{key}" for group in groups for key in CSV_GROUP_KEYS),
     ]
     buffer = io.StringIO()
@@ -197,12 +210,15 @@ def read_row(path: Path) -> ReportRow:
         model=config["embedding_model"],
         chunk_size=config["chunk_size_tokens"],
         overlap=config["chunk_overlap_tokens"],
+        chunking=config.get("chunking_strategy", "words"),
         near_duplicates=config.get("near_duplicate_detection", False),
         binary_search=config.get("binary_search", False),
         summary=result["summary"],
         groups=result.get("groups", {}),
         index_seconds=indexing["seconds"],
         database_bytes=indexing.get("database_bytes"),
+        chunks=indexing.get("chunks"),
+        over_budget_chunks=indexing.get("over_budget_chunks"),
         commit=(system.get("commit") or "")[:12] or None,
         uncommitted=bool(system.get("uncommitted_changes")),
     )
@@ -262,6 +278,9 @@ def _cells(row: ReportRow) -> list[str]:
         row.model,
         str(row.chunk_size),
         str(row.overlap),
+        row.chunking,
+        _optional(row.chunks),
+        _optional(row.over_budget_chunks),
         "on" if row.near_duplicates else "off",
         "on" if row.binary_search else "off",
         row.language or MISSING,
@@ -270,6 +289,11 @@ def _cells(row: ReportRow) -> list[str]:
         f"{summary['median_seconds'] * 1000:.1f} ms" if "median_seconds" in summary else MISSING,
         commit,
     ]
+
+
+def _optional(value: int | None) -> str:
+    """Write a count, or MISSING when the result does not record it."""
+    return MISSING if value is None else str(value)
 
 
 def _main_table(rows: list[ReportRow]) -> str:
@@ -304,10 +328,11 @@ def _group_cell(row: ReportRow, group: str) -> str:
 
 def _csv_values(row: ReportRow, groups: list[str]) -> list[object]:
     """Return the values of the CSV line of a run, in the order of the header of build_csv."""
-    settings = [row.run, row.label, row.dataset, row.language, row.model, row.chunk_size, row.overlap]
+    settings = [row.run, row.label, row.dataset, row.language, row.model, row.chunk_size, row.overlap, row.chunking]
     flags = [_csv_bool(row.near_duplicates), _csv_bool(row.binary_search)]
     totals = [row.summary.get(key) for key in CSV_SUMMARY_KEYS]
-    costs = [row.index_seconds, row.database_bytes, row.commit, _csv_bool(row.uncommitted)]
+    costs: list[object] = [row.index_seconds, row.database_bytes, row.chunks, row.over_budget_chunks]
+    costs += [row.commit, _csv_bool(row.uncommitted)]
     group_values = [row.groups.get(group, {}).get(key) for group in groups for key in CSV_GROUP_KEYS]
     return ["" if value is None else value for value in [*settings, *flags, *totals, *costs, *group_values]]
 

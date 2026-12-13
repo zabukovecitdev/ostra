@@ -84,3 +84,39 @@ def test_chunk_text__text_with_line_breaks__yields_the_chunks_of_its_words() -> 
     chunks = list(chunker.chunk_text("# a\n\nb  c\td"))
 
     assert chunks == list(chunker.stream_chunks(iter(["#", "a", "b", "c", "d"])))
+
+
+def test_chunk_text__long_word_without_split__keeps_it_whole_over_the_budget() -> None:
+    """Keep a word whole by default, even when it alone is over the budget."""
+    chunker = TextChunker(3, 0, count_tokens=len)
+
+    assert list(chunker.chunk_text("ab abcdefgh")) == ["ab", "abcdefgh"]
+
+
+def test_chunk_text__long_word_with_split__cuts_it_into_pieces_that_fit() -> None:
+    """Cut a word that is over the budget into the longest pieces that fit, so that no chunk is over it."""
+    chunker = TextChunker(3, 0, count_tokens=len, split_long_words=True)
+
+    chunks = list(chunker.chunk_text("ab abcdefgh"))
+
+    assert chunks == ["ab", "abc", "def", "gh"]
+    assert all(len(text) <= 3 for text in chunks)
+
+
+def test_chunk_text__short_words_with_split__chunks_as_without_it() -> None:
+    """Leave the chunks unchanged when no word is over the budget."""
+    text = "one two three four five six"
+
+    assert list(TextChunker(3, 1, one_token_per_word, split_long_words=True).chunk_text(text)) == list(
+        TextChunker(3, 1, one_token_per_word).chunk_text(text)
+    )
+
+
+def test_chunk_text__split_piece_after_overlap__keeps_the_chunk_within_the_budget() -> None:
+    """Keep less overlap before a piece of a long word when the overlap and the piece would be over the budget."""
+    chunker = TextChunker(4, 2, count_tokens=len, split_long_words=True)
+
+    chunks = list(chunker.chunk_text("ab cd abcdefgh"))
+
+    assert all(len(chunk.replace(" ", "")) <= 4 for chunk in chunks)
+    assert chunks == ["ab cd", "abcd", "efgh"]

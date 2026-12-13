@@ -80,6 +80,7 @@ Change one thing per run, so you know what moved the score.
 | `ollama_base_url` | Address of the Ollama server, for the Ollama models | `OLLAMA_BASE_URL`, or `http://localhost:11434` |
 | `near_duplicate_detection` | Skip a new chunk that is almost the same as a stored chunk of another document, as `ostra index` does. The result records the setting and the number of skipped chunks | `true` |
 | `near_duplicate_threshold` | The lowest estimated similarity that counts as a near-duplicate | 0.85 |
+| `chunking_strategy` | How files that are not Markdown are split: `words`, `words-split-long`, `recursive` or `token-windows`. See the README of ostra. The result records it | `words` |
 | `binary_search` | Take 20 candidates by the binary quantized vectors, then rerank them by the full vectors, as `ostra search` does. `false` compares each question with every full vector. The result records the setting | `true` |
 
 A run always uses its own `ostra-<model>.db` and its dataset's `data/`, so it never touches your own index, even when
@@ -156,7 +157,9 @@ have not committed yet. The label is also in the `label` field of the file. Comm
 
 `name` and `label` come first. `system` holds the version of the code that ran (see [Which code ran a run](#which-code-ran-a-run)). `dataset` holds the dataset's `name`, `fingerprint`, and its number of `documents` and `tasks`. `config` holds the
 settings the run actually used. `indexing` holds the number of `documents`, the `seconds` to embed and store them all,
-and the skipped `near_duplicate_chunks`.
+the skipped `near_duplicate_chunks`, the size of the database in `database_bytes`, the stored `chunks`, the
+`over_budget_chunks` with more model tokens than the chunk size, and the `max_chunk_tokens` and `mean_chunk_tokens`.
+The runs without a `chunking_strategy` used `words`.
 
 For each task:
 
@@ -273,6 +276,12 @@ vectors first.
 | `bge-m3-chunk510` | bge-m3 (Ollama) | 510 | 50 | A larger multilingual model |
 | `bge-m3-chunk510-binary` | bge-m3 (Ollama) | 510 | 50 | Binary search: compare with `bge-m3-chunk510` |
 | `mxbai-chunk510` | mxbai-embed-large (Ollama) | 510 | 50 | A larger English model |
+| `potion-chunk128-words-split-long` | potion-multilingual-128m | 128 | 50 | Chunking: words, with words over the budget cut. Compare with `potion-chunk128` |
+| `potion-chunk128-recursive` | potion-multilingual-128m | 128 | 50 | Chunking: LangChain recursive (paragraph, line, space, character) |
+| `potion-chunk128-token-windows` | potion-multilingual-128m | 128 | 50 | Chunking: fixed windows of model tokens |
+| `potion-chunk512-words-split-long` | potion-multilingual-128m | 512 | 50 | The same three strategies at 512 tokens. Compare with `potion-chunk512` |
+| `potion-chunk512-recursive` | potion-multilingual-128m | 512 | 50 | |
+| `potion-chunk512-token-windows` | potion-multilingual-128m | 512 | 50 | |
 
 With binary search, the search first takes candidates by the Hamming distance of the binary vectors (one bit per
 value, its sign), then reranks them by the cosine distance of the full vectors. It takes at least 20 candidates, or

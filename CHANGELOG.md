@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). ost
 
 ## [Unreleased]
 
+### Added
+
+- The `chunking_strategy` setting picks how files that are not Markdown are split: `words` (the default, unchanged), `words-split-long` (cuts a word that is over the chunk size into the longest pieces that fit, found by binary search with the model's token count), `recursive` (LangChain's `RecursiveCharacterTextSplitter` at paragraphs, lines, spaces and characters, with the model's token count) and `token-windows` (windows of exactly the chunk size in model tokens with the overlap, sliced from the original text by the tokenizer's offsets). `Tokenizer` has a new `token_spans` method for it. `select_chunker` takes the tokenizer and the strategy.
+- Eval results record the `chunking_strategy`, and the `indexing` block records the stored `chunks`, the `over_budget_chunks` with more tokens than the chunk size, and the `max_chunk_tokens` and `mean_chunk_tokens`. The report has Chunking, Chunks and Over budget columns, and `results.csv` has `chunking`, `chunks` and `over_budget_chunks`. New runs try each strategy at 128 and 512 tokens: `potion-chunk{128,512}-{words-split-long,recursive,token-windows}`.
+
 ### Changed
 
 - Markdown files (`.md`, `.markdown`) are chunked by their headings: LangChain's `MarkdownHeaderTextSplitter` cuts a file at its `#`, `##` and `###` headings, and `RecursiveCharacterTextSplitter` splits a section that is over the token budget at paragraphs, then lines, then words, with the model's tokenizer and the configured overlap. Each chunk keeps its heading line and its line breaks. Every other file is chunked by words as before, so its chunks do not change. The chunker comes from `select_chunker`, which takes a file extension; the pipeline passes it the extension of each document ID. The next `ostra index` embeds the Markdown files again. `langchain-text-splitters` is a direct dependency.

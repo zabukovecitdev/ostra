@@ -190,6 +190,7 @@ def _run_indexing(
         on_document_processed=progress.document_processed,
         detector=detector,
         on_near_duplicate=progress.near_duplicate_detected,
+        chunking_strategy=config.chunking_strategy,
     )
 
 
