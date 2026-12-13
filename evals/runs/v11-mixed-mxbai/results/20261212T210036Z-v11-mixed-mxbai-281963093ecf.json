@@ -1,0 +1,1390 @@
+{
+  "name": "20261212T210036Z-v11-mixed-mxbai-281963093ecf",
+  "label": null,
+  "run": "v11-mixed-mxbai",
+  "started_at": "2026-12-12T21:00:36+00:00",
+  "system": {
+    "ostra_version": "0.1.0",
+    "commit": "281963093ecf7328bfb83bea1a1921943f504fa0",
+    "branch": "master",
+    "uncommitted_changes": false,
+    "python": "3.14.6",
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+    "packages": {
+      "fastembed": "0.9.1",
+      "ollama": "0.6.3",
+      "sqlite-vec": "0.1.9",
+      "tokenizers": "0.23.3"
+    }
+  },
+  "dataset": {
+    "name": "mixed-sl-en-v1",
+    "fingerprint": "4562e420271d1eae53fafabe8b05077835a598c9be3595e13bdda878f72124af",
+    "documents": 25,
+    "tasks": 76
+  },
+  "config": {
+    "embedding_model": "mxbai-embed-large",
+    "chunk_size_tokens": 510,
+    "chunk_overlap_tokens": 50,
+    "search_limit": 50,
+    "near_duplicate_detection": false,
+    "binary_search": true
+  },
+  "indexing": {
+    "documents": 25,
+    "seconds": 45.129,
+    "near_duplicate_chunks": 0
+  },
+  "summary": {
+    "tasks": 76,
+    "hit_at_1": 0.6053,
+    "hit_at_3": 0.7105,
+    "hit_at_5": 0.7763,
+    "mrr": 0.6705,
+    "not_found": 14,
+    "mean_seconds": 0.0298,
+    "median_seconds": 0.029,
+    "max_seconds": 0.0407
+  },
+  "groups": {
+    "sl-sl": {
+      "tasks": 20,
+      "hit_at_1": 0.55,
+      "hit_at_3": 0.8,
+      "hit_at_5": 0.95,
+      "mrr": 0.6887,
+      "not_found": 0,
+      "mean_seconds": 0.0311,
+      "median_seconds": 0.0305,
+      "max_seconds": 0.0346
+    },
+    "en-sl": {
+      "tasks": 11,
+      "hit_at_1": 0.6364,
+      "hit_at_3": 0.8182,
+      "hit_at_5": 1.0,
+      "mrr": 0.7682,
+      "not_found": 0,
+      "mean_seconds": 0.03,
+      "median_seconds": 0.0289,
+      "max_seconds": 0.0407
+    },
+    "sl-en": {
+      "tasks": 15,
+      "hit_at_1": 0.0,
+      "hit_at_3": 0.0,
+      "hit_at_5": 0.0,
+      "mrr": 0.0095,
+      "not_found": 14,
+      "mean_seconds": 0.0306,
+      "median_seconds": 0.0299,
+      "max_seconds": 0.0353
+    },
+    "en-en": {
+      "tasks": 30,
+      "hit_at_1": 0.9333,
+      "hit_at_3": 0.9667,
+      "hit_at_5": 0.9667,
+      "mrr": 0.953,
+      "not_found": 0,
+      "mean_seconds": 0.0285,
+      "median_seconds": 0.0284,
+      "max_seconds": 0.0303
+    }
+  },
+  "tasks": [
+    {
+      "id": 1,
+      "question": "Kdo je leta 1778 kot prvi stopil na vrh najvišje slovenske gore?",
+      "expected": "triglav.txt",
+      "seconds": 0.0307,
+      "first_result": "zgodovina_slovenije.txt",
+      "first_distance": 0.2411,
+      "expected_rank": 3,
+      "top_documents": [
+        "zgodovina_slovenije.txt",
+        "france_preseren.txt",
+        "triglav.txt",
+        "ljubljana.txt",
+        "soca.txt"
+      ],
+      "group": "sl-sl"
+    },
+    {
+      "id": 2,
+      "question": "Na katerem slovenskem evrskem kovancu je upodobljena najvišja gora v državi?",
+      "expected": "triglav.txt",
+      "seconds": 0.0312,
+      "first_result": "zgodovina_slovenije.txt",
+      "first_distance": 0.2403,
+      "expected_rank": 5,
+      "top_documents": [
+        "zgodovina_slovenije.txt",
+        "triglavski_narodni_park.txt",
+        "ljubljana.txt",
+        "maribor.txt",
+        "triglav.txt"
+      ],
+      "group": "sl-sl"
+    },
+    {
+      "id": 3,
+      "question": "Kako se imenuje tradicionalni čoln, s katerim turisti pridejo na otok sredi gorenjskega jezera pod gradom?",
+      "expected": "blejsko_jezero.txt",
+      "seconds": 0.0346,
+      "first_result": "ljubljana.txt",
+      "first_distance": 0.2698,
+      "expected_rank": 8,
+      "top_documents": [
+        "ljubljana.txt",
+        "triglavski_narodni_park.txt",
+        "soca.txt",
+        "postojnska_jama.txt",
+        "ivan_cankar.txt"
+      ],
+      "group": "sl-sl"
+    },
+    {
+      "id": 4,
+      "question": "Koliko ribjih vrst so ugotovili v jezeru z edinim naravnim jezerskim otokom v Sloveniji?",
+      "expected": "blejsko_jezero.txt",
+      "seconds": 0.0343,
+      "first_result": "blejsko_jezero.txt",
+      "first_distance": 0.2402,
+      "expected_rank": 1,
+      "top_documents": [
+        "blejsko_jezero.txt",
+        "ljubljana.txt",
+        "zgodovina_slovenije.txt",
+        "maribor.txt",
+        "triglav.txt"
+      ],
+      "group": "sl-sl"
+    },
+    {
+      "id": 5,
+      "question": "Kdo je leta 1818 odkril notranje dele največje turistične jame na Dinarskem krasu?",
+      "expected": "postojnska_jama.txt",
+      "seconds": 0.0331,
+      "first_result": "postojnska_jama.txt",
+      "first_distance": 0.2466,
+      "expected_rank": 1,
+      "top_documents": [
+        "postojnska_jama.txt",
+        "triglavski_narodni_park.txt",
+        "ivan_cankar.txt",
+        "france_preseren.txt",
+        "ljubljana.txt"
+      ],
+      "group": "sl-sl"
+    },
+    {
+      "id": 6,
+      "question": "V katerem letu so v kraški jami pri Postojni uvedli električno razsvetljavo?",
+      "expected": "postojnska_jama.txt",
+      "seconds": 0.0334,
+      "first_result": "postojnska_jama.txt",
+      "first_distance": 0.2489,
+      "expected_rank": 1,
+      "top_documents": [
+        "postojnska_jama.txt",
+        "soca.txt",
+        "ljubljana.txt",
+        "france_preseren.txt",
+        "ivan_cankar.txt"
+      ],
+      "group": "sl-sl"
+    },
+    {
+      "id": 7,
+      "question": "Kateri pesniški cikel je Prešeren leta 1834 posvetil Juliji Primic?",
+      "expected": "france_preseren.txt",
+      "seconds": 0.0286,
+      "first_result": "france_preseren.txt",
+      "first_distance": 0.2426,
+      "expected_rank": 1,
+      "top_documents": [
+        "france_preseren.txt",
+        "ivan_cankar.txt",
+        "postojnska_jama.txt",
+        "ljubljana.txt",
+        "maribor.txt"
+      ],
+      "group": "sl-sl"
+    },
+    {
+      "id": 8,
+      "question": "Katera Prešernova pesem iz leta 1844 je danes besedilo državne himne?",
+      "expected": "france_preseren.txt",
+      "seconds": 0.0289,
+      "first_result": "france_preseren.txt",
+      "first_distance": 0.2348,
+      "expected_rank": 1,
+      "top_documents": [
+        "france_preseren.txt",
+        "postojnska_jama.txt",
+        "maribor.txt",
+        "zgodovina_slovenije.txt",
+        "triglav.txt"
+      ],
+      "group": "sl-sl"
+    },
+    {
+      "id": 9,
+      "question": "V katerem mestu je Cankar jeseni 1909 pri bratu Karlu napisal dramo Hlapci?",
+      "expected": "ivan_cankar.txt",
+      "seconds": 0.0285,
+      "first_result": "ivan_cankar.txt",
+      "first_distance": 0.2681,
+      "expected_rank": 1,
+      "top_documents": [
+        "ivan_cankar.txt",
+        "triglav.txt",
+        "france_preseren.txt",
+        "maribor.txt",
+        "zgodovina_slovenije.txt"
+      ],
+      "group": "sl-sl"
+    },
+    {
+      "id": 10,
+      "question": "Kdo je premagal Cankarja na volitvah za državnega poslanca leta 1907?",
+      "expected": "ivan_cankar.txt",
+      "seconds": 0.0281,
+      "first_result": "ivan_cankar.txt",
+      "first_distance": 0.2267,
+      "expected_rank": 1,
+      "top_documents": [
+        "ivan_cankar.txt",
+        "ljubljana.txt",
+        "france_preseren.txt",
+        "zgodovina_slovenije.txt",
+        "triglav.txt"
+      ],
+      "group": "sl-sl"
+    },
+    {
+      "id": 11,
+      "question": "Kdo je prvi zapisal slovensko ime mesta ob Dravi in v katerem letu?",
+      "expected": "maribor.txt",
+      "seconds": 0.0301,
+      "first_result": "ljubljana.txt",
+      "first_distance": 0.2194,
+      "expected_rank": 3,
+      "top_documents": [
+        "ljubljana.txt",
+        "zgodovina_slovenije.txt",
+        "maribor.txt",
+        "ivan_cankar.txt",
+        "triglav.txt"
+      ],
+      "group": "sl-sl"
+    },
+    {
+      "id": 12,
+      "question": "V katerem letu je bilo drugo največje slovensko mesto Evropska prestolnica kulture?",
+      "expected": "maribor.txt",
+      "seconds": 0.0337,
+      "first_result": "zgodovina_slovenije.txt",
+      "first_distance": 0.19,
+      "expected_rank": 5,
+      "top_documents": [
+        "zgodovina_slovenije.txt",
+        "ivan_cankar.txt",
+        "triglav.txt",
+        "ljubljana.txt",
+        "maribor.txt"
+      ],
+      "group": "sl-sl"
+    },
+    {
+      "id": 13,
+      "question": "Kateri arhitekt je oblikoval Tromostovje v prestolnici?",
+      "expected": "ljubljana.txt",
+      "seconds": 0.0293,
+      "first_result": "ljubljana.txt",
+      "first_distance": 0.2614,
+      "expected_rank": 1,
+      "top_documents": [
+        "ljubljana.txt",
+        "france_preseren.txt",
+        "maribor.txt",
+        "triglavski_narodni_park.txt",
+        "blejsko_jezero.txt"
+      ],
+      "group": "sl-sl"
+    },
+    {
+      "id": 14,
+      "question": "V katerem letu je glavno mesto Slovenije prizadel potres z magnitudo 6,1?",
+      "expected": "ljubljana.txt",
+      "seconds": 0.0281,
+      "first_result": "zgodovina_slovenije.txt",
+      "first_distance": 0.225,
+      "expected_rank": 2,
+      "top_documents": [
+        "zgodovina_slovenije.txt",
+        "ljubljana.txt",
+        "maribor.txt",
+        "france_preseren.txt",
+        "triglav.txt"
+      ],
+      "group": "sl-sl"
+    },
+    {
+      "id": 15,
+      "question": "Katera endemična riba živi v zgornjem toku reke, ki teče skozi Trento in Bovško kotlino?",
+      "expected": "soca.txt",
+      "seconds": 0.0334,
+      "first_result": "blejsko_jezero.txt",
+      "first_distance": 0.2573,
+      "expected_rank": 2,
+      "top_documents": [
+        "blejsko_jezero.txt",
+        "soca.txt",
+        "triglavski_narodni_park.txt",
+        "triglav.txt",
+        "postojnska_jama.txt"
+      ],
+      "group": "sl-sl"
+    },
+    {
+      "id": 16,
+      "question": "Koliko življenj je terjala fronta, ki je med letoma 1915 in 1917 potekala po dolini te reke?",
+      "expected": "soca.txt",
+      "seconds": 0.0333,
+      "first_result": "ivan_cankar.txt",
+      "first_distance": 0.2636,
+      "expected_rank": 4,
+      "top_documents": [
+        "ivan_cankar.txt",
+        "zgodovina_slovenije.txt",
+        "france_preseren.txt",
+        "soca.txt",
+        "maribor.txt"
+      ],
+      "group": "sl-sl"
+    },
+    {
+      "id": 17,
+      "question": "Kdaj je bil park okoli najvišje slovenske gore z zakonom razširjen na skoraj 84.000 hektarjev?",
+      "expected": "triglavski_narodni_park.txt",
+      "seconds": 0.0331,
+      "first_result": "triglavski_narodni_park.txt",
+      "first_distance": 0.1774,
+      "expected_rank": 1,
+      "top_documents": [
+        "triglavski_narodni_park.txt",
+        "ljubljana.txt",
+        "triglav.txt",
+        "maribor.txt",
+        "soca.txt"
+      ],
+      "group": "sl-sl"
+    },
+    {
+      "id": 18,
+      "question": "V katerem kraju je sedež uprave edinega narodnega parka v Sloveniji?",
+      "expected": "triglavski_narodni_park.txt",
+      "seconds": 0.029,
+      "first_result": "triglavski_narodni_park.txt",
+      "first_distance": 0.151,
+      "expected_rank": 1,
+      "top_documents": [
+        "triglavski_narodni_park.txt",
+        "ljubljana.txt",
+        "triglav.txt",
+        "maribor.txt",
+        "soca.txt"
+      ],
+      "group": "sl-sl"
+    },
+    {
+      "id": 19,
+      "question": "Kje so potekala pogajanja, ki so končala desetdnevno vojno?",
+      "expected": "zgodovina_slovenije.txt",
+      "seconds": 0.0302,
+      "first_result": "blejsko_jezero.txt",
+      "first_distance": 0.2918,
+      "expected_rank": 3,
+      "top_documents": [
+        "blejsko_jezero.txt",
+        "soca.txt",
+        "zgodovina_slovenije.txt",
+        "france_preseren.txt",
+        "postojnska_jama.txt"
+      ],
+      "group": "sl-sl"
+    },
+    {
+      "id": 20,
+      "question": "Kateri dan je slovenski parlament sprejel Deklaracijo o neodvisnosti?",
+      "expected": "zgodovina_slovenije.txt",
+      "seconds": 0.0294,
+      "first_result": "zgodovina_slovenije.txt",
+      "first_distance": 0.2142,
+      "expected_rank": 1,
+      "top_documents": [
+        "zgodovina_slovenije.txt",
+        "ljubljana.txt",
+        "france_preseren.txt",
+        "maribor.txt",
+        "ivan_cankar.txt"
+      ],
+      "group": "sl-sl"
+    },
+    {
+      "id": 21,
+      "question": "Who discovered the olm in the Black Cave in 1797?",
+      "expected": "postojnska_jama.txt",
+      "seconds": 0.0275,
+      "first_result": "postojnska_jama.txt",
+      "first_distance": 0.4604,
+      "expected_rank": 1,
+      "top_documents": [
+        "postojnska_jama.txt",
+        "black_death.txt",
+        "amazon_rainforest.txt",
+        "oxygen.txt",
+        "france_preseren.txt"
+      ],
+      "group": "en-sl"
+    },
+    {
+      "id": 22,
+      "question": "Which underground river carved the Postojna Cave?",
+      "expected": "postojnska_jama.txt",
+      "seconds": 0.0289,
+      "first_result": "postojnska_jama.txt",
+      "first_distance": 0.3198,
+      "expected_rank": 1,
+      "top_documents": [
+        "postojnska_jama.txt",
+        "blejsko_jezero.txt",
+        "triglavski_narodni_park.txt",
+        "soca.txt",
+        "ljubljana.txt"
+      ],
+      "group": "en-sl"
+    },
+    {
+      "id": 23,
+      "question": "How deep is Lake Bled at its deepest point?",
+      "expected": "blejsko_jezero.txt",
+      "seconds": 0.0288,
+      "first_result": "soca.txt",
+      "first_distance": 0.4445,
+      "expected_rank": 5,
+      "top_documents": [
+        "soca.txt",
+        "triglav.txt",
+        "triglavski_narodni_park.txt",
+        "ljubljana.txt",
+        "blejsko_jezero.txt"
+      ],
+      "group": "en-sl"
+    },
+    {
+      "id": 24,
+      "question": "Who led the first documented ascent of Triglav in 1778?",
+      "expected": "triglav.txt",
+      "seconds": 0.0276,
+      "first_result": "triglav.txt",
+      "first_distance": 0.3273,
+      "expected_rank": 1,
+      "top_documents": [
+        "triglav.txt",
+        "triglavski_narodni_park.txt",
+        "maribor.txt",
+        "zgodovina_slovenije.txt",
+        "france_preseren.txt"
+      ],
+      "group": "en-sl"
+    },
+    {
+      "id": 25,
+      "question": "Whose first poetry collection, Erotika, published in 1899, marks the start of Slovene modernism?",
+      "expected": "ivan_cankar.txt",
+      "seconds": 0.0293,
+      "first_result": "ljubljana.txt",
+      "first_distance": 0.3147,
+      "expected_rank": 2,
+      "top_documents": [
+        "ljubljana.txt",
+        "ivan_cankar.txt",
+        "maribor.txt",
+        "france_preseren.txt",
+        "zgodovina_slovenije.txt"
+      ],
+      "group": "en-sl"
+    },
+    {
+      "id": 26,
+      "question": "In which town did the greatest Slovene poet die in 1849?",
+      "expected": "france_preseren.txt",
+      "seconds": 0.0326,
+      "first_result": "maribor.txt",
+      "first_distance": 0.3286,
+      "expected_rank": 4,
+      "top_documents": [
+        "maribor.txt",
+        "ivan_cankar.txt",
+        "ljubljana.txt",
+        "france_preseren.txt",
+        "triglav.txt"
+      ],
+      "group": "en-sl"
+    },
+    {
+      "id": 27,
+      "question": "How old are the oldest stone tools found on the territory of Slovenia?",
+      "expected": "zgodovina_slovenije.txt",
+      "seconds": 0.0407,
+      "first_result": "zgodovina_slovenije.txt",
+      "first_distance": 0.3677,
+      "expected_rank": 1,
+      "top_documents": [
+        "zgodovina_slovenije.txt",
+        "ljubljana.txt",
+        "france_preseren.txt",
+        "triglavski_narodni_park.txt",
+        "maribor.txt"
+      ],
+      "group": "en-sl"
+    },
+    {
+      "id": 28,
+      "question": "Which bridge in the Slovenian capital is decorated with four dragons?",
+      "expected": "ljubljana.txt",
+      "seconds": 0.0278,
+      "first_result": "ljubljana.txt",
+      "first_distance": 0.3836,
+      "expected_rank": 1,
+      "top_documents": [
+        "ljubljana.txt",
+        "maribor.txt",
+        "triglav.txt",
+        "triglavski_narodni_park.txt",
+        "zgodovina_slovenije.txt"
+      ],
+      "group": "en-sl"
+    },
+    {
+      "id": 29,
+      "question": "What is the name of the second largest international airport in Slovenia?",
+      "expected": "maribor.txt",
+      "seconds": 0.0293,
+      "first_result": "ljubljana.txt",
+      "first_distance": 0.3572,
+      "expected_rank": 2,
+      "top_documents": [
+        "ljubljana.txt",
+        "maribor.txt",
+        "zgodovina_slovenije.txt",
+        "soca.txt",
+        "triglavski_narodni_park.txt"
+      ],
+      "group": "en-sl"
+    },
+    {
+      "id": 30,
+      "question": "Into which gulf does the river Isonzo flow?",
+      "expected": "soca.txt",
+      "seconds": 0.0293,
+      "first_result": "soca.txt",
+      "first_distance": 0.4545,
+      "expected_rank": 1,
+      "top_documents": [
+        "soca.txt",
+        "maribor.txt",
+        "ljubljana.txt",
+        "zgodovina_slovenije.txt",
+        "blejsko_jezero.txt"
+      ],
+      "group": "en-sl"
+    },
+    {
+      "id": 31,
+      "question": "When did UNESCO declare the Julian Alps a biosphere reserve?",
+      "expected": "triglavski_narodni_park.txt",
+      "seconds": 0.0278,
+      "first_result": "triglavski_narodni_park.txt",
+      "first_distance": 0.3261,
+      "expected_rank": 1,
+      "top_documents": [
+        "triglavski_narodni_park.txt",
+        "amazon_rainforest.txt",
+        "ljubljana.txt",
+        "soca.txt",
+        "postojnska_jama.txt"
+      ],
+      "group": "en-sl"
+    },
+    {
+      "id": 32,
+      "question": "Kateri kralj je z Rollom podpisal pogodbo v Saint-Clair-sur-Epte?",
+      "expected": "normans.txt",
+      "seconds": 0.0299,
+      "first_result": "france_preseren.txt",
+      "first_distance": 0.346,
+      "expected_rank": null,
+      "top_documents": [
+        "france_preseren.txt",
+        "triglavski_narodni_park.txt",
+        "zgodovina_slovenije.txt",
+        "triglav.txt",
+        "ljubljana.txt"
+      ],
+      "group": "sl-en"
+    },
+    {
+      "id": 33,
+      "question": "Kaj je James Watt leta 1788 dodal svojemu stroju, da bi uravnaval hitrost?",
+      "expected": "steam_engine.txt",
+      "seconds": 0.0299,
+      "first_result": "france_preseren.txt",
+      "first_distance": 0.2633,
+      "expected_rank": null,
+      "top_documents": [
+        "france_preseren.txt",
+        "postojnska_jama.txt",
+        "soca.txt",
+        "zgodovina_slovenije.txt",
+        "ljubljana.txt"
+      ],
+      "group": "sl-en"
+    },
+    {
+      "id": 34,
+      "question": "Kaj po prvem Newtonovem zakonu spremeni vrtilno vztrajnost telesa?",
+      "expected": "force.txt",
+      "seconds": 0.0307,
+      "first_result": "triglavski_narodni_park.txt",
+      "first_distance": 0.345,
+      "expected_rank": null,
+      "top_documents": [
+        "triglavski_narodni_park.txt",
+        "ljubljana.txt",
+        "zgodovina_slovenije.txt",
+        "france_preseren.txt",
+        "soca.txt"
+      ],
+      "group": "sl-en"
+    },
+    {
+      "id": 35,
+      "question": "Zakaj hladne polarne vode podpirajo več morskega življenja kot tople vode?",
+      "expected": "oxygen.txt",
+      "seconds": 0.0353,
+      "first_result": "soca.txt",
+      "first_distance": 0.2786,
+      "expected_rank": null,
+      "top_documents": [
+        "soca.txt",
+        "postojnska_jama.txt",
+        "blejsko_jezero.txt",
+        "ljubljana.txt",
+        "zgodovina_slovenije.txt"
+      ],
+      "group": "sl-en"
+    },
+    {
+      "id": 36,
+      "question": "Koliko Valoncev in hugenotov se je izselilo v Anglijo in na Irsko?",
+      "expected": "huguenots.txt",
+      "seconds": 0.0301,
+      "first_result": "triglavski_narodni_park.txt",
+      "first_distance": 0.2988,
+      "expected_rank": null,
+      "top_documents": [
+        "triglavski_narodni_park.txt",
+        "triglav.txt",
+        "ivan_cankar.txt",
+        "zgodovina_slovenije.txt",
+        "blejsko_jezero.txt"
+      ],
+      "group": "sl-en"
+    },
+    {
+      "id": 37,
+      "question": "Kaj je mongolska vojska s katapulti metala čez mestno obzidje?",
+      "expected": "black_death.txt",
+      "seconds": 0.0306,
+      "first_result": "maribor.txt",
+      "first_distance": 0.2807,
+      "expected_rank": null,
+      "top_documents": [
+        "maribor.txt",
+        "ljubljana.txt",
+        "postojnska_jama.txt",
+        "zgodovina_slovenije.txt",
+        "france_preseren.txt"
+      ],
+      "group": "sl-en"
+    },
+    {
+      "id": 38,
+      "question": "Kateri gen pretvarja kalcidiol v kalcitriol?",
+      "expected": "immune_system.txt",
+      "seconds": 0.0286,
+      "first_result": "blejsko_jezero.txt",
+      "first_distance": 0.3155,
+      "expected_rank": null,
+      "top_documents": [
+        "blejsko_jezero.txt",
+        "france_preseren.txt",
+        "maribor.txt",
+        "ljubljana.txt",
+        "postojnska_jama.txt"
+      ],
+      "group": "sl-en"
+    },
+    {
+      "id": 39,
+      "question": "Koliko predsednikov ZDA je diplomiralo na Harvardu?",
+      "expected": "harvard_university.txt",
+      "seconds": 0.029,
+      "first_result": "france_preseren.txt",
+      "first_distance": 0.277,
+      "expected_rank": 7,
+      "top_documents": [
+        "france_preseren.txt",
+        "ljubljana.txt",
+        "zgodovina_slovenije.txt",
+        "soca.txt",
+        "maribor.txt"
+      ],
+      "group": "sl-en"
+    },
+    {
+      "id": 40,
+      "question": "Kako se imenuje tedenski zimski festival s telovadbo, ki ga Univerza v Chicagu prireja vsak januar?",
+      "expected": "university_of_chicago.txt",
+      "seconds": 0.034,
+      "first_result": "ljubljana.txt",
+      "first_distance": 0.2524,
+      "expected_rank": null,
+      "top_documents": [
+        "ljubljana.txt",
+        "maribor.txt",
+        "ivan_cankar.txt",
+        "blejsko_jezero.txt",
+        "france_preseren.txt"
+      ],
+      "group": "sl-en"
+    },
+    {
+      "id": 41,
+      "question": "Do katerega mesta čez mehiško mejo sega megaregija južne Kalifornije?",
+      "expected": "southern_california.txt",
+      "seconds": 0.028,
+      "first_result": "triglavski_narodni_park.txt",
+      "first_distance": 0.3629,
+      "expected_rank": null,
+      "top_documents": [
+        "triglavski_narodni_park.txt",
+        "maribor.txt",
+        "postojnska_jama.txt",
+        "ljubljana.txt",
+        "zgodovina_slovenije.txt"
+      ],
+      "group": "sl-en"
+    },
+    {
+      "id": 42,
+      "question": "Katero je največje mesto v ZDA, ki ni povezano z nobeno meddržavno avtocesto?",
+      "expected": "fresno_california.txt",
+      "seconds": 0.0331,
+      "first_result": "maribor.txt",
+      "first_distance": 0.3068,
+      "expected_rank": null,
+      "top_documents": [
+        "maribor.txt",
+        "france_preseren.txt",
+        "triglavski_narodni_park.txt",
+        "zgodovina_slovenije.txt",
+        "blejsko_jezero.txt"
+      ],
+      "group": "sl-en"
+    },
+    {
+      "id": 43,
+      "question": "Koliko ton ogljika vsrka deževni gozd v običajnem letu?",
+      "expected": "amazon_rainforest.txt",
+      "seconds": 0.0283,
+      "first_result": "blejsko_jezero.txt",
+      "first_distance": 0.2684,
+      "expected_rank": null,
+      "top_documents": [
+        "blejsko_jezero.txt",
+        "ivan_cankar.txt",
+        "maribor.txt",
+        "france_preseren.txt",
+        "zgodovina_slovenije.txt"
+      ],
+      "group": "sl-en"
+    },
+    {
+      "id": 44,
+      "question": "Kdaj je Rajendra Pachauri odstopil s položaja predsednika odbora?",
+      "expected": "ipcc.txt",
+      "seconds": 0.0286,
+      "first_result": "france_preseren.txt",
+      "first_distance": 0.3408,
+      "expected_rank": null,
+      "top_documents": [
+        "france_preseren.txt",
+        "postojnska_jama.txt",
+        "triglavski_narodni_park.txt",
+        "zgodovina_slovenije.txt",
+        "maribor.txt"
+      ],
+      "group": "sl-en"
+    },
+    {
+      "id": 45,
+      "question": "Kateri koncept je Paul Baran razvil med raziskovanjem na RAND?",
+      "expected": "packet_switching.txt",
+      "seconds": 0.0291,
+      "first_result": "postojnska_jama.txt",
+      "first_distance": 0.3234,
+      "expected_rank": null,
+      "top_documents": [
+        "postojnska_jama.txt",
+        "blejsko_jezero.txt",
+        "maribor.txt",
+        "zgodovina_slovenije.txt",
+        "france_preseren.txt"
+      ],
+      "group": "sl-en"
+    },
+    {
+      "id": 46,
+      "question": "Kateri izrek pravi, da aritmetično zaporedje vsebuje neskončno praštevil, če so njegovi členi tuji?",
+      "expected": "prime_number.txt",
+      "seconds": 0.0339,
+      "first_result": "blejsko_jezero.txt",
+      "first_distance": 0.2899,
+      "expected_rank": null,
+      "top_documents": [
+        "blejsko_jezero.txt",
+        "ivan_cankar.txt",
+        "postojnska_jama.txt",
+        "ljubljana.txt",
+        "soca.txt"
+      ],
+      "group": "sl-en"
+    },
+    {
+      "id": 47,
+      "question": "Which king signed the treaty of Saint-Clair-sur-Epte with Rollo?",
+      "expected": "normans.txt",
+      "seconds": 0.0303,
+      "first_result": "normans.txt",
+      "first_distance": 0.2906,
+      "expected_rank": 1,
+      "top_documents": [
+        "normans.txt",
+        "ljubljana.txt",
+        "zgodovina_slovenije.txt",
+        "maribor.txt",
+        "triglav.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 48,
+      "question": "In what year did the invasion at Bannow Bay in Ireland take place?",
+      "expected": "normans.txt",
+      "seconds": 0.0281,
+      "first_result": "normans.txt",
+      "first_distance": 0.4506,
+      "expected_rank": 1,
+      "top_documents": [
+        "normans.txt",
+        "huguenots.txt",
+        "black_death.txt",
+        "maribor.txt",
+        "soca.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 49,
+      "question": "What was the plot to take power from the French House of Guise called?",
+      "expected": "huguenots.txt",
+      "seconds": 0.0288,
+      "first_result": "huguenots.txt",
+      "first_distance": 0.3853,
+      "expected_rank": 1,
+      "top_documents": [
+        "huguenots.txt",
+        "normans.txt",
+        "black_death.txt",
+        "zgodovina_slovenije.txt",
+        "france_preseren.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 50,
+      "question": "About how many Walloons and Huguenots emigrated to England and Ireland?",
+      "expected": "huguenots.txt",
+      "seconds": 0.0284,
+      "first_result": "huguenots.txt",
+      "first_distance": 0.249,
+      "expected_rank": 1,
+      "top_documents": [
+        "huguenots.txt",
+        "normans.txt",
+        "black_death.txt",
+        "fresno_california.txt",
+        "triglav.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 51,
+      "question": "What did James Watt add to his engine in 1788 to regulate its speed?",
+      "expected": "steam_engine.txt",
+      "seconds": 0.0283,
+      "first_result": "steam_engine.txt",
+      "first_distance": 0.2738,
+      "expected_rank": 1,
+      "top_documents": [
+        "steam_engine.txt",
+        "oxygen.txt",
+        "force.txt",
+        "soca.txt",
+        "harvard_university.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 52,
+      "question": "Which Spanish inventor received patents in 1606 for a water pump that drained flooded mines?",
+      "expected": "steam_engine.txt",
+      "seconds": 0.0286,
+      "first_result": "steam_engine.txt",
+      "first_distance": 0.4247,
+      "expected_rank": 1,
+      "top_documents": [
+        "steam_engine.txt",
+        "amazon_rainforest.txt",
+        "postojnska_jama.txt",
+        "soca.txt",
+        "huguenots.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 53,
+      "question": "How many elements did Aristotle believe the terrestrial sphere was made of?",
+      "expected": "force.txt",
+      "seconds": 0.0284,
+      "first_result": "force.txt",
+      "first_distance": 0.3391,
+      "expected_rank": 1,
+      "top_documents": [
+        "force.txt",
+        "oxygen.txt",
+        "harvard_university.txt",
+        "university_of_chicago.txt",
+        "amazon_rainforest.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 54,
+      "question": "According to Newton's first law, what changes the rotational inertia of a body?",
+      "expected": "force.txt",
+      "seconds": 0.0286,
+      "first_result": "force.txt",
+      "first_distance": 0.2724,
+      "expected_rank": 1,
+      "top_documents": [
+        "force.txt",
+        "oxygen.txt",
+        "steam_engine.txt",
+        "immune_system.txt",
+        "prime_number.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 55,
+      "question": "How is oxygen produced from carbon dioxide on other planets of the solar system?",
+      "expected": "oxygen.txt",
+      "seconds": 0.0287,
+      "first_result": "oxygen.txt",
+      "first_distance": 0.2728,
+      "expected_rank": 1,
+      "top_documents": [
+        "oxygen.txt",
+        "amazon_rainforest.txt",
+        "ipcc.txt",
+        "immune_system.txt",
+        "steam_engine.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 56,
+      "question": "Why do cold polar waters support more marine life than warm waters?",
+      "expected": "oxygen.txt",
+      "seconds": 0.0277,
+      "first_result": "oxygen.txt",
+      "first_distance": 0.4177,
+      "expected_rank": 1,
+      "top_documents": [
+        "oxygen.txt",
+        "ipcc.txt",
+        "steam_engine.txt",
+        "amazon_rainforest.txt",
+        "immune_system.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 57,
+      "question": "What did the Mongol army throw over the city walls with catapults?",
+      "expected": "black_death.txt",
+      "seconds": 0.0283,
+      "first_result": "black_death.txt",
+      "first_distance": 0.483,
+      "expected_rank": 1,
+      "top_documents": [
+        "black_death.txt",
+        "normans.txt",
+        "force.txt",
+        "huguenots.txt",
+        "zgodovina_slovenije.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 58,
+      "question": "How much of the population of Paris was killed by the plague?",
+      "expected": "black_death.txt",
+      "seconds": 0.0278,
+      "first_result": "black_death.txt",
+      "first_distance": 0.2498,
+      "expected_rank": 1,
+      "top_documents": [
+        "black_death.txt",
+        "huguenots.txt",
+        "immune_system.txt",
+        "amazon_rainforest.txt",
+        "fresno_california.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 59,
+      "question": "How does a lack of sleep affect antibody production?",
+      "expected": "immune_system.txt",
+      "seconds": 0.0273,
+      "first_result": "immune_system.txt",
+      "first_distance": 0.3479,
+      "expected_rank": 1,
+      "top_documents": [
+        "immune_system.txt",
+        "black_death.txt",
+        "oxygen.txt",
+        "university_of_chicago.txt",
+        "soca.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 60,
+      "question": "Which gene converts calcidiol into calcitriol?",
+      "expected": "immune_system.txt",
+      "seconds": 0.028,
+      "first_result": "immune_system.txt",
+      "first_distance": 0.4054,
+      "expected_rank": 1,
+      "top_documents": [
+        "immune_system.txt",
+        "oxygen.txt",
+        "black_death.txt",
+        "prime_number.txt",
+        "ipcc.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 61,
+      "question": "In what year did Harvard and Radcliffe merge their admissions?",
+      "expected": "harvard_university.txt",
+      "seconds": 0.0275,
+      "first_result": "harvard_university.txt",
+      "first_distance": 0.3001,
+      "expected_rank": 1,
+      "top_documents": [
+        "harvard_university.txt",
+        "university_of_chicago.txt",
+        "packet_switching.txt",
+        "southern_california.txt",
+        "amazon_rainforest.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 62,
+      "question": "How many U.S. presidents are alumni of Harvard?",
+      "expected": "harvard_university.txt",
+      "seconds": 0.0279,
+      "first_result": "harvard_university.txt",
+      "first_distance": 0.2949,
+      "expected_rank": 1,
+      "top_documents": [
+        "harvard_university.txt",
+        "university_of_chicago.txt",
+        "huguenots.txt",
+        "fresno_california.txt",
+        "southern_california.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 63,
+      "question": "Which meteorologist known for his tornado research was a member of the faculty?",
+      "expected": "university_of_chicago.txt",
+      "seconds": 0.0277,
+      "first_result": "university_of_chicago.txt",
+      "first_distance": 0.4427,
+      "expected_rank": 1,
+      "top_documents": [
+        "university_of_chicago.txt",
+        "harvard_university.txt",
+        "black_death.txt",
+        "force.txt",
+        "ipcc.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 64,
+      "question": "What is the name of the fitness-based winter festival held every January?",
+      "expected": "university_of_chicago.txt",
+      "seconds": 0.0282,
+      "first_result": "ljubljana.txt",
+      "first_distance": 0.5067,
+      "expected_rank": 11,
+      "top_documents": [
+        "ljubljana.txt",
+        "soca.txt",
+        "maribor.txt",
+        "postojnska_jama.txt",
+        "fresno_california.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 65,
+      "question": "Into which city across the Mexican border does the megaregion extend?",
+      "expected": "southern_california.txt",
+      "seconds": 0.029,
+      "first_result": "southern_california.txt",
+      "first_distance": 0.3872,
+      "expected_rank": 1,
+      "top_documents": [
+        "southern_california.txt",
+        "fresno_california.txt",
+        "ljubljana.txt",
+        "soca.txt",
+        "triglavski_narodni_park.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 66,
+      "question": "What is the short name of the annual yacht race from Los Angeles to Hawaii?",
+      "expected": "southern_california.txt",
+      "seconds": 0.0289,
+      "first_result": "southern_california.txt",
+      "first_distance": 0.3659,
+      "expected_rank": 1,
+      "top_documents": [
+        "southern_california.txt",
+        "harvard_university.txt",
+        "fresno_california.txt",
+        "university_of_chicago.txt",
+        "steam_engine.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 67,
+      "question": "Which is the largest city in the United States not linked to an interstate highway?",
+      "expected": "fresno_california.txt",
+      "seconds": 0.0285,
+      "first_result": "southern_california.txt",
+      "first_distance": 0.4484,
+      "expected_rank": 2,
+      "top_documents": [
+        "southern_california.txt",
+        "fresno_california.txt",
+        "harvard_university.txt",
+        "university_of_chicago.txt",
+        "packet_switching.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 68,
+      "question": "Who designed the golf course at the Sunnyside Country Club?",
+      "expected": "fresno_california.txt",
+      "seconds": 0.0276,
+      "first_result": "fresno_california.txt",
+      "first_distance": 0.4511,
+      "expected_rank": 1,
+      "top_documents": [
+        "fresno_california.txt",
+        "university_of_chicago.txt",
+        "harvard_university.txt",
+        "triglavski_narodni_park.txt",
+        "ljubljana.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 69,
+      "question": "How many tons of carbon does the rainforest absorb in a typical year?",
+      "expected": "amazon_rainforest.txt",
+      "seconds": 0.0283,
+      "first_result": "amazon_rainforest.txt",
+      "first_distance": 0.2897,
+      "expected_rank": 1,
+      "top_documents": [
+        "amazon_rainforest.txt",
+        "ipcc.txt",
+        "oxygen.txt",
+        "soca.txt",
+        "fresno_california.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 70,
+      "question": "What percentage of the cleared land in the Amazon is used for livestock?",
+      "expected": "amazon_rainforest.txt",
+      "seconds": 0.0281,
+      "first_result": "amazon_rainforest.txt",
+      "first_distance": 0.2623,
+      "expected_rank": 1,
+      "top_documents": [
+        "amazon_rainforest.txt",
+        "southern_california.txt",
+        "oxygen.txt",
+        "ipcc.txt",
+        "soca.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 71,
+      "question": "When did Rajendra Pachauri resign as chair of the panel?",
+      "expected": "ipcc.txt",
+      "seconds": 0.0284,
+      "first_result": "ipcc.txt",
+      "first_distance": 0.3866,
+      "expected_rank": 1,
+      "top_documents": [
+        "ipcc.txt",
+        "university_of_chicago.txt",
+        "harvard_university.txt",
+        "zgodovina_slovenije.txt",
+        "force.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 72,
+      "question": "How much did the Third Assessment Report project sea levels to rise between 1990 and 2100?",
+      "expected": "ipcc.txt",
+      "seconds": 0.0296,
+      "first_result": "ipcc.txt",
+      "first_distance": 0.3131,
+      "expected_rank": 1,
+      "top_documents": [
+        "ipcc.txt",
+        "amazon_rainforest.txt",
+        "oxygen.txt",
+        "soca.txt",
+        "triglavski_narodni_park.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 73,
+      "question": "What concept did Paul Baran develop while researching at RAND?",
+      "expected": "packet_switching.txt",
+      "seconds": 0.0293,
+      "first_result": "packet_switching.txt",
+      "first_distance": 0.3614,
+      "expected_rank": 1,
+      "top_documents": [
+        "packet_switching.txt",
+        "university_of_chicago.txt",
+        "force.txt",
+        "immune_system.txt",
+        "prime_number.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 74,
+      "question": "What was the name of the first Internet2 Network, built in partnership with Qwest?",
+      "expected": "packet_switching.txt",
+      "seconds": 0.0302,
+      "first_result": "packet_switching.txt",
+      "first_distance": 0.3763,
+      "expected_rank": 1,
+      "top_documents": [
+        "packet_switching.txt",
+        "university_of_chicago.txt",
+        "fresno_california.txt",
+        "soca.txt",
+        "oxygen.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 75,
+      "question": "Which theorem says an arithmetic progression contains infinitely many primes when its terms are coprime?",
+      "expected": "prime_number.txt",
+      "seconds": 0.029,
+      "first_result": "prime_number.txt",
+      "first_distance": 0.2094,
+      "expected_rank": 1,
+      "top_documents": [
+        "prime_number.txt",
+        "harvard_university.txt",
+        "force.txt",
+        "university_of_chicago.txt",
+        "steam_engine.txt"
+      ],
+      "group": "en-en"
+    },
+    {
+      "id": 76,
+      "question": "What did Olivier Messiaen say inspired his compositions based on prime numbers?",
+      "expected": "prime_number.txt",
+      "seconds": 0.0299,
+      "first_result": "prime_number.txt",
+      "first_distance": 0.2875,
+      "expected_rank": 1,
+      "top_documents": [
+        "prime_number.txt",
+        "force.txt",
+        "harvard_university.txt",
+        "normans.txt",
+        "oxygen.txt"
+      ],
+      "group": "en-en"
+    }
+  ]
+}

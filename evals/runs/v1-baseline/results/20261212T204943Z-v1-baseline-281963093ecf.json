@@ -1,0 +1,563 @@
+{
+  "name": "20261212T204943Z-v1-baseline-281963093ecf",
+  "label": null,
+  "run": "v1-baseline",
+  "started_at": "2026-12-12T20:49:43+00:00",
+  "system": {
+    "ostra_version": "0.1.0",
+    "commit": "281963093ecf7328bfb83bea1a1921943f504fa0",
+    "branch": "master",
+    "uncommitted_changes": false,
+    "python": "3.14.6",
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+    "packages": {
+      "fastembed": "0.9.1",
+      "ollama": "0.6.3",
+      "sqlite-vec": "0.1.9",
+      "tokenizers": "0.23.3"
+    }
+  },
+  "dataset": {
+    "name": "wiki-v1",
+    "fingerprint": "cbd9bd6523366821eff4ec419f8e71f54eaaefa3ac20db839dbcbc3f99f8c830",
+    "documents": 15,
+    "tasks": 30
+  },
+  "config": {
+    "embedding_model": "mxbai-embed-large",
+    "chunk_size_tokens": 510,
+    "chunk_overlap_tokens": 50,
+    "search_limit": 50,
+    "near_duplicate_detection": false,
+    "binary_search": true
+  },
+  "indexing": {
+    "documents": 15,
+    "seconds": 23.607,
+    "near_duplicate_chunks": 0
+  },
+  "summary": {
+    "tasks": 30,
+    "hit_at_1": 0.9333,
+    "hit_at_3": 1.0,
+    "hit_at_5": 1.0,
+    "mrr": 0.9667,
+    "not_found": 0,
+    "mean_seconds": 0.0281,
+    "median_seconds": 0.028,
+    "max_seconds": 0.0296
+  },
+  "groups": {},
+  "tasks": [
+    {
+      "id": 1,
+      "question": "Which king signed the treaty of Saint-Clair-sur-Epte with Rollo?",
+      "expected": "normans.txt",
+      "seconds": 0.028,
+      "first_result": "normans.txt",
+      "first_distance": 0.2906,
+      "expected_rank": 1,
+      "top_documents": [
+        "normans.txt",
+        "huguenots.txt",
+        "black_death.txt",
+        "oxygen.txt",
+        "ipcc.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 2,
+      "question": "In what year did the invasion at Bannow Bay in Ireland take place?",
+      "expected": "normans.txt",
+      "seconds": 0.0285,
+      "first_result": "normans.txt",
+      "first_distance": 0.4506,
+      "expected_rank": 1,
+      "top_documents": [
+        "normans.txt",
+        "huguenots.txt",
+        "black_death.txt",
+        "steam_engine.txt",
+        "amazon_rainforest.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 3,
+      "question": "What was the plot to take power from the French House of Guise called?",
+      "expected": "huguenots.txt",
+      "seconds": 0.0279,
+      "first_result": "huguenots.txt",
+      "first_distance": 0.3853,
+      "expected_rank": 1,
+      "top_documents": [
+        "huguenots.txt",
+        "normans.txt",
+        "black_death.txt",
+        "oxygen.txt",
+        "steam_engine.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 4,
+      "question": "About how many Walloons and Huguenots emigrated to England and Ireland?",
+      "expected": "huguenots.txt",
+      "seconds": 0.0267,
+      "first_result": "huguenots.txt",
+      "first_distance": 0.249,
+      "expected_rank": 1,
+      "top_documents": [
+        "huguenots.txt",
+        "normans.txt",
+        "black_death.txt",
+        "fresno_california.txt",
+        "steam_engine.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 5,
+      "question": "What did James Watt add to his engine in 1788 to regulate its speed?",
+      "expected": "steam_engine.txt",
+      "seconds": 0.0295,
+      "first_result": "steam_engine.txt",
+      "first_distance": 0.2738,
+      "expected_rank": 1,
+      "top_documents": [
+        "steam_engine.txt",
+        "oxygen.txt",
+        "force.txt",
+        "harvard_university.txt",
+        "huguenots.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 6,
+      "question": "Which Spanish inventor received patents in 1606 for a water pump that drained flooded mines?",
+      "expected": "steam_engine.txt",
+      "seconds": 0.0286,
+      "first_result": "steam_engine.txt",
+      "first_distance": 0.4247,
+      "expected_rank": 1,
+      "top_documents": [
+        "steam_engine.txt",
+        "amazon_rainforest.txt",
+        "huguenots.txt",
+        "normans.txt",
+        "oxygen.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 7,
+      "question": "How many elements did Aristotle believe the terrestrial sphere was made of?",
+      "expected": "force.txt",
+      "seconds": 0.0281,
+      "first_result": "force.txt",
+      "first_distance": 0.3391,
+      "expected_rank": 1,
+      "top_documents": [
+        "force.txt",
+        "oxygen.txt",
+        "harvard_university.txt",
+        "university_of_chicago.txt",
+        "amazon_rainforest.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 8,
+      "question": "According to Newton's first law, what changes the rotational inertia of a body?",
+      "expected": "force.txt",
+      "seconds": 0.0288,
+      "first_result": "force.txt",
+      "first_distance": 0.2724,
+      "expected_rank": 1,
+      "top_documents": [
+        "force.txt",
+        "oxygen.txt",
+        "steam_engine.txt",
+        "immune_system.txt",
+        "prime_number.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 9,
+      "question": "How is oxygen produced from carbon dioxide on other planets of the solar system?",
+      "expected": "oxygen.txt",
+      "seconds": 0.0276,
+      "first_result": "oxygen.txt",
+      "first_distance": 0.2728,
+      "expected_rank": 1,
+      "top_documents": [
+        "oxygen.txt",
+        "amazon_rainforest.txt",
+        "ipcc.txt",
+        "immune_system.txt",
+        "steam_engine.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 10,
+      "question": "Why do cold polar waters support more marine life than warm waters?",
+      "expected": "oxygen.txt",
+      "seconds": 0.0268,
+      "first_result": "oxygen.txt",
+      "first_distance": 0.4177,
+      "expected_rank": 1,
+      "top_documents": [
+        "oxygen.txt",
+        "ipcc.txt",
+        "steam_engine.txt",
+        "amazon_rainforest.txt",
+        "immune_system.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 11,
+      "question": "What did the Mongol army throw over the city walls with catapults?",
+      "expected": "black_death.txt",
+      "seconds": 0.0276,
+      "first_result": "black_death.txt",
+      "first_distance": 0.483,
+      "expected_rank": 1,
+      "top_documents": [
+        "black_death.txt",
+        "normans.txt",
+        "force.txt",
+        "huguenots.txt",
+        "steam_engine.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 12,
+      "question": "How much of the population of Paris was killed by the plague?",
+      "expected": "black_death.txt",
+      "seconds": 0.0273,
+      "first_result": "black_death.txt",
+      "first_distance": 0.2498,
+      "expected_rank": 1,
+      "top_documents": [
+        "black_death.txt",
+        "huguenots.txt",
+        "immune_system.txt",
+        "amazon_rainforest.txt",
+        "fresno_california.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 13,
+      "question": "How does a lack of sleep affect antibody production?",
+      "expected": "immune_system.txt",
+      "seconds": 0.0275,
+      "first_result": "immune_system.txt",
+      "first_distance": 0.3479,
+      "expected_rank": 1,
+      "top_documents": [
+        "immune_system.txt",
+        "black_death.txt",
+        "oxygen.txt",
+        "university_of_chicago.txt",
+        "amazon_rainforest.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 14,
+      "question": "Which gene converts calcidiol into calcitriol?",
+      "expected": "immune_system.txt",
+      "seconds": 0.0269,
+      "first_result": "immune_system.txt",
+      "first_distance": 0.4054,
+      "expected_rank": 1,
+      "top_documents": [
+        "immune_system.txt",
+        "oxygen.txt",
+        "black_death.txt",
+        "prime_number.txt",
+        "ipcc.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 15,
+      "question": "In what year did Harvard and Radcliffe merge their admissions?",
+      "expected": "harvard_university.txt",
+      "seconds": 0.0284,
+      "first_result": "harvard_university.txt",
+      "first_distance": 0.3001,
+      "expected_rank": 1,
+      "top_documents": [
+        "harvard_university.txt",
+        "university_of_chicago.txt",
+        "packet_switching.txt",
+        "southern_california.txt",
+        "amazon_rainforest.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 16,
+      "question": "How many U.S. presidents are alumni of Harvard?",
+      "expected": "harvard_university.txt",
+      "seconds": 0.029,
+      "first_result": "harvard_university.txt",
+      "first_distance": 0.2949,
+      "expected_rank": 1,
+      "top_documents": [
+        "harvard_university.txt",
+        "university_of_chicago.txt",
+        "huguenots.txt",
+        "fresno_california.txt",
+        "southern_california.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 17,
+      "question": "Which meteorologist known for his tornado research was a member of the faculty?",
+      "expected": "university_of_chicago.txt",
+      "seconds": 0.0282,
+      "first_result": "university_of_chicago.txt",
+      "first_distance": 0.4427,
+      "expected_rank": 1,
+      "top_documents": [
+        "university_of_chicago.txt",
+        "harvard_university.txt",
+        "black_death.txt",
+        "force.txt",
+        "ipcc.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 18,
+      "question": "What is the name of the fitness-based winter festival held every January?",
+      "expected": "university_of_chicago.txt",
+      "seconds": 0.0289,
+      "first_result": "fresno_california.txt",
+      "first_distance": 0.5465,
+      "expected_rank": 2,
+      "top_documents": [
+        "fresno_california.txt",
+        "university_of_chicago.txt",
+        "southern_california.txt",
+        "harvard_university.txt",
+        "ipcc.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 19,
+      "question": "Into which city across the Mexican border does the megaregion extend?",
+      "expected": "southern_california.txt",
+      "seconds": 0.0286,
+      "first_result": "southern_california.txt",
+      "first_distance": 0.3872,
+      "expected_rank": 1,
+      "top_documents": [
+        "southern_california.txt",
+        "fresno_california.txt",
+        "amazon_rainforest.txt",
+        "huguenots.txt",
+        "harvard_university.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 20,
+      "question": "What is the short name of the annual yacht race from Los Angeles to Hawaii?",
+      "expected": "southern_california.txt",
+      "seconds": 0.0275,
+      "first_result": "southern_california.txt",
+      "first_distance": 0.3659,
+      "expected_rank": 1,
+      "top_documents": [
+        "southern_california.txt",
+        "harvard_university.txt",
+        "fresno_california.txt",
+        "university_of_chicago.txt",
+        "steam_engine.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 21,
+      "question": "Which is the largest city in the United States not linked to an interstate highway?",
+      "expected": "fresno_california.txt",
+      "seconds": 0.0276,
+      "first_result": "southern_california.txt",
+      "first_distance": 0.4484,
+      "expected_rank": 2,
+      "top_documents": [
+        "southern_california.txt",
+        "fresno_california.txt",
+        "harvard_university.txt",
+        "university_of_chicago.txt",
+        "packet_switching.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 22,
+      "question": "Who designed the golf course at the Sunnyside Country Club?",
+      "expected": "fresno_california.txt",
+      "seconds": 0.0274,
+      "first_result": "fresno_california.txt",
+      "first_distance": 0.4511,
+      "expected_rank": 1,
+      "top_documents": [
+        "fresno_california.txt",
+        "university_of_chicago.txt",
+        "harvard_university.txt",
+        "southern_california.txt",
+        "normans.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 23,
+      "question": "How many tons of carbon does the rainforest absorb in a typical year?",
+      "expected": "amazon_rainforest.txt",
+      "seconds": 0.0277,
+      "first_result": "amazon_rainforest.txt",
+      "first_distance": 0.2897,
+      "expected_rank": 1,
+      "top_documents": [
+        "amazon_rainforest.txt",
+        "ipcc.txt",
+        "oxygen.txt",
+        "fresno_california.txt",
+        "prime_number.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 24,
+      "question": "What percentage of the cleared land in the Amazon is used for livestock?",
+      "expected": "amazon_rainforest.txt",
+      "seconds": 0.0273,
+      "first_result": "amazon_rainforest.txt",
+      "first_distance": 0.2623,
+      "expected_rank": 1,
+      "top_documents": [
+        "amazon_rainforest.txt",
+        "southern_california.txt",
+        "oxygen.txt",
+        "ipcc.txt",
+        "prime_number.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 25,
+      "question": "When did Rajendra Pachauri resign as chair of the panel?",
+      "expected": "ipcc.txt",
+      "seconds": 0.0288,
+      "first_result": "ipcc.txt",
+      "first_distance": 0.3866,
+      "expected_rank": 1,
+      "top_documents": [
+        "ipcc.txt",
+        "university_of_chicago.txt",
+        "harvard_university.txt",
+        "force.txt",
+        "amazon_rainforest.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 26,
+      "question": "How much did the Third Assessment Report project sea levels to rise between 1990 and 2100?",
+      "expected": "ipcc.txt",
+      "seconds": 0.029,
+      "first_result": "ipcc.txt",
+      "first_distance": 0.3131,
+      "expected_rank": 1,
+      "top_documents": [
+        "ipcc.txt",
+        "amazon_rainforest.txt",
+        "oxygen.txt",
+        "university_of_chicago.txt",
+        "fresno_california.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 27,
+      "question": "What concept did Paul Baran develop while researching at RAND?",
+      "expected": "packet_switching.txt",
+      "seconds": 0.0281,
+      "first_result": "packet_switching.txt",
+      "first_distance": 0.3614,
+      "expected_rank": 1,
+      "top_documents": [
+        "packet_switching.txt",
+        "university_of_chicago.txt",
+        "force.txt",
+        "immune_system.txt",
+        "prime_number.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 28,
+      "question": "What was the name of the first Internet2 Network, built in partnership with Qwest?",
+      "expected": "packet_switching.txt",
+      "seconds": 0.0279,
+      "first_result": "packet_switching.txt",
+      "first_distance": 0.3763,
+      "expected_rank": 1,
+      "top_documents": [
+        "packet_switching.txt",
+        "university_of_chicago.txt",
+        "fresno_california.txt",
+        "oxygen.txt",
+        "normans.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 29,
+      "question": "Which theorem says an arithmetic progression contains infinitely many primes when its terms are coprime?",
+      "expected": "prime_number.txt",
+      "seconds": 0.0282,
+      "first_result": "prime_number.txt",
+      "first_distance": 0.2094,
+      "expected_rank": 1,
+      "top_documents": [
+        "prime_number.txt",
+        "harvard_university.txt",
+        "force.txt",
+        "university_of_chicago.txt",
+        "steam_engine.txt"
+      ],
+      "group": null
+    },
+    {
+      "id": 30,
+      "question": "What did Olivier Messiaen say inspired his compositions based on prime numbers?",
+      "expected": "prime_number.txt",
+      "seconds": 0.0296,
+      "first_result": "prime_number.txt",
+      "first_distance": 0.2875,
+      "expected_rank": 1,
+      "top_documents": [
+        "prime_number.txt",
+        "force.txt",
+        "harvard_university.txt",
+        "normans.txt",
+        "oxygen.txt"
+      ],
+      "group": null
+    }
+  ]
+}

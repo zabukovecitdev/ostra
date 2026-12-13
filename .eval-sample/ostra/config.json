@@ -1,0 +1,1 @@
+{"database_path": "/home/zabukovec/Projects/personal-rag/.eval-sample/ostra/ostra.db", "directories": ["/home/zabukovec/Projects/personal-rag/tests/data"], "chunk_size_tokens": 128, "chunk_overlap_tokens": 16}
