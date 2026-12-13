@@ -55,7 +55,7 @@ The changes of each version, and how to remove `ostra-daemon` from an earlier ve
 
 ```
  ┌──────────────┐    ┌──────────┐    ┌───────────┐    ┌──────────────┐
- │ Files        │───►│ Chunker  │───►│ Embedding │───►│ Vector store │
+ │ Files        │───►│ Splitter │───►│ Embedding │───►│ Vector store │
  │ txt md csv   │    │ (tokens) │    │   model   │    │    SQLite    │
  │ pdf          │    │          │    │           │    │              │
  └──────────────┘    └──────────┘    └───────────┘    └──────┬───────┘
@@ -235,7 +235,7 @@ src/ostra/
 ├── cli/                   command line: parser, command handlers, search output and result browser, indexing progress
 │   └── init/              ostra init: the setup steps, and the Prompter with its questionary implementation
 ├── services/
-│   ├── ingestion/         pipeline, runner, text chunker, near-duplicate detector, source factory, run_indexing
+│   ├── ingestion/         pipeline, runner, splitters, near-duplicate detector, source factory, run_indexing
 │   ├── embedding/         EmbeddingModel bundle, provider registry and model factory
 │   ├── setup/             Ollama server check for ostra init
 │   └── ...                search service, index session
