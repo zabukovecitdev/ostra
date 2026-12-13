@@ -10,4 +10,8 @@ def normalize_chunk(text: str) -> str:
     Returns:
         The normalized text. The pipeline skips a chunk whose normalized text is empty.
     """
-    return text
+    return _normalize(text)
+
+
+def _normalize(text: str) -> str:
+    return text.lower()
