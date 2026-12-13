@@ -39,6 +39,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). ost
 - Every eval result records the size of the database (`indexing.database_bytes`) and the language of the dataset (`dataset.language`, from the new `dataset.json` of a dataset).
 - The `multihop-rag-v1` eval dataset: 609 news articles and 2,255 questions from MultiHop-RAG (ODC-BY). It is not committed: `make datasets`, or the first run that uses it, downloads it from Hugging Face at a fixed commit and checks the SHA-256 of the files. The run `v13-multihop-potion` uses it.
 - The `expected` field of an eval task can list several files. The task counts as found at the rank of the best-ranked one.
+- `DESIGN.md` explains the main design decisions, why each was made and what it costs: the default model and its chunk size, SQLite with `sqlite-vec`, one database file for each model, binary search with a rerank, near-duplicate detection, the removal of missing files, the PDF reader, indexing on request, the command line interface and the evals.
 - `ostra index --all` indexes every configured folder and removes the files of the folders that are no longer configured.
 - The `mixed-sl-en-v1` eval dataset: 25 documents and 76 questions in Slovene and English. Each task has a `group`, such as `sl-en`, and `output.json` totals each group in `groups`. The runs `v6-bge-m3` to `v12-mixed-bge-m3` compare models and chunk sizes.
 - An eval run with an Ollama model checks the server and the model before it indexes, and stops with a clear message.
