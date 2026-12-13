@@ -1,12 +1,12 @@
 import pytest
 
-from ostra.services.ingestion.text_chunker import TextChunker
+from ostra.services.ingestion.text_splitter import TextSplitter
 
 
 def chunk(words: list[str], chunk_size_tokens: int, chunk_overlap_tokens: int) -> list[str]:
-    """Split the words with a chunker and return the chunk texts."""
-    chunker = TextChunker(chunk_size_tokens, chunk_overlap_tokens, count_tokens=one_token_per_word)
-    return list(chunker.stream_chunks(iter(words)))
+    """Split the words with a splitter and return the chunk texts."""
+    splitter = TextSplitter(chunk_size_tokens, chunk_overlap_tokens, count_tokens=one_token_per_word)
+    return list(splitter.stream_chunks(iter(words)))
 
 
 def one_token_per_word(word: str) -> int:
@@ -53,70 +53,70 @@ def test_stream_chunks__generator_input__yields_chunks_in_order() -> None:
     """Accept a generator of words and yield the chunks in reading order."""
     words = (word for word in ["a", "b", "c", "d"])
 
-    chunks = list(TextChunker(3, 1, count_tokens=one_token_per_word).stream_chunks(words))
+    chunks = list(TextSplitter(3, 1, count_tokens=one_token_per_word).stream_chunks(words))
 
     assert chunks == ["a b c", "c d"]
 
 
 @pytest.mark.parametrize("chunk_size_tokens", [0, -1])
-def test_text_chunker__chunk_size_below_one__raises_value_error(chunk_size_tokens: int) -> None:
+def test_text_splitter__chunk_size_below_one__raises_value_error(chunk_size_tokens: int) -> None:
     """Raise ValueError when the chunk size is below one token."""
     with pytest.raises(ValueError, match="at least 1 token"):
-        TextChunker(chunk_size_tokens, 0, count_tokens=one_token_per_word)
+        TextSplitter(chunk_size_tokens, 0, count_tokens=one_token_per_word)
 
 
-def test_text_chunker__overlap_equal_to_size__raises_value_error() -> None:
+def test_text_splitter__overlap_equal_to_size__raises_value_error() -> None:
     """Raise ValueError when the overlap is not smaller than the chunk size."""
     with pytest.raises(ValueError, match="smaller than the chunk size"):
-        TextChunker(3, 3, count_tokens=one_token_per_word)
+        TextSplitter(3, 3, count_tokens=one_token_per_word)
 
 
-def test_text_chunker__negative_overlap__raises_value_error() -> None:
+def test_text_splitter__negative_overlap__raises_value_error() -> None:
     """Raise ValueError when the overlap is negative."""
     with pytest.raises(ValueError, match="at least 0"):
-        TextChunker(3, -1, count_tokens=one_token_per_word)
+        TextSplitter(3, -1, count_tokens=one_token_per_word)
 
 
-def test_chunk_text__text_with_line_breaks__yields_the_chunks_of_its_words() -> None:
-    """Split the text at any whitespace and chunk the words, as the pipeline did before chunkers were selected."""
-    chunker = TextChunker(3, 1, count_tokens=one_token_per_word)
+def test_split_text__text_with_line_breaks__yields_the_chunks_of_its_words() -> None:
+    """Split the text at any whitespace and chunk the words, as the pipeline did before splitters were selected."""
+    splitter = TextSplitter(3, 1, count_tokens=one_token_per_word)
 
-    chunks = list(chunker.chunk_text("# a\n\nb  c\td"))
+    chunks = list(splitter.split_text("# a\n\nb  c\td"))
 
-    assert chunks == list(chunker.stream_chunks(iter(["#", "a", "b", "c", "d"])))
+    assert chunks == list(splitter.stream_chunks(iter(["#", "a", "b", "c", "d"])))
 
 
-def test_chunk_text__long_word_without_split__keeps_it_whole_over_the_budget() -> None:
+def test_split_text__long_word_without_split__keeps_it_whole_over_the_budget() -> None:
     """Keep a word whole by default, even when it alone is over the budget."""
-    chunker = TextChunker(3, 0, count_tokens=len)
+    splitter = TextSplitter(3, 0, count_tokens=len)
 
-    assert list(chunker.chunk_text("ab abcdefgh")) == ["ab", "abcdefgh"]
+    assert list(splitter.split_text("ab abcdefgh")) == ["ab", "abcdefgh"]
 
 
-def test_chunk_text__long_word_with_split__cuts_it_into_pieces_that_fit() -> None:
+def test_split_text__long_word_with_split__cuts_it_into_pieces_that_fit() -> None:
     """Cut a word that is over the budget into the longest pieces that fit, so that no chunk is over it."""
-    chunker = TextChunker(3, 0, count_tokens=len, split_long_words=True)
+    splitter = TextSplitter(3, 0, count_tokens=len, split_long_words=True)
 
-    chunks = list(chunker.chunk_text("ab abcdefgh"))
+    chunks = list(splitter.split_text("ab abcdefgh"))
 
     assert chunks == ["ab", "abc", "def", "gh"]
     assert all(len(text) <= 3 for text in chunks)
 
 
-def test_chunk_text__short_words_with_split__chunks_as_without_it() -> None:
+def test_split_text__short_words_with_split__chunks_as_without_it() -> None:
     """Leave the chunks unchanged when no word is over the budget."""
     text = "one two three four five six"
 
-    assert list(TextChunker(3, 1, one_token_per_word, split_long_words=True).chunk_text(text)) == list(
-        TextChunker(3, 1, one_token_per_word).chunk_text(text)
+    assert list(TextSplitter(3, 1, one_token_per_word, split_long_words=True).split_text(text)) == list(
+        TextSplitter(3, 1, one_token_per_word).split_text(text)
     )
 
 
-def test_chunk_text__split_piece_after_overlap__keeps_the_chunk_within_the_budget() -> None:
+def test_split_text__split_piece_after_overlap__keeps_the_chunk_within_the_budget() -> None:
     """Keep less overlap before a piece of a long word when the overlap and the piece would be over the budget."""
-    chunker = TextChunker(4, 2, count_tokens=len, split_long_words=True)
+    splitter = TextSplitter(4, 2, count_tokens=len, split_long_words=True)
 
-    chunks = list(chunker.chunk_text("ab cd abcdefgh"))
+    chunks = list(splitter.split_text("ab cd abcdefgh"))
 
     assert all(len(chunk.replace(" ", "")) <= 4 for chunk in chunks)
     assert chunks == ["ab cd", "abcd", "efgh"]

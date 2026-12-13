@@ -77,7 +77,7 @@ class ReportRow:
         chunk_size: The chunk size in tokens that the run used.
         overlap: The tokens that two neighbor chunks share.
         chunking: The chunking strategy of the files that are not Markdown. words for a result that does not record
-            it, because the word chunker was the only one before.
+            it, because the word splitter was the only one before.
         near_duplicates: Whether near-duplicate detection was on.
         binary_search: Whether the search took its candidates by the binary vectors and reranked them by the full
             vectors. Off for a result that does not record it, because the search before it had no binary stage.

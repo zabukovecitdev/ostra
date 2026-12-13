@@ -7,7 +7,8 @@ from ostra.models.near_duplicate_chunk import NearDuplicateChunk
 from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
 from ostra.services.ingestion.indexing_service import build_detector
 from ostra.services.ingestion.ingestion_pipeline import IngestionPipeline
-from ostra.services.ingestion.text_chunker import TextChunker
+from ostra.services.ingestion.splitter_registry import SplitterRegistry
+from ostra.services.ingestion.text_splitter import TextSplitter
 from ostra.utils.hashing import hash_text
 
 
@@ -21,8 +22,12 @@ class Run:
         self.events: list[NearDuplicateChunk] = []
         self._pipeline = IngestionPipeline(
             model_index=index,
-            select_chunker=lambda _extension: TextChunker(
-                chunk_size_tokens=chunk_size_tokens, chunk_overlap_tokens=0, count_tokens=WordTokenizer().count_tokens
+            splitters=SplitterRegistry(
+                default=TextSplitter(
+                    chunk_size_tokens=chunk_size_tokens,
+                    chunk_overlap_tokens=0,
+                    count_tokens=WordTokenizer().count_tokens,
+                )
             ),
             embedding_provider=self.provider,
             reindex=reindex,

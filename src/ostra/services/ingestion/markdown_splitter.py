@@ -2,7 +2,7 @@ from collections.abc import Callable, Iterator
 
 from langchain_text_splitters import MarkdownHeaderTextSplitter, RecursiveCharacterTextSplitter
 
-from ostra.services.ingestion.chunker import Chunker
+from ostra.services.ingestion.splitter import Splitter
 
 MARKDOWN_HEADINGS = [("#", "heading_1"), ("##", "heading_2"), ("###", "heading_3")]
 """The heading levels where a Markdown file is cut into sections, with the metadata key that LangChain gives each."""
@@ -15,7 +15,7 @@ SIZE_SEPARATORS = [PARAGRAPH_BREAK, "\n", " ", ""]
 """Where a long section is split, the first that fits the budget: paragraphs, then lines, words and characters."""
 
 
-class MarkdownChunker(Chunker):
+class MarkdownSplitter(Splitter):
     """Split a Markdown text at its headings, then split each long section to the token budget, with LangChain.
 
     Each section keeps its heading line, so that a chunk tells what part of the file it comes from. A section
@@ -31,7 +31,7 @@ class MarkdownChunker(Chunker):
             length_function=count_tokens,
         )
 
-    def chunk_text(self, text: str) -> Iterator[str]:
+    def split_text(self, text: str) -> Iterator[str]:
         """Yield the chunks of a Markdown text, in reading order.
 
         Args:

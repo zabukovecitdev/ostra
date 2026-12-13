@@ -1,5 +1,4 @@
 from collections.abc import Callable
-from functools import partial
 
 from ostra.enums.chunking_strategy import ChunkingStrategy
 from ostra.models.near_duplicate_chunk import NearDuplicateChunk
@@ -7,10 +6,10 @@ from ostra.models.processed_document import ProcessedDocument
 from ostra.providers.sources.document_source import DocumentSource
 from ostra.repositories.model_index import ChunkSignatureIndex, ChunkWriteIndex
 from ostra.services.embedding.embedding_model import EmbeddingModel
-from ostra.services.ingestion.chunker_selection import select_chunker
 from ostra.services.ingestion.ingestion_pipeline import IngestionPipeline
 from ostra.services.ingestion.ingestion_runner import run_ingestion
 from ostra.services.ingestion.near_duplicate_detector import NearDuplicateDetector
+from ostra.services.ingestion.splitter_factory import build_splitters
 
 
 def build_detector(model_index: ChunkSignatureIndex, threshold: float) -> NearDuplicateDetector:
@@ -111,8 +110,7 @@ def build_pipeline(
     """
     return IngestionPipeline(
         model_index=model_index,
-        select_chunker=partial(
-            select_chunker,
+        splitters=build_splitters(
             chunk_size_tokens=embedding_model.chunk_size_tokens(chunk_size_tokens),
             chunk_overlap_tokens=chunk_overlap_tokens,
             tokenizer=embedding_model.tokenizer,

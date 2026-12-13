@@ -29,7 +29,7 @@ class AppConfig(BaseSettings):
         chunk_size_tokens: Tokens per chunk. None means the default chunk size of the embedding model.
         chunk_overlap_tokens: Tokens that consecutive chunks share.
         chunking_strategy: How a file that is not Markdown is split into chunks. Markdown files always use the
-            Markdown chunker.
+            Markdown splitter.
         embedding_model: The embedding model. The model decides the provider: the default runs in the ostra process,
             the Ollama models need a server.
         ollama_base_url: The address of the Ollama server. None means the OLLAMA_BASE_URL environment variable or the

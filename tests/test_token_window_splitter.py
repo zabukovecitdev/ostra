@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from ostra.services.ingestion.token_window_chunker import TokenWindowChunker
+from ostra.services.ingestion.token_window_splitter import TokenWindowSplitter
 
 
 def word_spans(text: str) -> list[tuple[int, int]]:
@@ -10,21 +10,21 @@ def word_spans(text: str) -> list[tuple[int, int]]:
     return [match.span() for match in re.finditer(r"\S+", text)]
 
 
-def test_chunk_text__no_tokens__yields_nothing() -> None:
+def test_split_text__no_tokens__yields_nothing() -> None:
     """Yield no window for an empty text."""
-    assert list(TokenWindowChunker(3, 1, word_spans).chunk_text("  ")) == []
+    assert list(TokenWindowSplitter(3, 1, word_spans).split_text("  ")) == []
 
 
-def test_chunk_text__long_text__yields_windows_with_the_overlap() -> None:
+def test_split_text__long_text__yields_windows_with_the_overlap() -> None:
     """Start each window the chunk size minus the overlap after the last, and stop once the end is covered."""
-    chunks = list(TokenWindowChunker(3, 1, word_spans).chunk_text("a b c d e f g"))
+    chunks = list(TokenWindowSplitter(3, 1, word_spans).split_text("a b c d e f g"))
 
     assert chunks == ["a b c", "c d e", "e f g"]
 
 
-def test_chunk_text__keeps_the_original_text_between_tokens() -> None:
+def test_split_text__keeps_the_original_text_between_tokens() -> None:
     """Slice the original text, so line breaks and punctuation inside a window stay as they were."""
-    chunks = list(TokenWindowChunker(2, 0, word_spans).chunk_text("one,\n\ntwo three"))
+    chunks = list(TokenWindowSplitter(2, 0, word_spans).split_text("one,\n\ntwo three"))
 
     assert chunks == ["one,\n\ntwo", "three"]
 
@@ -32,4 +32,4 @@ def test_chunk_text__keeps_the_original_text_between_tokens() -> None:
 def test_init__overlap_not_below_size__raises() -> None:
     """Reject an overlap that would keep the windows from moving forward."""
     with pytest.raises(ValueError, match="overlap"):
-        TokenWindowChunker(3, 3, word_spans)
+        TokenWindowSplitter(3, 3, word_spans)

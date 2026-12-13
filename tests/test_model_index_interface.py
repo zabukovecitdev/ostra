@@ -12,7 +12,8 @@ from ostra.repositories.model_index import ChunkSearchIndex, ChunkWriteIndex, Mo
 from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
 from ostra.services.chunk_search_service import ChunkSearchService
 from ostra.services.ingestion.ingestion_pipeline import IngestionPipeline
-from ostra.services.ingestion.text_chunker import TextChunker
+from ostra.services.ingestion.splitter_registry import SplitterRegistry
+from ostra.services.ingestion.text_splitter import TextSplitter
 
 
 class RecordingIndex(ChunkWriteIndex):
@@ -52,10 +53,10 @@ def test_sqlite_model_index__class__implements_the_full_interface() -> None:
 def test_ingestion_pipeline__in_memory_index__stores_chunks_without_sqlite() -> None:
     """Run the pipeline against any ChunkWriteIndex."""
     index = RecordingIndex()
-    chunker = TextChunker(chunk_size_tokens=10, chunk_overlap_tokens=0, count_tokens=WordTokenizer().count_tokens)
+    splitter = TextSplitter(chunk_size_tokens=10, chunk_overlap_tokens=0, count_tokens=WordTokenizer().count_tokens)
     pipeline = IngestionPipeline(
         model_index=index,
-        select_chunker=lambda _extension: chunker,
+        splitters=SplitterRegistry(default=splitter),
         embedding_provider=ConstantEmbeddingProvider(MXBAI),
         reindex=False,
     )

@@ -2,7 +2,7 @@ from enum import StrEnum
 
 
 class ChunkingStrategy(StrEnum):
-    """The ways to split a file that is not Markdown into chunks. Markdown files always use the Markdown chunker."""
+    """The ways to split a file that is not Markdown into chunks. Markdown files always use the Markdown splitter."""
 
     WORDS = "words"
     """Pack whitespace words up to the token budget. A word is never split, so a single word longer than the budget
