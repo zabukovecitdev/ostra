@@ -1,5 +1,6 @@
-from collections.abc import Iterable, Set
+from collections.abc import Callable, Iterable, Set
 
+import pytest
 from conftest import ConstantEmbeddingProvider, WordTokenizer
 
 from ostra.embedding.catalog import MXBAI_EMBED_LARGE as MXBAI
@@ -41,9 +42,21 @@ class RecordingIndex(ChunkWriteIndex, ChunkSearchIndex):
         return []
 
 
-def test_normalize_chunk__any_text__returns_it_unchanged() -> None:
-    """Leave the text as it is until the normalization is written."""
-    assert normalize_chunk("  Mixed Case\ttext ") == "  Mixed Case\ttext "
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Mixed CASE Straße", "mixed case strasse"),
+        ("café", "café"),
+        ("one\r\ntwo\rthree\nfour", "one\ntwo\nthree\nfour"),
+        ("a  b\t\tc d", "a b c d"),
+        ("  \t padded \r\n", "padded"),
+        (" \t\r\n ", ""),
+    ],
+    ids=["casefold", "nfc", "line-endings", "whitespace-runs", "strip-ends", "only-whitespace"],
+)
+def test_normalize_chunk__text__returns_the_normalized_text(text: str, expected: str) -> None:
+    """Fold the case, compose to NFC, use newline endings, keep one space per whitespace run and strip the ends."""
+    assert normalize_chunk(text) == expected
 
 
 def test_process_embedding__any_vector__returns_it_unchanged() -> None:
@@ -92,7 +105,11 @@ def test_search__embedding_hook__searches_with_the_processed_query_vector() -> N
     assert index.queries == [MARKED_VECTOR]
 
 
-def _pipeline(index: RecordingIndex, **hooks: object) -> IngestionPipeline:
+def _pipeline(
+    index: RecordingIndex,
+    normalize_chunk: Callable[[str], str] = normalize_chunk,
+    process_embedding: Callable[[Vector], Vector] = process_embedding,
+) -> IngestionPipeline:
     """Build a pipeline with ten-word chunks, the constant provider and the given hooks."""
     chunker = TextChunker(chunk_size_tokens=10, chunk_overlap_tokens=0, count_tokens=WordTokenizer().count_tokens)
     return IngestionPipeline(
@@ -100,7 +117,8 @@ def _pipeline(index: RecordingIndex, **hooks: object) -> IngestionPipeline:
         chunker=chunker,
         embedding_provider=ConstantEmbeddingProvider(MXBAI),
         reindex=False,
-        **hooks,
+        normalize_chunk=normalize_chunk,
+        process_embedding=process_embedding,
     )
 
 
