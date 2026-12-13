@@ -15,7 +15,9 @@ from ostra.repositories.sqlite.sqlite_chunk_store import SqliteChunkStore
 from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
 from ostra.services.ingestion.ingestion_pipeline import IngestionPipeline
 from ostra.services.ingestion.ingestion_runner import run_ingestion
-from ostra.services.ingestion.text_chunker import TextChunker
+from ostra.services.ingestion.splitter import Splitter
+from ostra.services.ingestion.splitter_registry import SplitterRegistry
+from ostra.services.ingestion.text_splitter import TextSplitter
 from ostra.utils.hashing import hash_text
 
 DATA_DIRECTORY = Path(__file__).parent / "data"
@@ -40,10 +42,12 @@ def make_service(
     provider = embedding_provider or FakeEmbeddingProvider()
     pipeline = IngestionPipeline(
         model_index=index,
-        chunker=TextChunker(
-            chunk_size_tokens=chunk_size_tokens,
-            chunk_overlap_tokens=chunk_overlap_tokens,
-            count_tokens=one_token_per_word,
+        splitters=SplitterRegistry(
+            default=TextSplitter(
+                chunk_size_tokens=chunk_size_tokens,
+                chunk_overlap_tokens=chunk_overlap_tokens,
+                count_tokens=one_token_per_word,
+            )
         ),
         embedding_provider=provider,
         reindex=reindex,
@@ -302,7 +306,9 @@ def test_process_documents__document_from_any_source__stores_chunks_under_its_id
     document = Document(source="notes", document_id="note://1", title="One", text="alpha beta")
     pipeline = IngestionPipeline(
         model_index=index,
-        chunker=TextChunker(chunk_size_tokens=510, chunk_overlap_tokens=50, count_tokens=one_token_per_word),
+        splitters=SplitterRegistry(
+            default=TextSplitter(chunk_size_tokens=510, chunk_overlap_tokens=50, count_tokens=one_token_per_word)
+        ),
         embedding_provider=FakeEmbeddingProvider(),
         reindex=False,
     )
@@ -320,7 +326,9 @@ def test_process_documents__callback_set__receives_each_document_id(index: Sqlit
     seen: list[ProcessedDocument] = []
     pipeline = IngestionPipeline(
         model_index=index,
-        chunker=TextChunker(chunk_size_tokens=510, chunk_overlap_tokens=50, count_tokens=one_token_per_word),
+        splitters=SplitterRegistry(
+            default=TextSplitter(chunk_size_tokens=510, chunk_overlap_tokens=50, count_tokens=one_token_per_word)
+        ),
         embedding_provider=FakeEmbeddingProvider(),
         reindex=False,
         on_document_processed=seen.append,
@@ -335,9 +343,13 @@ def test_process_documents__callback_set__receives_each_document_id(index: Sqlit
 def test_process_documents__second_run__reports_unchanged_and_removed_chunks(index: SqliteModelIndex) -> None:
     """Report no change for an unchanged document, and the removed chunks of a shortened one."""
     seen: list[ProcessedDocument] = []
-    chunker = TextChunker(chunk_size_tokens=1, chunk_overlap_tokens=0, count_tokens=one_token_per_word)
+    splitter = TextSplitter(chunk_size_tokens=1, chunk_overlap_tokens=0, count_tokens=one_token_per_word)
     pipeline = IngestionPipeline(
-        index, chunker, FakeEmbeddingProvider(), reindex=False, on_document_processed=seen.append
+        index,
+        SplitterRegistry(default=splitter),
+        FakeEmbeddingProvider(),
+        reindex=False,
+        on_document_processed=seen.append,
     )
     pipeline.process_documents(
         [Document("notes", "note://1", "t", "alpha beta"), Document("notes", "note://2", "t", "x")]
@@ -359,14 +371,14 @@ def test_process_documents__embedding_fails_midway__keeps_finished_chunks_and_re
                 raise RuntimeError("Ollama is down")
             return super()._embed(text)
 
-    chunker = TextChunker(chunk_size_tokens=1, chunk_overlap_tokens=0, count_tokens=one_token_per_word)
+    splitter = TextSplitter(chunk_size_tokens=1, chunk_overlap_tokens=0, count_tokens=one_token_per_word)
     document = Document("notes", "note://1", "t", "alpha beta gamma")
-    failing = IngestionPipeline(index, chunker, FailingProvider(), reindex=False)
+    failing = IngestionPipeline(index, SplitterRegistry(default=splitter), FailingProvider(), reindex=False)
 
     with pytest.raises(RuntimeError, match="Ollama is down"):
         failing.process_documents([document])
     provider = FakeEmbeddingProvider()
-    IngestionPipeline(index, chunker, provider, reindex=False).process_documents([document])
+    IngestionPipeline(index, SplitterRegistry(default=splitter), provider, reindex=False).process_documents([document])
 
     assert provider.calls == ["gamma"]
 
@@ -378,7 +390,9 @@ def test_process_documents__callbacks__started_before_each_document_and_processe
     events: list[str] = []
     pipeline = IngestionPipeline(
         model_index=index,
-        chunker=TextChunker(chunk_size_tokens=510, chunk_overlap_tokens=0, count_tokens=one_token_per_word),
+        splitters=SplitterRegistry(
+            default=TextSplitter(chunk_size_tokens=510, chunk_overlap_tokens=0, count_tokens=one_token_per_word)
+        ),
         embedding_provider=FakeEmbeddingProvider(),
         reindex=False,
         on_document_processed=lambda document: events.append(f"processed {document.document_id}"),
@@ -391,3 +405,21 @@ def test_process_documents__callbacks__started_before_each_document_and_processe
     pipeline.process_documents(documents)
 
     assert events == ["started doc1", "processed doc1", "started doc2", "processed doc2"]
+
+
+def test_process_documents__file_path_id__gets_the_splitter_by_its_extension(index: SqliteModelIndex) -> None:
+    """Ask for the splitter of each document by the extension of its ID, and an empty one when it has none."""
+    extensions: list[str] = []
+
+    class RecordingRegistry(SplitterRegistry):
+        def get(self, extension: str) -> Splitter:
+            extensions.append(extension)
+            return super().get(extension)
+
+    splitter = TextSplitter(chunk_size_tokens=510, chunk_overlap_tokens=0, count_tokens=one_token_per_word)
+    pipeline = IngestionPipeline(index, RecordingRegistry(default=splitter), FakeEmbeddingProvider(), reindex=False)
+    documents = [Document("filesystem", path, "t", "text") for path in ("/notes/a.md", "/notes/b.txt", "note://1")]
+
+    pipeline.process_documents(documents)
+
+    assert extensions == [".md", ".txt", ""]

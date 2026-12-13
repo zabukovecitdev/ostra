@@ -1,7 +1,9 @@
 from collections.abc import Callable, Iterable, Iterator
 
+from ostra.services.ingestion.splitter import Splitter
 
-class TextChunker:
+
+class TextSplitter(Splitter):
     """Split a stream of words into chunks of a fixed token budget with an overlap between chunks."""
 
     def __init__(self, chunk_size_tokens: int, chunk_overlap_tokens: int, count_tokens: Callable[[str], int]) -> None:
@@ -17,6 +19,17 @@ class TextChunker:
         self._chunk_size_tokens = chunk_size_tokens
         self._chunk_overlap_tokens = chunk_overlap_tokens
         self._count_tokens = count_tokens
+
+    def split_text(self, text: str) -> Iterator[str]:
+        """Split a text at whitespace and yield the chunks of its words.
+
+        Args:
+            text: The full text of a document.
+
+        Yields:
+            The text of one chunk.
+        """
+        yield from self.stream_chunks(iter(text.split()))
 
     def stream_chunks(self, words: Iterable[str]) -> Iterator[str]:
         """Yield each chunk of words, joined with single spaces.

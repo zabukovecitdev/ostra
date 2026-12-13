@@ -42,7 +42,7 @@ The changes of each version, and how to remove `ostra-daemon` from an earlier ve
 ## Features
 
 - **Text and PDF files.** `.txt`, `.md`, `.csv` and the text layer of `.pdf` files are indexed. A damaged, password-protected or scanned PDF is skipped with a warning and does not stop the run.
-- **Token-based chunking** with configurable size and overlap. Token counts come from the embedding model's own tokenizer, so each chunk fits the model's input limit.
+- **Token-based chunking** with configurable size and overlap. Token counts come from the embedding model's own tokenizer, so each chunk fits the model's input limit. Markdown files are split at their headings first, with LangChain's text splitters.
 - **Resumable ingestion.** Each chunk is stored under its content digest. A rerun skips chunks that are already embedded, so an interrupted run continues where it stopped.
 - **Near-duplicate detection.** A new chunk that is almost the same as a stored chunk of another file is not embedded and not stored, so copies do not fill the search results. `ostra index` prints each skipped chunk. It uses MinHash signatures and locality-sensitive hashing (LSH).
 - **Local embeddings with no setup.** The default model, `potion-multilingual-128m`, runs inside ostra on the CPU and supports more than 100 languages. It needs no GPU and no server. Switch to [Ollama](https://ollama.com) with `mxbai-embed-large` or `bge-m3` for larger models.
@@ -55,7 +55,7 @@ The changes of each version, and how to remove `ostra-daemon` from an earlier ve
 
 ```
  ┌──────────────┐    ┌──────────┐    ┌───────────┐    ┌──────────────┐
- │ Files        │───►│ Chunker  │───►│ Embedding │───►│ Vector store │
+ │ Files        │───►│ Splitter │───►│ Embedding │───►│ Vector store │
  │ txt md csv   │    │ (tokens) │    │   model   │    │    SQLite    │
  │ pdf          │    │          │    │           │    │              │
  └──────────────┘    └──────────┘    └───────────┘    └──────┬───────┘
@@ -235,7 +235,7 @@ src/ostra/
 ├── cli/                   command line: parser, command handlers, search output and result browser, indexing progress
 │   └── init/              ostra init: the setup steps, and the Prompter with its questionary implementation
 ├── services/
-│   ├── ingestion/         pipeline, runner, text chunker, near-duplicate detector, source factory, run_indexing
+│   ├── ingestion/         pipeline, runner, splitters, near-duplicate detector, source factory, run_indexing
 │   ├── embedding/         EmbeddingModel bundle, provider registry and model factory
 │   ├── setup/             Ollama server check for ostra init
 │   └── ...                search service, index session

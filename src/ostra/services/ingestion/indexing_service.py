@@ -8,7 +8,7 @@ from ostra.services.embedding.embedding_model import EmbeddingModel
 from ostra.services.ingestion.ingestion_pipeline import IngestionPipeline
 from ostra.services.ingestion.ingestion_runner import run_ingestion
 from ostra.services.ingestion.near_duplicate_detector import NearDuplicateDetector
-from ostra.services.ingestion.text_chunker import TextChunker
+from ostra.services.ingestion.splitter_factory import build_splitters
 
 
 def build_detector(model_index: ChunkSignatureIndex, threshold: float) -> NearDuplicateDetector:
@@ -104,10 +104,10 @@ def build_pipeline(
     """
     return IngestionPipeline(
         model_index=model_index,
-        chunker=TextChunker(
+        splitters=build_splitters(
             chunk_size_tokens=embedding_model.chunk_size_tokens(chunk_size_tokens),
             chunk_overlap_tokens=chunk_overlap_tokens,
-            count_tokens=embedding_model.tokenizer.count_tokens,
+            tokenizer=embedding_model.tokenizer,
         ),
         embedding_provider=embedding_model.provider,
         reindex=reindex,
