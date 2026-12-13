@@ -2,11 +2,13 @@ from collections.abc import Callable, Iterator
 
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
+from ostra.services.ingestion.chunker import Chunker
+
 RECURSIVE_SEPARATORS = ["\n\n", "\n", " ", ""]
 """Where a text is split, the first that fits the budget: paragraphs, then lines, words and characters."""
 
 
-class RecursiveChunker:
+class RecursiveChunker(Chunker):
     """Split a text at paragraphs, then lines, then words, then characters, until each chunk fits the token budget.
 
     LangChain's RecursiveCharacterTextSplitter does the work, with the model's token count as its length.

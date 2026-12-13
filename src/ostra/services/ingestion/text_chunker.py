@@ -1,7 +1,9 @@
 from collections.abc import Callable, Iterable, Iterator
 
+from ostra.services.ingestion.chunker import Chunker
 
-class TextChunker:
+
+class TextChunker(Chunker):
     """Split a stream of words into chunks of a fixed token budget with an overlap between chunks.
 
     A word is never split, unless split_long_words is on: then a word that alone is over the budget is cut into

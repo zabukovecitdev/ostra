@@ -1,10 +1,12 @@
 from collections.abc import Callable, Iterator
 
+from ostra.services.ingestion.chunker import Chunker
+
 TokenSpans = Callable[[str], list[tuple[int, int]]]
 """Returns the start and end character offset of each model token of a text."""
 
 
-class TokenWindowChunker:
+class TokenWindowChunker(Chunker):
     """Cut a text into windows of a fixed number of model tokens, with an overlap, ignoring word boundaries.
 
     Each chunk is the slice of the original text from its first to its last token, so no text is lost or changed

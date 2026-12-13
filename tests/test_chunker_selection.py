@@ -2,6 +2,7 @@ import pytest
 from conftest import WordTokenizer
 
 from ostra.enums.chunking_strategy import ChunkingStrategy
+from ostra.services.ingestion.chunker import Chunker
 from ostra.services.ingestion.chunker_selection import select_chunker
 from ostra.services.ingestion.markdown_chunker import MarkdownChunker
 from ostra.services.ingestion.recursive_chunker import RecursiveChunker
@@ -43,6 +44,16 @@ def test_select_chunker__words_split_long__splits_a_word_over_the_budget() -> No
     chunker = select_chunker(".txt", 3, 0, CharacterTokenizer(), ChunkingStrategy.WORDS_SPLIT_LONG)
 
     assert list(chunker.chunk_text("abcdefgh")) == ["abc", "def", "gh"]
+
+
+def test_chunker__subclass_without_chunk_text__cannot_be_created() -> None:
+    """Make every chunker implement chunk_text, so that a missing one fails when it is built, not when it is used."""
+
+    class Incomplete(Chunker):
+        pass
+
+    with pytest.raises(TypeError, match="chunk_text"):
+        Incomplete()
 
 
 class CharacterTokenizer(WordTokenizer):
