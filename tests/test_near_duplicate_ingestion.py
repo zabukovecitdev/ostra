@@ -4,7 +4,6 @@ from test_near_duplicate_detector import EDITED_TEXT, TEXT, UNRELATED_TEXT
 from ostra.models.document import Document
 from ostra.models.document_record import DocumentRecord
 from ostra.models.near_duplicate_chunk import NearDuplicateChunk
-from ostra.repositories.sqlite.sqlite_chunk_store import SqliteChunkStore
 from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
 from ostra.services.ingestion.indexing_service import build_detector
 from ostra.services.ingestion.ingestion_pipeline import IngestionPipeline
@@ -187,39 +186,3 @@ def test_build_detector__chunk_without_signature__computes_and_stores_it(index: 
 
     assert [event.document_id for event in run.events] == ["b.txt"]
     assert [len(record.signature or b"") for record in index.signature_records()] == [512]
-
-
-def test_model_index__chunk_table_without_signature_column__adds_the_column(store: SqliteChunkStore) -> None:
-    """Add the signature column to a chunk table from an earlier version, and keep its chunks."""
-    index = store.model_index(TEST_SPEC, create=True)
-    Run(index, detection=False).process(("a.txt", TEXT))
-    table = _chunks_table(store)
-    store.connect().execute(f"ALTER TABLE {table} DROP COLUMN signature")
-
-    reopened = store.model_index(TEST_SPEC, create=True)
-
-    columns = _columns(store, table)
-    assert "signature" in columns
-    assert reopened.stored_digests("a.txt") == {hash_text(TEXT)}
-
-
-def test_model_index__read_only_open__does_not_add_the_column(store: SqliteChunkStore) -> None:
-    """Change no schema when the index is opened for search only."""
-    store.model_index(TEST_SPEC, create=True)
-    table = _chunks_table(store)
-    store.connect().execute(f"ALTER TABLE {table} DROP COLUMN signature")
-
-    store.model_index(TEST_SPEC, create=False)
-
-    assert "signature" not in _columns(store, table)
-
-
-def _chunks_table(store: SqliteChunkStore) -> str:
-    """Return the name of the chunk table of the test model."""
-    query = "SELECT chunks_table FROM model_indexes WHERE model_id = ?"
-    return store.connect().execute(query, (TEST_SPEC.model_id,)).fetchone()[0]
-
-
-def _columns(store: SqliteChunkStore, table: str) -> set[str]:
-    """Return the column names of a table."""
-    return {row[1] for row in store.connect().execute(f"PRAGMA table_info({table})")}

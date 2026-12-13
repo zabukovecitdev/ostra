@@ -4,78 +4,101 @@ from pathlib import Path
 
 from ostra.models.document_record import DocumentRecord
 from ostra.models.model_index_statistics import ModelIndexStatistics
-from ostra.repositories.sqlite.table_name import checked_table_name
+from ostra.repositories.sqlite.model_database_path import model_database_path, model_database_paths
 
 
 def read_index_statistics(database_path: Path) -> list[ModelIndexStatistics]:
-    """Count the files and chunks of the index of each embedding model, without changing the database.
+    """Count the files and chunks in the database of each embedding model, without changing the databases.
 
-    The database is opened read-only, so that reading the statistics never creates or migrates it.
+    Each database is opened read-only, so that reading the statistics never creates or migrates it. A file next to
+    the database path that names no model, such as one that was never fully created, is left out.
 
     Args:
-        database_path: The SQLite database file. It must exist.
+        database_path: The configured database path, next to which the model databases are.
 
     Returns:
-        The statistics of each model index, in the order the indexes were created.
+        The statistics of each model database, in the order of the file names.
 
     Raises:
-        sqlite3.Error: When the database cannot be read, for example because an older version wrote it and
-            ostra index has not updated it yet.
-        ValueError: When the registry names a chunk table that is not a plain identifier.
+        sqlite3.Error: When a database cannot be read.
     """
-    with closing(_connect_read_only(database_path)) as connection:
-        rows = connection.execute("SELECT model_id, chunks_table FROM model_indexes ORDER BY model_index_id").fetchall()
-        return [_model_index_statistics(connection, model_id, chunks_table) for model_id, chunks_table in rows]
+    statistics = [_model_index_statistics(path) for path in model_database_paths(database_path)]
+    return [entry for entry in statistics if entry is not None]
+
+
+def indexed_model_ids(database_path: Path) -> list[str]:
+    """List the models whose database has at least one chunk.
+
+    A database that cannot be read is left out.
+
+    Args:
+        database_path: The configured database path.
+
+    Returns:
+        The model IDs, in the order of the file names.
+    """
+    indexed = []
+    for path in model_database_paths(database_path):
+        try:
+            statistics = _model_index_statistics(path)
+        except sqlite3.Error:
+            continue
+
+        if statistics is not None and statistics.chunks:
+            indexed.append(statistics.model_id)
+
+    return indexed
 
 
 def read_documents(database_path: Path, model_id: str) -> list[DocumentRecord]:
-    """Return the documents with at least one chunk in the index of a model, without changing the database.
-
-    A document without a row in the documents table gets its ID as its title and an empty source, as in the index.
+    """Return the documents with at least one chunk in the database of a model, without changing it.
 
     Args:
-        database_path: The SQLite database file. It must exist.
+        database_path: The configured database path.
         model_id: The embedding model of the index.
 
     Returns:
-        The documents, whose IDs are the file paths for files. Empty when the model has no index.
+        The documents, whose IDs are the file paths for files. Empty when the model has no database.
 
     Raises:
         sqlite3.Error: When the database cannot be read.
-        ValueError: When the registry names a chunk table that is not a plain identifier.
     """
-    with closing(_connect_read_only(database_path)) as connection:
-        row = connection.execute("SELECT chunks_table FROM model_indexes WHERE model_id = ?", (model_id,)).fetchone()
-        if row is None:
-            return []
+    path = model_database_path(database_path, model_id)
+    if not path.is_file():
+        return []
 
-        table = checked_table_name(row[0])
-        rows = connection.execute(
-            f"SELECT c.document_id, COALESCE(d.source, ''), COALESCE(d.title, c.document_id) "
-            f"FROM (SELECT DISTINCT document_id FROM {table}) c "
-            "LEFT JOIN documents d ON d.document_id = c.document_id"
-        ).fetchall()
+    with closing(_connect_read_only(path)) as connection:
+        rows = connection.execute("SELECT document_id, source, title FROM chunks GROUP BY document_id").fetchall()
         return [DocumentRecord(document_id=row[0], source=row[1], title=row[2]) for row in rows]
 
 
-def _connect_read_only(database_path: Path) -> sqlite3.Connection:
-    """Open the database read-only, so that the caller cannot create or change it."""
-    return sqlite3.connect(f"{database_path.resolve().as_uri()}?mode=ro", uri=True)
-
-
-def _model_index_statistics(connection: sqlite3.Connection, model_id: str, chunks_table: str) -> ModelIndexStatistics:
-    """Count the files and chunks in the chunk table of one model index.
+def _model_index_statistics(path: Path) -> ModelIndexStatistics | None:
+    """Count the files and chunks in the database of one model.
 
     Args:
-        connection: A read-only connection.
-        model_id: The embedding model of the index.
-        chunks_table: The chunk table of the index.
+        path: The database file of the model.
 
     Returns:
-        The statistics of the index.
+        The statistics of the index, or None when the file names no model.
+
+    Raises:
+        sqlite3.Error: When the database cannot be read.
     """
-    table = checked_table_name(chunks_table)
-    files, chunks, last_indexed = connection.execute(
-        f"SELECT COUNT(DISTINCT document_id), COUNT(*), MAX(processed_at) FROM {table}"
-    ).fetchone()
-    return ModelIndexStatistics(model_id=model_id, files=files, chunks=chunks, last_indexed=last_indexed)
+    with closing(_connect_read_only(path)) as connection:
+        has_metadata = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'index_metadata'"
+        ).fetchone()
+        row = connection.execute("SELECT model_id FROM index_metadata").fetchone() if has_metadata else None
+        if row is None:
+            return None
+
+        files, chunks, last_indexed = connection.execute(
+            "SELECT COUNT(DISTINCT document_id), COUNT(*), MAX(processed_at) FROM chunks"
+        ).fetchone()
+
+    return ModelIndexStatistics(model_id=row[0], files=files, chunks=chunks, last_indexed=last_indexed)
+
+
+def _connect_read_only(database_path: Path) -> sqlite3.Connection:
+    """Open a database read-only, so that the caller cannot create or change it."""
+    return sqlite3.connect(f"{database_path.resolve().as_uri()}?mode=ro", uri=True)

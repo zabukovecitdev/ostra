@@ -78,14 +78,14 @@ def working_folder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 def test_main__database_ready__prints_message(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    """Print that the database is ready and create the database file."""
+    """Print that the database is ready and create the database file of the model."""
     database_path = tmp_path / "ostra.db"
     monkeypatch.setattr(main, "load_config", lambda: AppConfig(database_path=database_path, directories=[]))
 
     main.main(["index"])
 
     assert capsys.readouterr().out.startswith("Database ready.\n")
-    assert database_path.is_file()
+    assert [path.name for path in tmp_path.glob("ostra-*.db")] == ["ostra-mxbai-embed-large.db"]
 
 
 def test_main__started__configures_info_logging(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -213,11 +213,23 @@ def test_main__search__prints_only_results_without_database_status(
     assert capsys.readouterr().out == f"match 100%  file={file_path}\nalpha beta\n\n"
 
 
+def test_main__search_model_never_indexed__exits_with_message(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Exit with a message that says to run ostra index when the model has no database yet, and create none."""
+    monkeypatch.setattr(main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[]))
+
+    with pytest.raises(SystemExit, match="Error: No index exists for the model .*Run: ostra index"):
+        main.main(["search", "alpha"])
+
+    assert list(tmp_path.glob("*.db")) == []
+
+
 def test_main__search_no_stored_chunks__prints_no_matching_chunks(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     """Print a message when the search finds no stored chunks."""
     monkeypatch.setattr(main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[]))
+    main.main(["index"])
+    capsys.readouterr()
 
     main.main(["search", "alpha"])
 
@@ -538,8 +550,8 @@ def test_main__init_index_now__uses_environment_like_ostra_index(
 
     _run_init_with_folder(monkeypatch, tmp_path, answer=True)
 
-    assert (tmp_path / "env.db").is_file()
-    assert not (tmp_path / "file.db").exists()
+    assert [path.name for path in tmp_path.glob("env-*.db")] == ["env-mxbai-embed-large.db"]
+    assert list(tmp_path.glob("file*.db")) == []
 
 
 def test_main__init_index_now_server_down__prints_message(

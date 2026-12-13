@@ -8,7 +8,7 @@ A dataset holds the documents and the questions. It stays the same once runs use
 A run holds the settings of one experiment and its results:
 
     evals/runs/<run>/config.json          the dataset name and the settings (model, chunk size, search limit)
-    evals/runs/<run>/ostra.db             the database of the last run, rebuilt by every run
+    evals/runs/<run>/ostra-<model>.db     the database of the last run, rebuilt by every run
     evals/results/                        one file for each run of any run folder, named after its time, run,
                                           commit and label
 
@@ -51,7 +51,8 @@ RUNS_DIRECTORY = EVALS_DIRECTORY / "runs"
 CONFIG_FILE = "config.json"
 """The file of a run folder that holds its dataset name and settings."""
 DATABASE_FILE = "ostra.db"
-"""The database of a run folder, rebuilt by every run."""
+"""The database path of a run folder. The run rebuilds the database of its model next to it, such as
+ostra-potion-multilingual-128m.db."""
 RESULTS_DIRECTORY = EVALS_DIRECTORY / "results"
 """The one folder that keeps the results of all runs, each in its own file named after the time, run and commit."""
 RESULT_COMMIT_LENGTH = 12
@@ -174,7 +175,7 @@ def run_evals(
     settings = _read_config(run_directory, datasets_directory)
     tasks = _read_tasks(settings)
     model = _load_model(settings, build_model)
-    with _empty_database(run_directory) as store:
+    with _empty_database(run_directory, model.spec.model_id) as store:
         model_index = store.model_index(model.spec, create=True)
         indexing = _index_documents(settings, model_index, model)
         search = ChunkSearchService(
@@ -184,7 +185,7 @@ def run_evals(
         )
         results = _ask_questions(search, tasks, settings.search_limit)
 
-    indexing = replace(indexing, database_bytes=_database_bytes(run_directory))
+    indexing = replace(indexing, database_bytes=_database_bytes(store.database_path(model.spec.model_id)))
     name = result_name(started, run_directory.name, system, label)
     output = RunOutput(
         name=name,
@@ -365,21 +366,23 @@ def _load_model(settings: RunSettings, build_model: ModelBuilder) -> EmbeddingMo
     return model
 
 
-def _empty_database(run_directory: Path) -> SqliteChunkStore:
-    """Step 4: create an empty database in the run folder, after deleting the database of the last run.
+def _empty_database(run_directory: Path, model_id: str) -> SqliteChunkStore:
+    """Step 4: start an empty database of the model in the run folder, after deleting the one of the last run.
 
     Args:
         run_directory: The run folder.
+        model_id: The embedding model of the run.
 
     Returns:
-        The open store of the new database.
+        The store, which creates the database when the run opens the index of the model.
     """
-    database_path = run_directory / DATABASE_FILE
+    store = SqliteChunkStore.open(run_directory / DATABASE_FILE)
+    database_path = store.database_path(model_id)
     for suffix in ("", "-wal", "-shm", "-journal"):
         Path(f"{database_path}{suffix}").unlink(missing_ok=True)
 
     _step(4, f"Created an empty database {database_path}")
-    return SqliteChunkStore.open(database_path)
+    return store
 
 
 def _index_documents(settings: RunSettings, model_index: ModelIndex, model: EmbeddingModel) -> Indexing:
@@ -498,9 +501,8 @@ def _describe_dataset(settings: RunSettings, documents: int, tasks: int) -> dict
     }
 
 
-def _database_bytes(run_directory: Path) -> int:
-    """Return the size of the database of a run, with its write-ahead log when one is left."""
-    database_path = run_directory / DATABASE_FILE
+def _database_bytes(database_path: Path) -> int:
+    """Return the size of the model database of a run, with its write-ahead log when one is left."""
     files = [Path(f"{database_path}{suffix}") for suffix in ("", "-wal")]
     return sum(path.stat().st_size for path in files if path.is_file())
 

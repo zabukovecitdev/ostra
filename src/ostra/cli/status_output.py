@@ -90,15 +90,16 @@ def _folder_lines(status: AppStatus) -> list[str]:
 
 
 def _index_lines(index: IndexStatus, current_model: str) -> list[str]:
-    """Write the database location and size, then one line for each model index, the current model first.
+    """Write the folder of the model databases and their size, then one line for each model index, the current model
+    first.
 
-    An empty index of another model is left out. Every database has one for mxbai-embed-large, which an early version
-    created.
+    An empty index of another model is left out.
     """
+    folder = index.database_path.parent
     if index.database_bytes is None:
-        return [_line("Index", f"{index.database_path}"), f"{INDENT}Not created yet. Run ostra index to create it."]
+        return [_line("Index", f"{folder}"), f"{INDENT}Not created yet. Run ostra index to create it."]
 
-    header = _line("Index", f"{index.database_path}, {format_size(index.database_bytes)}")
+    header = _line("Index", f"{folder}, {format_size(index.database_bytes)}")
     if index.error is not None:
         return [header, f"{INDENT}Could not be read: {index.error}"]
 

@@ -41,7 +41,7 @@ evals/
   runs/
     potion-chunk128/
       config.json               the dataset name and the settings
-      ostra.db                  the database of the last run (written by the run, not committed)
+      ostra-<model>.db          the database of the last run (written by the run, not committed)
 ```
 
 **Do not edit a dataset once runs use it.** Runs compare only when they used the same data. To change the documents
@@ -82,7 +82,7 @@ Change one thing per run, so you know what moved the score.
 | `near_duplicate_threshold` | The lowest estimated similarity that counts as a near-duplicate | 0.85 |
 | `binary_search` | Take 20 candidates by the binary quantized vectors, then rerank them by the full vectors, as `ostra search` does. `false` compares each question with every full vector. The result records the setting | `true` |
 
-A run always uses its own `ostra.db` and its dataset's `data/`, so it never touches your own index, even when
+A run always uses its own `ostra-<model>.db` and its dataset's `data/`, so it never touches your own index, even when
 `OSTRA_` environment variables are set.
 
 ### tasks.json
@@ -111,7 +111,7 @@ it documents the task and is ready for answer-generation evals later. `group` is
 [1/7] Run potion-chunk128: dataset multihop-rag-v1, model potion-multilingual-128m
 [2/7] Read 2255 questions
 [3/7] Loaded model potion-multilingual-128m
-[4/7] Created an empty database evals/runs/potion-chunk128/ostra.db
+[4/7] Created an empty database evals/runs/potion-chunk128/ostra-potion-multilingual-128m.db
 [5/7] Indexed 609 documents in 66.3 s, skipped 14 near-duplicate chunks
 [6/7] Asking 2255 questions
       ok   rank= 1 0.011s  first=the-ftx-trial-is-bigger-than-sam-bankman-fried.txt  Who is the individual associated …
