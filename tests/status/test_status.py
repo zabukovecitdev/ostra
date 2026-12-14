@@ -12,7 +12,7 @@ from ostra.embedding.embedding_model_registry import BGE_M3, POTION_MULTILINGUAL
 from ostra.embedding.providers.ollama_check import OllamaStatus
 from ostra.embedding.vector import Vector
 from ostra.index.sqlite.sqlite_chunk_store import SqliteChunkStore
-from ostra.index.sqlite.sqlite_index_statistics import read_documents, read_index_statistics
+from ostra.index.sqlite.sqlite_index_statistics import indexed_file_counts, read_documents, read_index_statistics
 from ostra.index.sqlite.sqlite_model_index import SqliteModelIndex
 from ostra.indexing.embedded_chunk import EmbeddedChunk
 from ostra.status.status_service import AppStatus, collect_status
@@ -78,6 +78,22 @@ def test_read_index_statistics__stored_files__counts_files_and_chunks(
     assert list(statistics) == ["test-model"]
     assert (statistics["test-model"].files, statistics["test-model"].chunks) == (2, 5)
     assert statistics["test-model"].last_indexed is not None
+
+
+def test_indexed_file_counts__stored_files__counts_files_by_model(index: SqliteModelIndex, database_path: Path) -> None:
+    """Count the files of each model index, by model ID, for the model list of ostra config."""
+    save_file(index, "a.txt", 3)
+    save_file(index, "b.txt", 2)
+
+    assert indexed_file_counts(database_path) == {"test-model": 2}
+
+
+def test_indexed_file_counts__unreadable_database__is_left_out(tmp_path: Path) -> None:
+    """Leave out a file that is not a database, so that the setup still shows the other models."""
+    database_path = tmp_path / "ostra.db"
+    database_path.with_name("ostra-broken.db").write_text("not a database")
+
+    assert indexed_file_counts(database_path) == {}
 
 
 def test_read_index_statistics__any_database__leaves_it_unchanged(index: SqliteModelIndex, database_path: Path) -> None:
@@ -181,9 +197,9 @@ def test_print_status__folders__shows_count_setting_and_missing_folder(
     assert f"{tmp_path / 'gone'} (not found)" in output
 
 
-def test_print_status__no_folders__points_to_init(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_print_status__no_folders__points_to_config(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Point to ostra init when no folder is configured."""
-    assert "none configured. Add folders with ostra init." in text_of(status_for(tmp_path / "ostra.db"), capsys)
+    assert "none configured. Add folders with ostra config." in text_of(status_for(tmp_path / "ostra.db"), capsys)
 
 
 @pytest.mark.parametrize(

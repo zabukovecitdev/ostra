@@ -20,7 +20,7 @@ OWNER_ONLY_FILE_MODE = 0o600
 """Permission mode of a file that only its owner may read and write."""
 
 NO_DIRECTORIES_MESSAGE = (
-    "No folders are configured. Run ostra index in a folder to index it and add it to the list, or run ostra init."
+    "No folders are configured. Run ostra index in a folder to index it and add it to the list, or run ostra config."
 )
 """The message of ostra index --all when the config file lists no folders."""
 

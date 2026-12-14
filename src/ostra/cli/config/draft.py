@@ -2,9 +2,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from ostra.cli.init.prompter import Prompter
+from ostra.cli.config.prompter import Prompter
 from ostra.config.app_config import AppConfig, FileConfig
-from ostra.embedding.providers.ollama_check import OllamaStatus, check_ollama
+from ostra.embedding.providers.ollama_check import OllamaStatus, check_ollama, list_ollama_models
+from ostra.index.sqlite.sqlite_index_statistics import indexed_file_counts
 
 MODEL_CHANGE = "model"
 """The name of the embedding model setting in the list of index changes. A new model needs a new index."""
@@ -108,9 +109,13 @@ class SetupServices:
 
     Attributes:
         check_ollama: Ask an Ollama server at an address whether it has a model.
+        indexed_files: Count the files that the index of each model holds, next to a database path.
+        ollama_models: List the models of the Ollama server at an address, or None when it does not answer.
     """
 
     check_ollama: Callable[[str, str], OllamaStatus] = check_ollama
+    indexed_files: Callable[[Path], dict[str, int]] = indexed_file_counts
+    ollama_models: Callable[[str], set[str] | None] = list_ollama_models
 
 
 @dataclass
@@ -125,6 +130,8 @@ class SetupContext:
         given_directories: Folders from the --directory option. They are added after the user decides about the
             configured folders.
         starting: The settings when the setup started, to tell which answers change the index.
+        index_now: Set by the save step: True when the user chose to index right after saving.
+        had_config_file: True when the config file was read, so that its settings were in use before the setup.
     """
 
     prompter: Prompter
@@ -133,6 +140,8 @@ class SetupContext:
     services: SetupServices = field(default_factory=SetupServices)
     given_directories: list[Path] = field(default_factory=list)
     starting: SetupDraft | None = None
+    index_now: bool = False
+    had_config_file: bool = False
 
     def index_changes(self) -> tuple[str, ...]:
         """Name the answers so far that need a run of ostra index."""

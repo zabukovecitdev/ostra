@@ -76,6 +76,21 @@ def save_config(config: AppConfig, config_path: Path | None = None) -> None:
     _write_config_file(config_path, config.model_dump_json(indent=2, exclude_none=True))
 
 
+def with_environment(config: AppConfig) -> AppConfig:
+    """Apply the OSTRA_ environment variables over the settings, as load_config does for the file values.
+
+    Args:
+        config: The settings, for example the values of the config file without the environment.
+
+    Returns:
+        The settings where each OSTRA_ variable that is set replaces the value of the same setting.
+
+    Raises:
+        ValidationError: When an OSTRA_ variable is not a valid setting.
+    """
+    return AppConfig(**config.model_dump())
+
+
 def read_config_file(config_path: Path) -> AppConfig | None:
     """Read the settings of the config file alone, without the OSTRA_ environment variables.
 

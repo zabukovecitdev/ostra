@@ -6,7 +6,7 @@ import pytest
 from platformdirs import user_data_path
 from pydantic import ValidationError
 
-from ostra.config.app_config import AppConfig
+from ostra.config.app_config import AppConfig, FileConfig
 from ostra.config.config_repository import (
     DEFAULT_CONFIG_PATH,
     add_directory,
@@ -14,6 +14,7 @@ from ostra.config.config_repository import (
     load_config,
     read_config_file,
     save_config,
+    with_environment,
 )
 from ostra.config.constants import DEFAULT_CHUNK_OVERLAP_TOKENS, DEFAULT_DATABASE_PATH
 
@@ -391,3 +392,22 @@ def test_add_directory__file_missing__creates_it_with_the_folder(tmp_path: Path)
     add_directory(Path("/work"), config_path)
 
     assert json.loads(config_path.read_text())["directories"] == [str(Path("/work"))]
+
+
+def test_with_environment__environment_variable_set__overrides_given_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Apply an OSTRA_ variable over the given settings, as load_config does for the file values."""
+    monkeypatch.setenv("OSTRA_DATABASE_PATH", "/data/env.db")
+    config = FileConfig(database_path=Path("/data/file.db"), chunk_size_tokens=300)
+
+    applied = with_environment(config)
+
+    assert applied.database_path == Path("/data/env.db")
+    assert applied.chunk_size_tokens == 300
+
+
+def test_with_environment__no_environment_variable__keeps_given_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Return the given settings unchanged when no OSTRA_ variable is set."""
+    monkeypatch.delenv("OSTRA_DATABASE_PATH", raising=False)
+    config = FileConfig(database_path=Path("/data/file.db"))
+
+    assert with_environment(config).model_dump() == config.model_dump()

@@ -113,20 +113,31 @@ uv sync
 ## Quick start
 
 ```bash
-ostra init                    # choose the model, the folders and the indexing settings step by step
+ostra config                  # first time: answer the setup questions step by step
 ostra index                   # process the current folder
 ostra search "solar system" --limit 3
 ```
 
-`ostra init` asks one question at a time, with the current value as the default:
+### Setting up and changing settings
 
-1. The embedding model.
-2. For an Ollama model, the server address. ostra checks that the server answers and has the model, and prints the `ollama pull` command when it does not.
-3. The folders to index, and whether to include their subfolders.
-4. The chunk settings: the model defaults, or your own chunk size and overlap.
-5. The database location.
+`ostra config` works in one of two ways. `ostra init` is an alias of `ostra config`, kept for existing scripts.
 
-It shows a summary and saves the settings only when you confirm. Press Ctrl-C at any time to stop without saving. Run `ostra init` again later to change the settings. `ostra init --defaults --directory ~/notes` saves the settings without questions, for scripts.
+- **Walkthrough.** When there is no config file, or it has no folders, ostra asks one question at a time, with the current value as the default: the embedding model; for an Ollama model, the server address (ostra checks that the server answers and has the model, and prints the `ollama pull` command when it does not); the folders and whether to include their subfolders; the chunk settings; and the database location. Then it shows a summary.
+- **Settings menu.** Otherwise it shows the settings, each with its current value: Embedding model, Folders, Chunk settings and Database. The menu also offers Walk through all settings, Save and exit, and Exit without saving. Your changes collect in the menu until you choose Save and exit.
+
+The model list in the menu shows, for each model, whether it is the current one, how many files its index holds (or "not indexed yet"), and, for Ollama models, whether your Ollama server has the model.
+
+The save step shows one summary of the changes. A change of the model, the folders, the subfolder setting, the chunk settings or the database needs indexing. When folders are set, ostra then asks what to do:
+
+- **Save and index now.** Indexing runs first, and the settings are saved when it finishes.
+- **Save, index later.** The settings are saved, and `ostra index` fills the index later.
+- **Back to the menu.**
+
+Without such a change, the choices are Save and Back to the menu. Press Ctrl-C at any time to stop without saving.
+
+A model change is safe. With Save and index now, ostra embeds the files with the new model first, and searches keep using the old model until indexing finishes. Ctrl-C or an error saves nothing. The chunks embedded so far stay in the database and are not embedded again, so running `ostra config` again and choosing the same model finishes faster. Ctrl-C during indexing of a change that is not a model keeps the saved settings, and `ostra index` continues. If a custom chunk size does not fit the new model, ostra offers to reset it to the model default.
+
+Shortcuts: `ostra config model`, `ostra config folders`, `ostra config chunks` and `ostra config database` jump straight to one setting, then to the save step. `ostra config --defaults --directory ~/notes` saves the settings without questions and never indexes, which suits scripts.
 
 While it runs, `ostra index` prints a line with a check mark for each file whose chunks changed, and keeps a live line at the bottom with a spinner, the current file, a bar, the count and the elapsed time. Files that did not change are only counted, so a run over an indexed folder prints just the summary. Paths are shown from the current folder. The live line shows only in a terminal; the other lines are printed in a pipe too.
 
@@ -138,11 +149,11 @@ While it runs, `ostra index` prints a line with a check mark for each file whose
 
 To stop a run, press Ctrl-C or send SIGTERM (as `kill`, systemd and Docker do). ostra finishes the file it is embedding, prints the summary and exits with status 130 for Ctrl-C or 143 for SIGTERM. It waits at most 30 seconds for that file; a second Ctrl-C or SIGTERM stops at once. A stopped run removes no files from the index, because the files it did not reach are still there, and the next `ostra index` continues with them. Every chunk is saved as soon as it is embedded, so even a hard stop, such as SIGKILL, which no program can catch, loses at most the chunk that was being embedded.
 
-ostra indexes only when you run `ostra index`. A change of the model, the folders, the subfolder setting, the chunk settings or the database needs a run of `ostra index` to reach the index. The summary of `ostra init` lists these changes, and after saving it offers to index all configured folders right away. A plain `ostra index` updates only the current folder and adds it to the `directories` list: it embeds the new chunks, removes the outdated chunks of each file it reads, and removes the files under the folder that were deleted or moved. `ostra index --directory PATH` does the same for `PATH`. `ostra index --all` indexes every configured folder, and also removes the files of the folders that are no longer configured. The files of a configured folder that does not exist, such as a drive that is not connected, are kept. `--reindex` is only needed to embed unchanged chunks again. After a model change, searches find nothing until `ostra index` has filled the index of the new model.
+ostra indexes only when you run `ostra index`. A change of the model, the folders, the subfolder setting, the chunk settings or the database needs a run of `ostra index` to reach the index. The save step of `ostra config` lists these changes and offers to index all configured folders right away. A plain `ostra index` updates only the current folder and adds it to the `directories` list: it embeds the new chunks, removes the outdated chunks of each file it reads, and removes the files under the folder that were deleted or moved. `ostra index --directory PATH` does the same for `PATH`. `ostra index --all` indexes every configured folder, and also removes the files of the folders that are no longer configured. The files of a configured folder that does not exist, such as a drive that is not connected, are kept. `--reindex` is only needed to embed unchanged chunks again. After a model change, searches find nothing until `ostra index` has filled the index of the new model.
 
 ## Configuration
 
-The config file is `config.json` in your user config folder, for example `~/.config/ostra/config.json` on Linux. It is created with defaults on the first run. An existing `~/ostra/config.json` from an earlier version is still used when it exists.
+The config file is `config.json` in your user config folder, for example `~/.config/ostra/config.json` on Linux. `ostra config` creates it when you save. `ostra index` and `ostra search` do not create it: without a config file they print `ostra is not set up yet. Run ostra config first.` and exit with status 1. An existing `~/ostra/config.json` from an earlier version is still used when it exists.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -190,8 +201,9 @@ The similarity is the Jaccard similarity of the sets of 3-word shingles of the t
 
 | Command | Effect |
 |---|---|
-| `ostra init` | Set up the model, the Ollama connection, the folders and the indexing settings step by step |
-| `ostra init --defaults` | Save the current settings, or the defaults, without questions. Add `--directory PATH` to add a folder |
+| `ostra config` | Set up ostra the first time, or open the settings menu to change them. `ostra init` is an alias, kept for existing scripts |
+| `ostra config model` | Change only the embedding model, then go to the save step. The same goes for `folders`, `chunks` and `database` |
+| `ostra config --defaults` | Save the current settings, or the defaults, without questions and without indexing. Add `--directory PATH` to add a folder |
 | `ostra index` | Embed and store the new or changed chunks of the current folder, and add the folder to the `directories` list of the config file |
 | `ostra index PATH [PATH ...]` | Index the given folders instead of the current folder, and add them to the `directories` list |
 | `ostra index --directory PATH` | Index one or more folders instead of the current folder, and add them to the `directories` list. Repeat the option for more folders. |
@@ -236,7 +248,7 @@ make help             # list every target
 ```
 src/ostra/
 ├── cli/                   command line: parser, command handlers, search output and result browser, indexing progress, logging
-│   └── init/              ostra init: the setup steps, and the Prompter with its questionary implementation
+│   └── config/            ostra config: the walkthrough, the settings menu, the setup steps, the draft of the answers, the Prompter and its questionary implementation
 ├── config/                settings: AppConfig, OllamaSettings, the config file and the constants
 ├── documents/             Document types, DocumentSource (abstract), the file system source, file readers and the source factory
 ├── splitting/             Splitter (abstract), the splitters, the splitter registry and factory, ChunkingStrategy
@@ -277,7 +289,7 @@ make check            # lint, format check, type check, complexity check and tes
 | `make evals potion-chunk128` | Run the retrieval evals of a run folder, here `evals/runs/potion-chunk128`. `bge-m3-chunk510` and `mxbai-chunk510` need Ollama. `make evals` without a name runs every folder, lists the failed runs at the end and writes the report |
 | `make report` | Put the newest result of every eval run in one table, [evals/RESULTS.md](evals/RESULTS.md), and the same rows in [evals/results.csv](evals/results.csv) |
 
-The suite runs 485 tests. The tests call neither Ollama nor Hugging Face: they use fake embedding models and local tokenizer files. The `ostra init` tests answer the questions with a scripted prompter.
+The suite runs 683 tests. The tests call neither Ollama nor Hugging Face: they use fake embedding models and local tokenizer files. The `ostra config` tests answer the questions with a scripted prompter.
 
 CI runs the same checks as `make check` on Linux, macOS and Windows for each push to `master` and for each pull request.
 
