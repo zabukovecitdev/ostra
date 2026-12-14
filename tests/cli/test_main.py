@@ -1,6 +1,7 @@
 import io
 import json
 import logging
+import signal
 import sys
 from pathlib import Path
 from typing import Never
@@ -15,6 +16,7 @@ from ostra.cli.init.prompter import SetupCancelled
 from ostra.cli.init.wizard import SetupResult
 from ostra.cli.logging_setup import CurrentStderrHandler
 from ostra.cli.parser import build_parser
+from ostra.cli.progress import ProgressReporter
 from ostra.cli.search_output import MAX_SHORT_TEXT_CHARACTERS
 from ostra.config.app_config import AppConfig, FileConfig
 from ostra.config.constants import NO_DIRECTORIES_MESSAGE
@@ -24,6 +26,7 @@ from ostra.embedding.providers.embedding_provider import EmbeddingProvider
 from ostra.embedding.providers.ollama_model_missing_error import OllamaModelMissingError
 from ostra.embedding.providers.ollama_unavailable_error import OllamaUnavailableError
 from ostra.index.chunk_match import ChunkMatch
+from ostra.indexing.processed_document import ProcessedDocument
 
 NOTE = " ".join(f"word{number}" for number in range(200))
 """A note of 200 distinct words, long enough for the near-duplicate check."""
@@ -788,6 +791,40 @@ def test_main__index_twice__second_run_lists_no_file_and_says_up_to_date(
     ]
 
 
+def test_main__sigterm_during_index__stops_after_the_file_and_removes_nothing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Finish the current file on SIGTERM, keep the files that the run did not reach, and exit with 143."""
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    for name in ("a.txt", "b.txt", "c.txt"):
+        (notes / name).write_text(f"{name} alpha beta\n")
+    config = AppConfig(database_path=tmp_path / "ostra.db", directories=[notes])
+    monkeypatch.setattr(main, "load_config", lambda: config)
+    main.main(["index", "--all"])
+    capsys.readouterr()
+    (notes / "a.txt").write_text("a.txt changed\n")
+    processed = ProgressReporter.document_processed
+
+    def processed_then_terminated(progress: ProgressReporter, document: ProcessedDocument) -> None:
+        processed(progress, document)
+        signal.raise_signal(signal.SIGTERM)
+
+    monkeypatch.setattr(ProgressReporter, "document_processed", processed_then_terminated)
+
+    with pytest.raises(SystemExit) as raised:
+        main.main(["index", "--all", "--reindex"])
+
+    assert raised.value.code == 143
+    output = capsys.readouterr().out
+    assert "Indexed 1 file." in output
+    assert "Stopped before the end." in output
+    with index_session.open_index(config) as session:
+        assert {document.document_id for document in session.model_index.stored_documents()} == {
+            str(notes / name) for name in ("a.txt", "b.txt", "c.txt")
+        }
+
+
 def _index_text(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> Path:
     """Index one text file into a SQLite database and return the path of the file."""
     notes = tmp_path / "notes"
@@ -813,7 +850,7 @@ def _run_init_with_folder(
     config_path.write_text(json.dumps({"directories": [str(notes)], "database_path": str(tmp_path / "file.db")}))
     monkeypatch.setattr(commands.sys.stdin, "isatty", lambda: True)
     prompter = AnswerPrompter(answer)
-    monkeypatch.setattr(commands, "QuestionaryPrompter", lambda: prompter)
+    monkeypatch.setattr(commands, "questionary_prompter", lambda: prompter)
     monkeypatch.setattr(commands, "default_config_path", lambda: config_path)
     monkeypatch.setattr(
         commands,
@@ -827,7 +864,7 @@ def _run_init_with_folder(
 def _record_browse(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, list[ChunkMatch]]]:
     """Replace the search browser with a recorder, and return the query and chunks of each call."""
     browsed: list[tuple[str, list[ChunkMatch]]] = []
-    monkeypatch.setattr(commands, "browse_results", lambda query, matches: browsed.append((query, matches)))
+    monkeypatch.setattr(commands, "browse", lambda query, matches: browsed.append((query, matches)))
     return browsed
 
 
