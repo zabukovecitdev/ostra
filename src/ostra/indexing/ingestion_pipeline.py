@@ -7,6 +7,7 @@ from ostra.documents.document import Document
 from ostra.documents.document_record import DocumentRecord
 from ostra.embedding.providers.embedding_provider import EmbeddingProvider
 from ostra.index.model_index import ChunkWriteIndex
+from ostra.indexing.chunk_normalization import normalize_chunk
 from ostra.indexing.embedded_chunk import EmbeddedChunk
 from ostra.indexing.near_duplicate_chunk import NearDuplicateChunk
 from ostra.indexing.near_duplicate_detector import NearDuplicateDetector, signature_to_bytes
@@ -37,6 +38,7 @@ class IngestionPipeline:
         detector: NearDuplicateDetector | None = None,
         on_near_duplicate: Callable[[NearDuplicateChunk], None] | None = None,
         should_stop: Callable[[], bool] | None = None,
+        normalize_chunk: Callable[[str], str] = normalize_chunk,
     ) -> None:
         self._model_index = model_index
         self._splitters = splitters
@@ -47,6 +49,7 @@ class IngestionPipeline:
         self._detector = detector
         self._on_near_duplicate = on_near_duplicate
         self._should_stop = should_stop
+        self._normalize_chunk = normalize_chunk
 
     def process_documents(self, documents: Iterable[Document]) -> int:
         """Process each document, one at a time, in the order that the iterable gives them.
@@ -127,7 +130,10 @@ class IngestionPipeline:
         )
 
     def _unique_chunks(self, document: Document) -> dict[str, _Chunk]:
-        """Chunk a document with the splitter for the extension of its ID, and keep the first chunk of each digest.
+        """Chunk a document with the splitter for the extension of its ID, normalize each chunk, and keep the first
+        chunk of each digest.
+
+        A chunk whose normalized text is empty is skipped. The chunk numbers still count it.
 
         Args:
             document: The document.
@@ -137,7 +143,11 @@ class IngestionPipeline:
         """
         splitter = self._splitters.get(PurePath(document.document_id).suffix)
         chunks: dict[str, _Chunk] = {}
-        for number, text in enumerate(splitter.split_text(document.text), start=1):
+        for number, chunk_text in enumerate(splitter.split_text(document.text), start=1):
+            text = self._normalize_chunk(chunk_text)
+            if not text:
+                continue
+
             digest = hash_text(text)
             chunks.setdefault(digest, _Chunk(number=number, digest=digest, text=text))
 
