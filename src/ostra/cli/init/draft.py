@@ -3,8 +3,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from ostra.cli.init.prompter import Prompter
-from ostra.models.app_config import AppConfig, FileConfig
-from ostra.services.setup.ollama_check import OllamaStatus, check_ollama
+from ostra.config.app_config import AppConfig, FileConfig
+from ostra.embedding.providers.ollama_check import OllamaStatus, check_ollama
 
 MODEL_CHANGE = "model"
 """The name of the embedding model setting in the list of index changes. A new model needs a new index."""

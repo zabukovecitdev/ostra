@@ -1,11 +1,11 @@
-from ostra.cli import configure_logging
 from ostra.cli.commands import apply_database_override
+from ostra.cli.logging_setup import configure_logging
 from ostra.cli.parser import build_parser
-from ostra.errors.model_not_indexed_error import ModelNotIndexedError
-from ostra.errors.ollama_model_missing_error import OllamaModelMissingError
-from ostra.errors.ollama_unavailable_error import OllamaUnavailableError
-from ostra.repositories.config_repository import load_config
-from ostra.services.index_session import open_index
+from ostra.config.config_repository import load_config
+from ostra.embedding.providers.ollama_model_missing_error import OllamaModelMissingError
+from ostra.embedding.providers.ollama_unavailable_error import OllamaUnavailableError
+from ostra.index.model_not_indexed_error import ModelNotIndexedError
+from ostra.index_session import open_index
 
 
 def main(argv: list[str] | None = None) -> None:
