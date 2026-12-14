@@ -45,6 +45,7 @@ def run_indexing(
     detector: NearDuplicateDetector | None = None,
     on_near_duplicate: Callable[[NearDuplicateChunk], None] | None = None,
     chunking_strategy: ChunkingStrategy = ChunkingStrategy.WORDS,
+    should_stop: Callable[[], bool] | None = None,
 ) -> int:
     """Read the documents of every source and embed and store their chunks.
 
@@ -60,6 +61,7 @@ def run_indexing(
         detector: The near-duplicate detector, loaded with the stored chunks. None turns the detection off.
         on_near_duplicate: Callback that receives each new chunk that is skipped as a near-duplicate.
         chunking_strategy: How a file that is not Markdown is split into chunks.
+        should_stop: Asked before each document. When it returns True, no further document is processed.
 
     Returns:
         The number of documents that were processed.
@@ -75,6 +77,7 @@ def run_indexing(
         detector=detector,
         on_near_duplicate=on_near_duplicate,
         chunking_strategy=chunking_strategy,
+        should_stop=should_stop,
     )
     return sum(run_ingestion(source, pipeline) for source in sources)
 
@@ -90,6 +93,7 @@ def build_pipeline(
     detector: NearDuplicateDetector | None = None,
     on_near_duplicate: Callable[[NearDuplicateChunk], None] | None = None,
     chunking_strategy: ChunkingStrategy = ChunkingStrategy.WORDS,
+    should_stop: Callable[[], bool] | None = None,
 ) -> IngestionPipeline:
     """Build the pipeline that chunks, embeds and stores documents.
 
@@ -104,6 +108,7 @@ def build_pipeline(
         detector: The near-duplicate detector, loaded with the stored chunks. None turns the detection off.
         on_near_duplicate: Callback that receives each new chunk that is skipped as a near-duplicate.
         chunking_strategy: How a file that is not Markdown is split into chunks.
+        should_stop: Asked before each document. When it returns True, no further document is processed.
 
     Returns:
         The ingestion pipeline.
@@ -122,4 +127,5 @@ def build_pipeline(
         on_document_started=on_document_started,
         detector=detector,
         on_near_duplicate=on_near_duplicate,
+        should_stop=should_stop,
     )
