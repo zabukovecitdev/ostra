@@ -24,6 +24,7 @@ from ostra.config.constants import NO_DIRECTORIES_MESSAGE
 from ostra.embedding.embedding_model import EmbeddingModel
 from ostra.embedding.embedding_model_registry import MXBAI_EMBED_LARGE
 from ostra.embedding.providers.embedding_provider import EmbeddingProvider
+from ostra.embedding.providers.model_download_error import ModelDownloadError
 from ostra.embedding.providers.ollama_model_missing_error import OllamaModelMissingError
 from ostra.embedding.providers.ollama_unavailable_error import OllamaUnavailableError
 from ostra.index.chunk_match import ChunkMatch
@@ -58,6 +59,14 @@ class UnavailableOllamaProvider(EmbeddingProvider):
     def _embed(self, text: str) -> list[float]:
         """Raise the error of a server that cannot be reached."""
         raise OllamaUnavailableError("http://127.0.0.1:9", self._spec.model_id)
+
+
+class UndownloadableFastEmbedProvider(EmbeddingProvider):
+    """Fail like a FastEmbed provider whose model files cannot be downloaded."""
+
+    def _embed(self, text: str) -> list[float]:
+        """Raise the error of a model download without internet access."""
+        raise ModelDownloadError(self._spec.model_id, Path("/cache"), "Could not load model from any source.")
 
 
 class MissingModelOllamaProvider(EmbeddingProvider):
@@ -885,6 +894,28 @@ def test_main__index_ollama_unavailable__exits_with_message_naming_the_address(
 
     with pytest.raises(SystemExit, match="Ollama is not available at http://127.0.0.1:9"):
         main.main(["index", "--all"])
+
+
+def test_main__index_model_download_fails__exits_with_message_instead_of_traceback(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """End the indexing with a message that names the model and Hugging Face when the model cannot be downloaded."""
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    (notes / "a.txt").write_text("alpha beta\n")
+    monkeypatch.setattr(
+        main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[notes])
+    )
+    spec = MXBAI_EMBED_LARGE
+    model = EmbeddingModel(spec=spec, provider=UndownloadableFastEmbedProvider(spec), tokenizer=WordTokenizer())
+    monkeypatch.setattr(index_session, "build_embedding_model", lambda config, model_id=None: model)
+
+    with pytest.raises(SystemExit) as raised:
+        main.main(["index", "--all"])
+
+    message = str(raised.value.code)
+    assert message.startswith("Error: The embedding model mxbai-embed-large could not be loaded:")
+    assert "huggingface.co" in message
 
 
 def test_main__search_ollama_model_missing__exits_with_pull_command(

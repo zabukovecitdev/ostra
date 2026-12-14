@@ -1,5 +1,6 @@
 from collections.abc import Iterable, Iterator
 from pathlib import Path
+from typing import Never
 
 import numpy as np
 import pytest
@@ -9,6 +10,7 @@ from ostra.embedding.embedding_provider_name import EmbeddingProviderName
 from ostra.embedding.providers import fastembed_embedding_provider
 from ostra.embedding.providers.embedding_provider import EmbeddingProvider
 from ostra.embedding.providers.fastembed_embedding_provider import FastEmbedEmbeddingProvider
+from ostra.embedding.providers.model_download_error import ModelDownloadError
 from ostra.embedding.vector import Vector
 
 SPEC = make_spec(
@@ -125,3 +127,28 @@ def test_embed_document__wrong_vector_size__raises_value_error(
 
     with pytest.raises(ValueError, match="wrong size"):
         FastEmbedEmbeddingProvider(SPEC, tmp_path).embed_document("text")
+
+
+def test_embed_document__model_cannot_be_downloaded__raises_model_download_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Turn the FastEmbed download failure into an error that names the model, the cache folder and the fix."""
+
+    def fail_to_load(model_name: str, cache_dir: str) -> Never:
+        raise ValueError(f"Could not load model {model_name} from any source.")
+
+    monkeypatch.setattr(fastembed_embedding_provider, "load_text_embedding", fail_to_load)
+
+    with pytest.raises(ModelDownloadError) as raised:
+        FastEmbedEmbeddingProvider(SPEC, tmp_path).embed_document("text")
+
+    message = str(raised.value)
+    assert "test-model could not be loaded: Could not load model owner/test-model from any source." in message
+    assert str(tmp_path) in message
+    assert "huggingface.co" in message
+    assert isinstance(raised.value.__cause__, ValueError)
+
+
+def test_model_download_error__is_a_connection_error(tmp_path: Path) -> None:
+    """Be a ConnectionError, so that ostra config reports it like a lost connection."""
+    assert isinstance(ModelDownloadError("test-model", tmp_path, "offline."), ConnectionError)
