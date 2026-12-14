@@ -5,14 +5,14 @@ from pathlib import Path
 import pytest
 
 from ostra.cli import commands
-from ostra.enums.embedding_provider_name import EmbeddingProviderName
-from ostra.models.embedding_model_registry import MXBAI_EMBED_LARGE
-from ostra.models.embedding_model_spec import EmbeddingModelSpec
-from ostra.providers.embeddings.embedding_provider import EmbeddingProvider
-from ostra.providers.tokenizers.tokenizer import Tokenizer
-from ostra.repositories.sqlite.sqlite_chunk_store import SqliteChunkStore
-from ostra.repositories.sqlite.sqlite_model_index import SqliteModelIndex
-from ostra.services.embedding.embedding_model import EmbeddingModel
+from ostra.embedding.embedding_model import EmbeddingModel
+from ostra.embedding.embedding_model_registry import MXBAI_EMBED_LARGE
+from ostra.embedding.embedding_model_spec import EmbeddingModelSpec
+from ostra.embedding.embedding_provider_name import EmbeddingProviderName
+from ostra.embedding.providers.embedding_provider import EmbeddingProvider
+from ostra.embedding.tokenizers.tokenizer import Tokenizer
+from ostra.index.sqlite.sqlite_chunk_store import SqliteChunkStore
+from ostra.index.sqlite.sqlite_model_index import SqliteModelIndex
 
 
 @pytest.fixture(autouse=True)

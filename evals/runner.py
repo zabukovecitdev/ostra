@@ -33,16 +33,16 @@ from evals.code_version import CodeVersion, code_version, describe
 from evals.dataset import DATA_DIRECTORY, TASKS_FILE, Task, dataset_fingerprint, load_language, load_tasks
 from evals.download import ensure_dataset
 from evals.scoring import Summary, TaskResult, expected_rank, summarize, summarize_groups
-from ostra.models.app_config import AppConfig
-from ostra.models.near_duplicate_chunk import NearDuplicateChunk
-from ostra.repositories.model_index import ModelIndex
-from ostra.repositories.sqlite.sqlite_chunk_store import SqliteChunkStore
-from ostra.services.chunk_search_service import ChunkSearchService
-from ostra.services.embedding.embedding_model import EmbeddingModel
-from ostra.services.embedding.embedding_model_factory import build_embedding_model
-from ostra.services.ingestion.indexing_service import build_detector, run_indexing
-from ostra.services.ingestion.source_factory import build_sources
-from ostra.services.setup.ollama_check import require_ollama_model
+from ostra.config.app_config import AppConfig
+from ostra.documents.source_factory import build_sources
+from ostra.embedding.embedding_model import EmbeddingModel
+from ostra.embedding.embedding_model_factory import build_embedding_model
+from ostra.embedding.providers.ollama_check import require_ollama_model
+from ostra.index.model_index import ModelIndex
+from ostra.index.sqlite.sqlite_chunk_store import SqliteChunkStore
+from ostra.indexing.indexing_service import build_detector, run_indexing
+from ostra.indexing.near_duplicate_chunk import NearDuplicateChunk
+from ostra.search.chunk_search_service import ChunkSearchService
 
 EVALS_DIRECTORY = Path(__file__).parent
 """The folder of the evals."""

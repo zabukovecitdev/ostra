@@ -233,26 +233,26 @@ make help             # list every target
 
 ```
 src/ostra/
-├── cli/                   command line: parser, command handlers, search output and result browser, indexing progress
+├── cli/                   command line: parser, command handlers, search output and result browser, indexing progress, logging
 │   └── init/              ostra init: the setup steps, and the Prompter with its questionary implementation
-├── services/
-│   ├── ingestion/         pipeline, runner, splitters, near-duplicate detector, source factory, run_indexing
-│   ├── embedding/         EmbeddingModel bundle, provider registry and model factory
-│   ├── setup/             Ollama server check for ostra init
-│   └── ...                search service, index session
-├── providers/             adapters to outside systems
-│   ├── sources/           DocumentSource (abstract) and the file system source
-│   ├── embeddings/        EmbeddingProvider (abstract, applies query and document prefixes), the FastEmbed and Ollama providers
-│   └── tokenizers/        Tokenizer (abstract) and the tokenizer-file implementation
-├── repositories/          storage: the config file, the index interfaces, and SqliteChunkStore with one SqliteModelIndex for each model
-│   └── sqlite/            SQLite + sqlite-vec, versioned migrations, one index for each model
-├── models/                data types and the model registry (one spec for each model)
-└── enums/, errors/, utils/, constants.py
+├── config/                settings: AppConfig, OllamaSettings, the config file and the constants
+├── documents/             Document types, DocumentSource (abstract), the file system source, file readers and the source factory
+├── splitting/             Splitter (abstract), the splitters, the splitter registry and factory, ChunkingStrategy
+├── embedding/             EmbeddingModel bundle, model factory, model registry (one spec for each model), Vector
+│   ├── providers/         EmbeddingProvider (abstract, applies query and document prefixes), FastEmbed and Ollama, the Ollama check
+│   └── tokenizers/        Tokenizer (abstract), the tokenizer-file implementation and the tokenizer files
+├── indexing/              run_indexing, pipeline, runner, near-duplicate detector, cleanup of removed files
+├── index/                 the index interfaces, ChunkMatch, index statistics and errors
+│   └── sqlite/            SQLite + sqlite-vec: SqliteChunkStore with one SqliteModelIndex for each model, versioned migrations
+├── search/                chunk search service
+├── status/                ostra status
+├── utils/                 hashing, owner-only files
+└── index_session.py       builds the embedding model and opens its index at startup
 ```
 
 A source reads documents in its own thread and puts them in a bounded queue. The pipeline takes them from the queue, and it does not know where they come from. A new source, such as notes or email, is one new `DocumentSource` class. The document ID is the key of the stored chunks. The file system source uses the file path.
 
-The services depend on abstract classes (`DocumentSource`, `EmbeddingProvider`, `ChunkSearchIndex`, `ChunkWriteIndex`, `ChunkSignatureIndex`), not on SQLite or Ollama. A new embedding provider is one name in `EmbeddingProviderName` and one builder in `PROVIDER_BUILDERS` of `services/embedding/embedding_model_factory.py`. A new embedding model is one `EmbeddingModelSpec` in `models/embedding_model_registry.py`, which names its provider, plus its `tokenizer.json` file under `providers/tokenizers/data/`.
+The services depend on abstract classes (`DocumentSource`, `EmbeddingProvider`, `ChunkSearchIndex`, `ChunkWriteIndex`, `ChunkSignatureIndex`), not on SQLite or Ollama. A new embedding provider is one name in `EmbeddingProviderName` and one builder in `PROVIDER_BUILDERS` of `embedding/embedding_model_factory.py`. A new embedding model is one `EmbeddingModelSpec` in `embedding/embedding_model_registry.py`, which names its provider, plus its `tokenizer.json` file under `embedding/tokenizers/data/`.
 
 Why ostra is built this way, and what each choice costs, is in [DESIGN.md](DESIGN.md).
 
@@ -313,4 +313,4 @@ More detail is in [reports/embedding-timing.md](reports/embedding-timing.md).
 
 ostra is released under the [MIT License](LICENSE).
 
-The `potion-multilingual-128M` tokenizer file is MIT licensed by Minish Lab; see its [SOURCE.md](src/ostra/providers/tokenizers/data/potion-multilingual-128M/SOURCE.md). The `mxbai-embed-large-v1` tokenizer file has its own license. See [src/ostra/providers/tokenizers/data/mxbai-embed-large-v1/LICENSE.txt](src/ostra/providers/tokenizers/data/mxbai-embed-large-v1/LICENSE.txt).
+The `potion-multilingual-128M` tokenizer file is MIT licensed by Minish Lab; see its [SOURCE.md](src/ostra/embedding/tokenizers/data/potion-multilingual-128M/SOURCE.md). The `mxbai-embed-large-v1` tokenizer file has its own license. See [src/ostra/embedding/tokenizers/data/mxbai-embed-large-v1/LICENSE.txt](src/ostra/embedding/tokenizers/data/mxbai-embed-large-v1/LICENSE.txt).

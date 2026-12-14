@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 
-from ostra.constants import OWNER_ONLY_DIRECTORY_MODE, OWNER_ONLY_FILE_MODE
+from ostra.config.constants import OWNER_ONLY_DIRECTORY_MODE, OWNER_ONLY_FILE_MODE
 
 
 def open_owner_only_file(path: Path, truncate: bool = False) -> int:
