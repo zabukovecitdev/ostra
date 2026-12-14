@@ -13,6 +13,11 @@ from ostra.embedding.providers.ollama_unavailable_error import OllamaUnavailable
 
 CONNECT_TIMEOUT_SECONDS = 5.0
 """Seconds that the setup waits for the Ollama server to answer."""
+LIST_TIMEOUT_SECONDS = 1.0
+"""Seconds that the model list of the setup waits, so that a user without an Ollama server does not wait to see it."""
+UNREACHABLE_ERRORS = (ConnectionError, httpx.HTTPError, ResponseError, ValueError)
+"""The errors of a server that does not answer, or whose answer is not an Ollama model list (a server that is not
+Ollama)."""
 
 
 @dataclass(frozen=True)
@@ -42,11 +47,10 @@ def check_ollama(base_url: str, provider_model: str) -> OllamaStatus:
         not Ollama, whose answer is not an Ollama model list, counts as not answering.
     """
     try:
-        response = Client(host=base_url, timeout=CONNECT_TIMEOUT_SECONDS).list()
-    except (ConnectionError, httpx.HTTPError, ResponseError, ValueError) as error:
+        names = _fetch_model_names(base_url, CONNECT_TIMEOUT_SECONDS)
+    except UNREACHABLE_ERRORS as error:
         return OllamaStatus(reachable=False, error=str(error))
 
-    names = {_with_tag(model.model) for model in response.models if model.model}
     return OllamaStatus(reachable=True, model_present=_with_tag(provider_model) in names)
 
 
@@ -71,6 +75,28 @@ def require_ollama_model(config: AppConfig) -> None:
 
     if not status.model_present:
         raise OllamaModelMissingError(address, spec.model_id, pull_command(spec.provider_model))
+
+
+def list_ollama_models(base_url: str, timeout: float = LIST_TIMEOUT_SECONDS) -> set[str] | None:
+    """List the models that an Ollama server has, with their tags.
+
+    Args:
+        base_url: The address of the server, for example http://localhost:11434.
+        timeout: The seconds to wait for the server before it counts as unreachable.
+
+    Returns:
+        The names with tags, such as bge-m3:latest. None when the server does not answer.
+    """
+    try:
+        return _fetch_model_names(base_url, timeout)
+    except UNREACHABLE_ERRORS:
+        return None
+
+
+def _fetch_model_names(base_url: str, timeout: float) -> set[str]:
+    """Ask the server for its model list and return the names with tags. The client errors pass through."""
+    response = Client(host=base_url, timeout=timeout).list()
+    return {_with_tag(model.model) for model in response.models if model.model}
 
 
 def _with_tag(name: str) -> str:

@@ -9,11 +9,12 @@ from typing import Never
 import pytest
 from conftest import WordTokenizer, make_fake_model
 from pdf_factory import make_pdf
+from test_config_wizard import CANCEL, KEEP, ScriptedPrompter
 
 from ostra import index_session
 from ostra.cli import commands, main
-from ostra.cli.init.prompter import SetupCancelled
-from ostra.cli.init.wizard import SetupResult
+from ostra.cli.config.prompter import SetupCancelled
+from ostra.cli.config.wizard import SetupResult
 from ostra.cli.logging_setup import CurrentStderrHandler
 from ostra.cli.parser import build_parser
 from ostra.cli.progress import ProgressReporter
@@ -30,6 +31,9 @@ from ostra.indexing.processed_document import ProcessedDocument
 
 NOTE = " ".join(f"word{number}" for number in range(200))
 """A note of 200 distinct words, long enough for the near-duplicate check."""
+
+KEPT_CHUNKS = "Chunks embedded so far are kept; run ostra config again to save the settings and continue."
+"""The sentence that ostra config prints when indexing a model change stopped before the settings were saved."""
 
 
 class AnswerPrompter:
@@ -495,7 +499,7 @@ def test_main__no_recursive_flag__overrides_config(monkeypatch: pytest.MonkeyPat
     assert build_parser().parse_args(["index"]).recursive is None
 
 
-def test_main__init__runs_setup_without_opening_the_index(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_main__config__runs_setup_without_opening_the_index(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Run the setup and skip load_config and the index, which the setup does not need."""
     setup_calls = []
 
@@ -507,26 +511,45 @@ def test_main__init__runs_setup_without_opening_the_index(monkeypatch: pytest.Mo
     monkeypatch.setattr(
         commands,
         "run_setup",
-        lambda prompter, path, directories: setup_calls.append(path) or SetupResult(AppConfig(), ()),
+        lambda prompter, path, **kwargs: (
+            setup_calls.append(path)
+            or SetupResult(AppConfig(), (), "potion-multilingual-128m", index_now=False, had_config_file=False)
+        ),
     )
 
-    main.main(["init", "--defaults"])
+    main.main(["config", "--defaults"])
 
     assert setup_calls == [tmp_path / "config.json"]
 
 
-def test_main__init_without_terminal__exits_with_hint(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_main__config_without_terminal__exits_with_hint(monkeypatch: pytest.MonkeyPatch) -> None:
     """Stop with a hint when the input is not a terminal and --defaults is not given."""
     monkeypatch.setattr(commands.sys.stdin, "isatty", lambda: False)
 
-    with pytest.raises(SystemExit, match="ostra init --defaults"):
-        main.main(["init"])
+    with pytest.raises(SystemExit, match="ostra config --defaults"):
+        main.main(["config"])
 
 
-def test_main__init_defaults__writes_config_and_does_not_index(
+def test_main__config_defaults__writes_config_and_does_not_index(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     """Write the config file with the given folder, index nothing and remind the user to run ostra index."""
+    config_path = tmp_path / "config.json"
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    monkeypatch.setattr(commands, "default_config_path", lambda: config_path)
+    monkeypatch.setattr(commands, "open_index", lambda *args, **kwargs: pytest.fail("must not index"))
+
+    main.main(["config", "--defaults", "--directory", str(notes)])
+
+    assert json.loads(config_path.read_text())["directories"] == [str(notes)]
+    assert "Run ostra index to apply the changes (folders)." in capsys.readouterr().out
+
+
+def test_main__init_alias__runs_config(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Run the same setup for the old init name as for config, with the same output."""
     config_path = tmp_path / "config.json"
     notes = tmp_path / "notes"
     notes.mkdir()
@@ -539,26 +562,27 @@ def test_main__init_defaults__writes_config_and_does_not_index(
     assert "Run ostra index to apply the changes (folders)." in capsys.readouterr().out
 
 
-def test_main__init_ctrl_c_at_index_question__returns_quietly(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Return without a traceback when the user presses Ctrl-C after the settings are saved."""
-    _run_init_with_folder(monkeypatch, tmp_path, answer=None)
+def test_main__config_ctrl_c_in_menu__saves_nothing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Return without a traceback and save nothing when the user presses Ctrl-C in the menu."""
+    _run_config(monkeypatch, tmp_path, [CANCEL])
 
+    assert _saved_model(tmp_path) == "bge-m3"
     assert not (tmp_path / "file.db").exists()
 
 
-def test_main__init_index_now__uses_environment_like_ostra_index(
+def test_main__config_index_now_uses_environment_like_ostra_index(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Index into the database of OSTRA_DATABASE_PATH, as ostra index and ostra search do."""
     monkeypatch.setenv("OSTRA_DATABASE_PATH", str(tmp_path / "env.db"))
 
-    _run_init_with_folder(monkeypatch, tmp_path, answer=True)
+    _run_config(monkeypatch, tmp_path, _add_folder_answers(tmp_path, "index_now"))
 
     assert [path.name for path in tmp_path.glob("env-*.db")] == ["env-mxbai-embed-large.db"]
     assert list(tmp_path.glob("file*.db")) == []
 
 
-def test_main__init_index_now_server_down__prints_message(
+def test_main__config_index_now_server_down__prints_message(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     """Print a short message instead of a traceback when the embedding server cannot be reached."""
@@ -568,58 +592,199 @@ def test_main__init_index_now_server_down__prints_message(
 
     monkeypatch.setattr(commands, "run_indexing", refuse)
 
-    _run_init_with_folder(monkeypatch, tmp_path, answer=True)
+    _run_config(monkeypatch, tmp_path, _add_folder_answers(tmp_path, "index_now"))
 
     assert "Indexing stopped: Failed to connect to Ollama." in capsys.readouterr().out
 
 
-def test_main__init_defaults_invalid_config__exits_with_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_main__config_model_change_index_now__indexes_before_saving(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Index with the new model while the config file still holds the old one, then save the new model."""
+    models_seen_while_indexing: list[str] = []
+    monkeypatch.setattr(
+        commands,
+        "run_indexing",
+        lambda **kwargs: models_seen_while_indexing.append(_saved_model(tmp_path)),
+    )
+
+    _run_config(monkeypatch, tmp_path, ["model", "potion-multilingual-128m", "save", "index_now"])
+
+    assert models_seen_while_indexing == ["bge-m3"]
+    assert _saved_model(tmp_path) == "potion-multilingual-128m"
+
+
+def test_main__config_model_change_index_fails__keeps_old_model(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Keep the old model in the config file when indexing with the new model fails."""
+
+    def refuse(**kwargs: object) -> Never:
+        raise ConnectionError("Failed to connect to Ollama.")
+
+    monkeypatch.setattr(commands, "run_indexing", refuse)
+
+    _run_config(monkeypatch, tmp_path, ["model", "potion-multilingual-128m", "save", "index_now"])
+
+    output = capsys.readouterr().out
+    assert _saved_model(tmp_path) == "bge-m3"
+    assert "Indexing stopped: Failed to connect to Ollama." in output
+    assert f"The settings were not saved, so ostra still uses bge-m3. {KEPT_CHUNKS}" in output
+
+
+def test_main__config_model_change_ctrl_c_while_indexing__keeps_old_model(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Keep the old model in the config file when the user presses Ctrl-C while indexing with the new model."""
+
+    def interrupt(**kwargs: object) -> Never:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(commands, "run_indexing", interrupt)
+
+    _run_config(monkeypatch, tmp_path, ["model", "potion-multilingual-128m", "save", "index_now"])
+
+    output = capsys.readouterr().out
+    assert _saved_model(tmp_path) == "bge-m3"
+    assert "Indexing stopped.\n" in output
+    assert "The settings were not saved, so ostra still uses bge-m3." in output
+
+
+def test_main__config_model_change_index_now_uses_environment_database(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Index a model change into the database of OSTRA_DATABASE_PATH, and save the file's database path."""
+    monkeypatch.setenv("OSTRA_DATABASE_PATH", str(tmp_path / "env.db"))
+    monkeypatch.setattr(commands, "run_indexing", lambda **kwargs: 0)
+    opened: list[Path] = []
+    real_open_index = commands.open_index
+
+    def record_open(config: AppConfig, **kwargs: object) -> object:
+        opened.append(config.database_path)
+        return real_open_index(config, **kwargs)
+
+    monkeypatch.setattr(commands, "open_index", record_open)
+
+    _run_config(monkeypatch, tmp_path, ["model", "potion-multilingual-128m", "save", "index_now"])
+
+    assert opened == [tmp_path / "env.db"]
+    assert json.loads((tmp_path / "config.json").read_text())["database_path"] == str(tmp_path / "file.db")
+
+
+def test_main__config_without_model_change_ctrl_c_while_indexing__says_settings_are_saved(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Keep the saved settings and print how to continue when Ctrl-C stops indexing a change that is not a model."""
+
+    def interrupt(**kwargs: object) -> Never:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(commands, "run_indexing", interrupt)
+
+    _run_config(monkeypatch, tmp_path, _add_folder_answers(tmp_path, "index_now"))
+
+    assert "Indexing stopped. The settings are saved; run ostra index to continue.\n" in capsys.readouterr().out
+    assert json.loads((tmp_path / "config.json").read_text())["directories"][-1] == str(tmp_path / "more")
+
+
+def test_index_then_save__first_run_index_fails__says_nothing_was_saved_and_no_model_used(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Do not name a previous model on a first run, because no config file existed before."""
+
+    def refuse(**kwargs: object) -> Never:
+        raise ConnectionError("Failed to connect to Ollama.")
+
+    monkeypatch.setattr(commands, "run_indexing", refuse)
+    config_path = tmp_path / "config.json"
+
+    commands._index_then_save(_first_run_result(tmp_path), config_path)
+
+    output = capsys.readouterr().out
+    assert "Indexing stopped: Failed to connect to Ollama." in output
+    assert f"The settings were not saved. {KEPT_CHUNKS}" in output
+    assert output.count("Indexing stopped") == 1
+    assert "still uses" not in output
+    assert not config_path.exists()
+
+
+def test_index_then_save__first_run_ctrl_c_while_indexing__prints_one_stop_message(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Print the first-run message alone when the user presses Ctrl-C, without a second stop line."""
+
+    def interrupt(**kwargs: object) -> Never:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(commands, "run_indexing", interrupt)
+    config_path = tmp_path / "config.json"
+
+    commands._index_then_save(_first_run_result(tmp_path), config_path)
+
+    assert capsys.readouterr().out == f"Indexing stopped.\nThe settings were not saved. {KEPT_CHUNKS}\n"
+    assert not config_path.exists()
+
+
+def test_main__config_defaults_invalid_config__exits_with_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     """Exit with an error status when --defaults cannot read the existing config file."""
     config_path = tmp_path / "config.json"
     config_path.write_text("not json")
     monkeypatch.setattr(commands, "default_config_path", lambda: config_path)
 
     with pytest.raises(SystemExit) as raised:
-        main.main(["init", "--defaults"])
+        main.main(["config", "--defaults"])
 
     assert raised.value.code == 1
     assert config_path.read_text() == "not json"
 
 
-def test_main__init_nothing_changed__asks_no_index_question(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Ask nothing and index nothing when no change needs indexing."""
-    prompter = _run_init_with_folder(monkeypatch, tmp_path, answer=True, changes=())
+def test_main__config_nothing_changed__asks_no_index_question(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Ask nothing about indexing and index nothing when no setting changed."""
+    prompter = _run_config(monkeypatch, tmp_path, ["save", "save"])
 
-    assert prompter.questions == []
+    assert prompter.finished()
+    assert "What now?" not in prompter.questions
     assert not (tmp_path / "file.db").exists()
 
 
-def test_main__init_index_declined__prints_reminder(
+def test_main__config_index_later__prints_reminder(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    """Remind the user to run ostra index, and warn that the new model finds nothing until then."""
-    _run_init_with_folder(monkeypatch, tmp_path, answer=False, changes=("model", "chunk size"))
+    """Save a model change, remind the user to run ostra index, and warn that the new model finds nothing yet."""
+    _run_config(monkeypatch, tmp_path, ["model", "potion-multilingual-128m", "save", "index_later"])
 
     output = capsys.readouterr().out
-    assert "Run ostra index to apply the changes (model, chunk size)." in output
+    assert _saved_model(tmp_path) == "potion-multilingual-128m"
+    assert "Run ostra index to apply the changes (model)." in output
     assert "Searches with the new model find nothing until then." in output
     assert not (tmp_path / "file.db").exists()
 
 
-def test_main__init_invalid_environment_value__prints_message(
+def test_main__config_invalid_environment_value__prints_message(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     """Print a short message instead of a traceback when an OSTRA_ variable is not valid."""
     monkeypatch.setenv("OSTRA_CHUNK_SIZE_TOKENS", "abc")
 
-    _run_init_with_folder(monkeypatch, tmp_path, answer=True)
+    _run_config(monkeypatch, tmp_path, ["database", False, str(tmp_path / "new.db"), "save", "index_now"])
 
     output = capsys.readouterr().out
     assert "Indexing stopped:" in output
     assert "Fix the problem, then run ostra index." in output
 
 
-def test_main__init_missing_directory__exits_with_status_2_and_saves_nothing(
+def test_main__config_setting_argument__is_optional_and_checked() -> None:
+    """Accept one of the four settings as the shortcut of ostra config, and nothing else."""
+    assert build_parser().parse_args(["config", "chunks"]).setting == "chunks"
+    assert build_parser().parse_args(["config"]).setting is None
+
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(["config", "nonsense"])
+
+
+def test_main__config_missing_directory__exits_with_status_2_and_saves_nothing(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     """Stop before any question when a --directory path is not a folder."""
@@ -627,7 +792,7 @@ def test_main__init_missing_directory__exits_with_status_2_and_saves_nothing(
     monkeypatch.setattr(commands, "default_config_path", lambda: config_path)
 
     with pytest.raises(SystemExit) as raised:
-        main.main(["init", "--defaults", "--directory", str(tmp_path / "typo")])
+        main.main(["config", "--defaults", "--directory", str(tmp_path / "typo")])
 
     assert raised.value.code == 2
     assert "typo" in capsys.readouterr().err
@@ -825,6 +990,54 @@ def test_main__sigterm_during_index__stops_after_the_file_and_removes_nothing(
         }
 
 
+def _run_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, answers: list[object]) -> ScriptedPrompter:
+    """Run ostra config on a config file with one folder and the bge-m3 model, and answer its questions."""
+    notes = tmp_path / "notes"
+    notes.mkdir(exist_ok=True)
+    (notes / "a.txt").write_text("alpha beta\n")
+    (tmp_path / "config.json").write_text(
+        json.dumps(
+            {
+                "directories": [str(notes)],
+                "embedding_model": "bge-m3",
+                "database_path": str(tmp_path / "file.db"),
+            }
+        )
+    )
+    monkeypatch.setattr(commands.sys.stdin, "isatty", lambda: True)
+    prompter = ScriptedPrompter(answers)
+    monkeypatch.setattr(commands, "questionary_prompter", lambda: prompter)
+    monkeypatch.setattr(commands, "default_config_path", lambda: tmp_path / "config.json")
+    main.main(["config"])
+    return prompter
+
+
+def _add_folder_answers(tmp_path: Path, save_choice: str) -> list[object]:
+    """Answer the menu by adding one folder, and the save step with the given choice."""
+    more = tmp_path / "more"
+    more.mkdir(exist_ok=True)
+    return ["folders", KEEP, str(more), "", KEEP, "save", save_choice]
+
+
+def _saved_model(tmp_path: Path) -> str:
+    """Return the embedding model that the config file holds."""
+    return json.loads((tmp_path / "config.json").read_text())["embedding_model"]
+
+
+def _first_run_result(tmp_path: Path, index_now: bool = True) -> SetupResult:
+    """Return the answers of a first setup that changes the model and chooses to index now."""
+    notes = tmp_path / "notes"
+    notes.mkdir(exist_ok=True)
+    config = FileConfig(directories=[notes], embedding_model="bge-m3")
+    return SetupResult(
+        config=config,
+        index_changes=("model",),
+        previous_model="potion-multilingual-128m",
+        index_now=index_now,
+        had_config_file=False,
+    )
+
+
 def _index_text(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> Path:
     """Index one text file into a SQLite database and return the path of the file."""
     notes = tmp_path / "notes"
@@ -837,28 +1050,6 @@ def _index_text(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> P
     monkeypatch.chdir(notes)
     main.main(["index"])
     return file_path
-
-
-def _run_init_with_folder(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, answer: bool | None, changes: tuple[str, ...] = ("folders",)
-) -> AnswerPrompter:
-    """Run ostra init with a setup that saves one folder and reports the changes, and answer the index question."""
-    config_path = tmp_path / "config.json"
-    notes = tmp_path / "notes"
-    notes.mkdir()
-    (notes / "a.txt").write_text("alpha beta\n")
-    config_path.write_text(json.dumps({"directories": [str(notes)], "database_path": str(tmp_path / "file.db")}))
-    monkeypatch.setattr(commands.sys.stdin, "isatty", lambda: True)
-    prompter = AnswerPrompter(answer)
-    monkeypatch.setattr(commands, "questionary_prompter", lambda: prompter)
-    monkeypatch.setattr(commands, "default_config_path", lambda: config_path)
-    monkeypatch.setattr(
-        commands,
-        "run_setup",
-        lambda prompter, path, directories: SetupResult(FileConfig.model_validate_json(path.read_text()), changes),
-    )
-    main.main(["init"])
-    return prompter
 
 
 def _record_browse(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, list[ChunkMatch]]]:

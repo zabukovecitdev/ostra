@@ -6,14 +6,20 @@ from pathlib import Path
 import httpx
 from ollama import ResponseError
 
+from ostra.cli.config.prompter import DefaultsPrompter, Prompter
+from ostra.cli.config.wizard import SetupResult, run_setup
 from ostra.cli.graceful_stop import GracefulStop
-from ostra.cli.init.prompter import DefaultsPrompter, Prompter, SetupCancelled
-from ostra.cli.init.wizard import SetupResult, run_setup
 from ostra.cli.progress import ProgressReporter
 from ostra.cli.search_output import SearchOutputOptions, print_search_results
 from ostra.cli.status_output import print_status
 from ostra.config.app_config import AppConfig
-from ostra.config.config_repository import add_directory, default_config_path, load_config
+from ostra.config.config_repository import (
+    add_directory,
+    default_config_path,
+    load_config,
+    save_config,
+    with_environment,
+)
 from ostra.config.constants import NO_DIRECTORIES_MESSAGE, STOPPED_EARLY_MESSAGE
 from ostra.documents.document_source import DocumentSource
 from ostra.documents.selected_documents_source import SelectedDocumentsSource
@@ -25,6 +31,9 @@ from ostra.indexing.indexing_service import build_detector, run_indexing
 from ostra.indexing.near_duplicate_detector import NearDuplicateDetector
 from ostra.search.chunk_search_service import ChunkSearchService
 from ostra.status.status_service import collect_status
+
+_INDEX_ERRORS = (ConnectionError, httpx.HTTPError, ResponseError, ValueError, sqlite3.Error)
+"""The errors that stop an indexing run of ostra config with a message instead of a traceback."""
 
 
 def apply_database_override(config: AppConfig, database: Path | None) -> AppConfig:
@@ -66,35 +75,30 @@ def run_index(arguments: argparse.Namespace, config: AppConfig, session: IndexSe
     _index_with_progress(config, session, sources, reindex=arguments.reindex)
 
 
-def run_init(arguments: argparse.Namespace) -> None:
-    """Ask the setup questions, save the settings and index the folders when a change needs it.
+def run_config(arguments: argparse.Namespace) -> None:
+    """Ask the setup questions, save the settings and index the folders when the user asks for it.
 
     Args:
-        arguments: The parsed init arguments.
+        arguments: The parsed config arguments.
 
     Raises:
         SystemExit: When the questions cannot be asked, because the input is not a terminal; with status 2 when a
             --directory path is not a folder; with status 1 when --defaults cannot save the settings.
     """
     if not (arguments.defaults or sys.stdin.isatty()):
-        raise SystemExit("ostra init needs a terminal. Use ostra init --defaults, or edit the config file.")
+        raise SystemExit("ostra config needs a terminal. Use ostra config --defaults, or edit the config file.")
 
     given = arguments.directory or []
-    _require_folders(given, command="ostra init")
+    _require_folders(given, command="ostra config")
     prompter: Prompter = DefaultsPrompter() if arguments.defaults else questionary_prompter()
     config_path = default_config_path()
-    result = run_setup(prompter, config_path, directories=given)
-    if result is None and arguments.defaults:
-        raise SystemExit(1)
-
-    if result is None or not (result.index_changes and result.config.directories):
+    result = run_setup(prompter, config_path, directories=given, shortcut=arguments.setting)
+    if result is None:
+        if arguments.defaults:
+            raise SystemExit(1)
         return
 
-    if arguments.defaults or not _confirm_index(prompter):
-        _print_index_reminder(result)
-        return
-
-    _index_saved_settings(config_path)
+    _apply_result(result, config_path)
 
 
 def run_status(arguments: argparse.Namespace) -> None:
@@ -139,7 +143,7 @@ def questionary_prompter() -> Prompter:
     Returns:
         The questionary prompter.
     """
-    from ostra.cli.init.questionary_prompter import QuestionaryPrompter
+    from ostra.cli.config.questionary_prompter import QuestionaryPrompter
 
     return QuestionaryPrompter()
 
@@ -237,7 +241,7 @@ def _require_folders(folders: list[Path], command: str) -> None:
 
     Args:
         folders: The paths from the command line.
-        command: The command that names the error, for example ostra init.
+        command: The command that names the error, for example ostra config.
 
     Raises:
         SystemExit: With status 2, as for any other invalid option, naming the paths.
@@ -284,12 +288,20 @@ def _add_to_config(folder: Path) -> None:
         print(f"Added the folder to the config file: {folder}")
 
 
-def _confirm_index(prompter: Prompter) -> bool:
-    """Ask whether to index now. Ctrl-C counts as no, because the settings are already saved."""
-    try:
-        return prompter.confirm("Index now to apply the changes?", default=True)
-    except SetupCancelled:
-        return False
+def _apply_result(result: SetupResult, config_path: Path) -> None:
+    """Index now when the user chose to, or remind the user to run ostra index when a change needs it."""
+    if result.index_now:
+        _index_after_save(result, config_path)
+    elif result.index_changes and result.config.directories:
+        _print_index_reminder(result)
+
+
+def _index_after_save(result: SetupResult, config_path: Path) -> None:
+    """Index with the chosen settings. The settings of a model change are saved only after indexing."""
+    if result.model_changed:
+        _index_then_save(result, config_path)
+    else:
+        _index_saved_settings(config_path)
 
 
 def _print_index_reminder(result: SetupResult) -> None:
@@ -297,6 +309,49 @@ def _print_index_reminder(result: SetupResult) -> None:
     print(f"Run ostra index to apply the changes ({', '.join(result.index_changes)}).")
     if result.model_changed:
         print("Searches with the new model find nothing until then.")
+
+
+def _index_then_save(result: SetupResult, config_path: Path) -> None:
+    """Index with the new model, and save the settings only when indexing finished.
+
+    A failure or Ctrl-C keeps the old settings in the file, so that the old model still matches the index.
+
+    Args:
+        result: The answers of the setup, with the new settings.
+        config_path: The config file to write.
+    """
+    failure = _index_new_settings(result.config)
+    if failure is None:
+        save_config(result.config, config_path)
+        print(f"Settings saved to {config_path}.")
+        return
+
+    _print_not_saved(result, failure)
+
+
+def _print_not_saved(result: SetupResult, failure: BaseException) -> None:
+    """Say why indexing stopped, that the settings were not saved, and what the user can do next.
+
+    Without a config file, ostra used no settings before, so the message names no previous model.
+    """
+    keep = "Chunks embedded so far are kept; run ostra config again to save the settings and continue."
+    still_used = f", so ostra still uses {result.previous_model}" if result.had_config_file else ""
+    print(_stopped_text(failure))
+    print(f"The settings were not saved{still_used}. {keep}")
+
+
+def _index_new_settings(config: AppConfig) -> BaseException | None:
+    """Index with the settings that are not saved yet, with the OSTRA_ environment variables applied.
+
+    Returns:
+        The error or Ctrl-C that stopped the indexing, or None when indexing finished.
+    """
+    try:
+        settings = with_environment(config)
+    except ValueError as error:
+        return error
+
+    return _index_settings(settings)
 
 
 def _index_saved_settings(config_path: Path) -> None:
@@ -310,12 +365,49 @@ def _index_saved_settings(config_path: Path) -> None:
     """
     try:
         config = load_config(config_path)
+    except ValueError as error:
+        print(_failure_message(error))
+        return
+
+    failure = _index_settings(config)
+    if isinstance(failure, (KeyboardInterrupt, SystemExit)):
+        print("Indexing stopped. The settings are saved; run ostra index to continue.")
+    elif failure is not None:
+        print(_failure_message(failure))
+
+
+def _index_settings(config: AppConfig) -> BaseException | None:
+    """Index the configured folders with these settings. Both index paths use it.
+
+    A Ctrl-C or SIGTERM that stops the run after a file ends it with SystemExit, which counts as stopped here, so that
+    the setup can say what happened to the settings.
+
+    Returns:
+        The error, Ctrl-C or signal that stopped the indexing, or None when indexing finished.
+    """
+    try:
         with open_index(config, create=True) as session:
             _index_with_progress(config, session, build_sources(config))
-    except (ConnectionError, httpx.HTTPError, ResponseError) as error:
-        print(f"Indexing stopped: {error}\nCheck the Ollama server, then run ostra index.")
-    except (ValueError, sqlite3.Error) as error:
-        print(f"Indexing stopped: {error}\nFix the problem, then run ostra index.")
+    except (KeyboardInterrupt, SystemExit, *_INDEX_ERRORS) as error:
+        return error
+
+    return None
+
+
+def _stopped_text(failure: BaseException) -> str:
+    """Name the error that stopped the indexing, or say that the user stopped it."""
+    if isinstance(failure, (KeyboardInterrupt, SystemExit)):
+        return "Indexing stopped."
+
+    return f"Indexing stopped: {failure}"
+
+
+def _failure_message(error: BaseException) -> str:
+    """Say why indexing stopped and what the user can do about it."""
+    if isinstance(error, (ConnectionError, httpx.HTTPError, ResponseError)):
+        return f"Indexing stopped: {error}\nCheck the Ollama server, then run ostra index."
+
+    return f"Indexing stopped: {error}\nFix the problem, then run ostra index."
 
 
 def _remove_missing_documents(

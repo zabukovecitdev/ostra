@@ -80,7 +80,7 @@ def _where_model_runs(ollama: OllamaConnection) -> str:
 def _folder_lines(status: AppStatus) -> list[str]:
     """Write the number of folders, the subfolder setting and each folder, marking the missing ones."""
     if not status.folders:
-        return [_line("Folders", "none configured. Add folders with ostra init.")]
+        return [_line("Folders", "none configured. Add folders with ostra config.")]
 
     subfolders = "subfolders included" if status.recursive else "top level only"
     count = len(status.folders)

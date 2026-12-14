@@ -50,6 +50,30 @@ def indexed_model_ids(database_path: Path) -> list[str]:
     return indexed
 
 
+def indexed_file_counts(database_path: Path) -> dict[str, int]:
+    """Count the files that the database of each model holds, without changing the databases.
+
+    A database that cannot be read is left out, so that a broken file does not stop the setup that shows the counts.
+
+    Args:
+        database_path: The configured database path.
+
+    Returns:
+        The number of files with at least one chunk, by model ID.
+    """
+    counts = {}
+    for path in model_database_paths(database_path):
+        try:
+            statistics = _model_index_statistics(path)
+        except sqlite3.Error:
+            continue
+
+        if statistics is not None:
+            counts[statistics.model_id] = statistics.files
+
+    return counts
+
+
 def read_documents(database_path: Path, model_id: str) -> list[DocumentRecord]:
     """Return the documents with at least one chunk in the database of a model, without changing it.
 
