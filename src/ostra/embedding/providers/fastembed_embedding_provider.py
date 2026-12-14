@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from ostra.embedding.embedding_model_spec import EmbeddingModelSpec
 from ostra.embedding.providers.embedding_provider import EmbeddingProvider
+from ostra.embedding.providers.model_download_error import ModelDownloadError
 
 if TYPE_CHECKING:
     from fastembed import TextEmbedding
@@ -64,6 +65,10 @@ class FastEmbedEmbeddingProvider(EmbeddingProvider):
 
         Returns:
             The FastEmbed model.
+
+        Raises:
+            ModelDownloadError: When the model files cannot be downloaded or loaded, for example without internet
+                access on the first run.
         """
         if self._model is None:
             logger.info(
@@ -71,8 +76,11 @@ class FastEmbedEmbeddingProvider(EmbeddingProvider):
                 self._spec.provider_model,
                 self._cache_directory,
             )
-            self._model = load_text_embedding(
-                model_name=self._spec.provider_model, cache_dir=str(self._cache_directory)
-            )
+            try:
+                self._model = load_text_embedding(
+                    model_name=self._spec.provider_model, cache_dir=str(self._cache_directory)
+                )
+            except (ValueError, OSError) as error:
+                raise ModelDownloadError(self._spec.model_id, self._cache_directory, str(error)) from error
 
         return self._model
