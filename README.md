@@ -297,6 +297,56 @@ CI runs the same checks as `make check` on Linux, macOS and Windows for each pus
 
 `make evals <run>` indexes the dataset that `evals/runs/<run>/config.json` names into a new database in the run folder, asks every question of the dataset and writes the rank of the expected file to a new file in `evals/results/`, the one folder for all results, named after the start time, the run, the git commit and an optional label (`make evals <run> LABEL=new-chunker`). It prints one line for each of its seven steps. Datasets (`evals/datasets/`) hold the documents and questions and stay fixed; runs (`evals/runs/`) hold the settings, so runs on the same dataset compare side by side in the report. See [evals/README.md](evals/README.md).
 
+### Results
+
+Every version searched the 609 English news articles of MultiHop-RAG with the same 2,255 questions. Top@k is the share of questions with a right article among the first k results, and MRR is the mean of 1/rank. `mxbai-chunk510` scored best. It uses `mxbai-embed-large`, an English model, so these numbers say nothing about other languages.
+
+The best run of each model, with the case of the text kept:
+
+| Model | Run | Top@1 | Top@3 | Top@5 | Top@10 | MRR |
+|---|---|---|---|---|---|---|
+| `mxbai-embed-large` | `mxbai-chunk510` | 63.1% | 87.1% | 93.0% | 98.7% | 0.760 |
+| `bge-m3` | `bge-m3-chunk510` | 61.1% | 85.4% | 91.9% | 98.3% | 0.745 |
+| `potion-multilingual-128m` | `potion-chunk128-recursive` | 47.3% | 70.8% | 81.1% | 91.8% | 0.620 |
+
+![Top@1 to Top@10 of every run that keeps the case, one line per run, colored by model](evals/top-k.png)
+
+<details>
+<summary>All 24 versions, best MRR first</summary>
+
+The text column says whether the text was lowercased before it was embedded, which ostra does not do.
+
+| Run | Text | Chunking | Chunk | Overlap | Search | Top@1 | Top@3 | Top@5 | Top@10 | MRR |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `mxbai-chunk510` | Case kept | `words` | 510 | 50 | Exact | 63.1% | 87.1% | 93.0% | 98.7% | 0.760 |
+| `mxbai-chunk510` | Documents lowercased | `words` | 510 | 50 | Exact | 63.1% | 87.1% | 93.0% | 98.7% | 0.760 |
+| `bge-m3-chunk510` | Case kept | `words` | 510 | 50 | Exact | 61.1% | 85.4% | 91.9% | 98.3% | 0.745 |
+| `bge-m3-chunk510-binary` | Case kept | `words` | 510 | 50 | Binary, then rerank | 61.0% | 85.2% | 91.7% | 97.9% | 0.744 |
+| `bge-m3-chunk510` | Documents and questions lowercased | `words` | 510 | 50 | Exact | 60.2% | 84.2% | 92.1% | 98.1% | 0.737 |
+| `bge-m3-chunk510` | Documents lowercased | `words` | 510 | 50 | Exact | 59.0% | 84.6% | 92.5% | 98.5% | 0.731 |
+| `bge-m3-chunk510-binary` | Documents lowercased | `words` | 510 | 50 | Binary, then rerank | 59.0% | 84.6% | 92.3% | 98.1% | 0.729 |
+| `potion-chunk128-recursive` | Case kept | `recursive` | 128 | 50 | Exact | 47.3% | 70.8% | 81.1% | 91.8% | 0.620 |
+| `potion-chunk128` | Documents and questions lowercased | `words` | 128 | 50 | Exact | 45.8% | 71.7% | 80.5% | 91.4% | 0.612 |
+| `potion-chunk256` | Case kept | `words` | 256 | 50 | Exact | 45.8% | 71.6% | 81.7% | 90.9% | 0.612 |
+| `potion-chunk128-token-windows` | Case kept | `token-windows` | 128 | 50 | Exact | 44.6% | 72.6% | 82.1% | 92.8% | 0.608 |
+| `potion-chunk128` | Case kept | `words` | 128 | 50 | Exact | 44.3% | 71.8% | 81.8% | 92.5% | 0.605 |
+| `potion-chunk128-words-split-long` | Case kept | `words-split-long` | 128 | 50 | Exact | 44.3% | 71.8% | 81.8% | 92.5% | 0.605 |
+| `potion-chunk512-token-windows` | Case kept | `token-windows` | 512 | 50 | Exact | 44.0% | 71.2% | 81.7% | 90.5% | 0.600 |
+| `potion-chunk512` | Case kept | `words` | 512 | 50 | Exact | 43.8% | 71.2% | 82.0% | 90.5% | 0.599 |
+| `potion-chunk512-words-split-long` | Case kept | `words-split-long` | 512 | 50 | Exact | 43.8% | 71.2% | 82.0% | 90.5% | 0.599 |
+| `potion-chunk128-overlap0` | Case kept | `words` | 128 | 0 | Exact | 43.8% | 70.5% | 81.1% | 91.5% | 0.598 |
+| `potion-chunk512-recursive` | Case kept | `recursive` | 512 | 50 | Exact | 43.8% | 70.3% | 80.3% | 91.0% | 0.596 |
+| `potion-chunk128-binary` | Case kept | `words` | 128 | 50 | Binary, then rerank | 43.5% | 69.5% | 78.9% | 89.3% | 0.588 |
+| `potion-chunk128` | Documents lowercased | `words` | 128 | 50 | Exact | 41.0% | 66.1% | 78.4% | 89.8% | 0.570 |
+| `potion-chunk512` | Documents lowercased | `words` | 512 | 50 | Exact | 40.0% | 67.5% | 79.3% | 89.8% | 0.566 |
+| `potion-chunk128-overlap0` | Documents lowercased | `words` | 128 | 0 | Exact | 39.9% | 66.4% | 78.6% | 90.4% | 0.562 |
+| `potion-chunk256` | Documents lowercased | `words` | 256 | 50 | Exact | 39.2% | 67.0% | 78.5% | 90.2% | 0.559 |
+| `potion-chunk128-binary` | Documents lowercased | `words` | 128 | 50 | Binary, then rerank | 39.1% | 64.4% | 76.3% | 87.7% | 0.550 |
+
+</details>
+
+These tables are a snapshot from December 2026. [evals/RESULTS.md](evals/RESULTS.md) has the newest result of every run.
+
 ## Performance
 
 Measured on the development machine with `mxbai-embed-large` on a local Ollama server:
