@@ -5,8 +5,8 @@ from conftest import ConstantEmbeddingProvider, WordTokenizer
 
 from ostra.documents.document import Document
 from ostra.embedding.embedding_model_registry import MXBAI_EMBED_LARGE
-from ostra.index.sqlite.sqlite_chunk_store import SqliteChunkStore
-from ostra.index.sqlite.sqlite_model_index import SqliteModelIndex
+from ostra.index.sqlite.sqlite_collection import SqliteCollection
+from ostra.index.sqlite.sqlite_vector_store import SqliteVectorStore
 from ostra.indexing.chunk_normalization import normalize_chunk
 from ostra.indexing.ingestion_pipeline import IngestionPipeline
 from ostra.splitting.splitter_registry import SplitterRegistry
@@ -15,9 +15,9 @@ from ostra.utils.hashing import hash_text
 
 
 @pytest.fixture
-def index(store: SqliteChunkStore) -> SqliteModelIndex:
+def index(store: SqliteVectorStore) -> SqliteCollection:
     """Provide the index of the mxbai model, which matches the constant provider."""
-    return store.model_index(MXBAI_EMBED_LARGE, create=True)
+    return store.collection(MXBAI_EMBED_LARGE, create=True)
 
 
 @pytest.mark.parametrize(
@@ -37,25 +37,25 @@ def test_normalize_chunk__text__returns_the_normalized_text(text: str, expected:
     assert normalize_chunk(text) == expected
 
 
-def test_process_documents__normalize_hook__hashes_and_stores_the_normalized_text(index: SqliteModelIndex) -> None:
+def test_process_documents__normalize_hook__hashes_and_stores_the_normalized_text(index: SqliteCollection) -> None:
     """Run every chunk through the normalization before it is hashed and stored."""
     _pipeline(index, str.upper).process_documents([_document("alpha beta")])
 
     assert index.stored_digests("a.txt") == {hash_text("ALPHA BETA")}
 
 
-def test_process_documents__normalize_hook_returns_empty__skips_the_chunk(index: SqliteModelIndex) -> None:
+def test_process_documents__normalize_hook_returns_empty__skips_the_chunk(index: SqliteCollection) -> None:
     """Store nothing for a chunk that the normalization empties."""
     _pipeline(index, lambda text: "").process_documents([_document("alpha beta")])
 
     assert index.stored_digests("a.txt") == set()
 
 
-def _pipeline(index: SqliteModelIndex, normalize: Callable[[str], str]) -> IngestionPipeline:
+def _pipeline(index: SqliteCollection, normalize: Callable[[str], str]) -> IngestionPipeline:
     """Build a pipeline with ten-word chunks, the constant provider and the given normalization."""
     splitter = TextSplitter(chunk_size_tokens=10, chunk_overlap_tokens=0, count_tokens=WordTokenizer().count_tokens)
     return IngestionPipeline(
-        model_index=index,
+        collection=index,
         splitters=SplitterRegistry(default=splitter),
         embedding_provider=ConstantEmbeddingProvider(MXBAI_EMBED_LARGE),
         reindex=False,

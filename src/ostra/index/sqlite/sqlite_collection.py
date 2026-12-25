@@ -2,13 +2,11 @@ import json
 import sqlite3
 from collections.abc import Iterable, Set
 
-import sqlite_vec
-
 from ostra.config.constants import BINARY_SEARCH_CANDIDATES
 from ostra.documents.document_record import DocumentRecord
 from ostra.embedding.vector import Vector
 from ostra.index.chunk_match import ChunkMatch
-from ostra.index.model_index import ModelIndex
+from ostra.index.collection import Collection
 from ostra.indexing.embedded_chunk import EmbeddedChunk
 
 BINARY_EMBEDDING_COLUMN = "embedding_binary"
@@ -18,7 +16,7 @@ MatchRow = tuple[str, str, str, str, str, float]
 """A search result row: the document ID, source, title, digest, text and cosine distance of a chunk."""
 
 
-class SqliteModelIndex(ModelIndex):
+class SqliteCollection(Collection):
     """Keep the chunks of one embedding model in the chunks table and the vec0 vectors table of its database.
 
     Each chunk row also holds the source and the title of its document, so a document has no row of its own and is
@@ -48,7 +46,7 @@ class SqliteModelIndex(ModelIndex):
         Returns:
             The closest chunks, nearest first. Each match has a cosine distance, where 0 means the same direction.
         """
-        query_values = sqlite_vec.serialize_float32(self._checked(query))
+        query_values = _serialized(self._checked(query))
         if binary_search and self._binary_column:
             rows = self._binary_search_rows(query_values, limit)
         else:
@@ -214,7 +212,7 @@ class SqliteModelIndex(ModelIndex):
             document: The ID, source and title of the document.
             chunk: The chunk with its embedding.
         """
-        embedding = sqlite_vec.serialize_float32(self._checked(chunk.embedding))
+        embedding = _serialized(self._checked(chunk.embedding))
         connection = self._connection
         connection.execute(
             "INSERT INTO chunks (document_id, source, title, digest, chunk_text) "
@@ -284,3 +282,10 @@ def has_binary_column(dimensions: int) -> bool:
         True when the vectors table has the binary column.
     """
     return dimensions % 8 == 0
+
+
+def _serialized(values: list[float]) -> bytes:
+    """Return the values as float32 bytes for sqlite-vec, and import it only now, because it is slow to import."""
+    import sqlite_vec
+
+    return sqlite_vec.serialize_float32(values)

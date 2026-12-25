@@ -77,7 +77,7 @@ def make_services(
 
     Args:
         statuses: The answers of the Ollama checks, in order.
-        indexed: The file count of each model index, as (model ID, files) pairs. Empty by default.
+        indexed: The file count of each collection, as (model ID, files) pairs. Empty by default.
         ollama_models: The models that the Ollama server lists. None by default, which means no server answers.
     """
     calls: list = []

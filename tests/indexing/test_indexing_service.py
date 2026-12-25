@@ -6,7 +6,7 @@ from conftest import make_fake_model
 from ostra.documents.document import Document
 from ostra.documents.document_record import DocumentRecord
 from ostra.documents.document_source import DocumentSource
-from ostra.index.model_index import ChunkWriteIndex
+from ostra.index.collection import WritableCollection
 from ostra.indexing.embedded_chunk import EmbeddedChunk
 from ostra.indexing.indexing_service import run_indexing
 
@@ -23,7 +23,7 @@ class ListSource(DocumentSource):
             yield Document(source="list", document_id=f"doc{number}", title="t", text=text)
 
 
-class RecordingIndex(ChunkWriteIndex):
+class RecordingIndex(WritableCollection):
     """Remember the IDs of the saved documents."""
 
     def __init__(self) -> None:
@@ -48,7 +48,7 @@ def test_run_indexing__two_custom_sources__indexes_the_documents_of_both(tmp_pat
     processed = run_indexing(
         chunk_size_tokens=None,
         chunk_overlap_tokens=0,
-        model_index=index,
+        collection=index,
         embedding_model=make_fake_model(),
         sources=[ListSource("one two"), ListSource("three")],
     )

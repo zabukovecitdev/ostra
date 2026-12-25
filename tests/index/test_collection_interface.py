@@ -7,8 +7,8 @@ from ostra.documents.document_record import DocumentRecord
 from ostra.embedding.embedding_model_registry import MXBAI_EMBED_LARGE as MXBAI
 from ostra.embedding.vector import Vector
 from ostra.index.chunk_match import ChunkMatch
-from ostra.index.model_index import ChunkSearchIndex, ChunkWriteIndex, ModelIndex
-from ostra.index.sqlite.sqlite_model_index import SqliteModelIndex
+from ostra.index.collection import Collection, SearchableCollection, WritableCollection
+from ostra.index.sqlite.sqlite_collection import SqliteCollection
 from ostra.indexing.embedded_chunk import EmbeddedChunk
 from ostra.indexing.ingestion_pipeline import IngestionPipeline
 from ostra.search.chunk_search_service import ChunkSearchService
@@ -16,7 +16,7 @@ from ostra.splitting.splitter_registry import SplitterRegistry
 from ostra.splitting.text_splitter import TextSplitter
 
 
-class RecordingIndex(ChunkWriteIndex):
+class RecordingIndex(WritableCollection):
     """Keep the saved documents in memory instead of a database."""
 
     def __init__(self) -> None:
@@ -33,7 +33,7 @@ class RecordingIndex(ChunkWriteIndex):
         self.saved[document.document_id] = [chunk.text for chunk in new_chunks]
 
 
-class FixedSearchIndex(ChunkSearchIndex):
+class FixedSearchIndex(SearchableCollection):
     """Return one fixed match, and remember the binary search flag of each search."""
 
     def __init__(self) -> None:
@@ -49,17 +49,17 @@ class FixedSearchIndex(ChunkSearchIndex):
         return {digest: [DocumentRecord(document_id="a.txt", source="s", title="a")] for digest in digests}
 
 
-def test_sqlite_model_index__class__implements_the_full_interface() -> None:
+def test_sqlite_collection__class__implements_the_full_interface() -> None:
     """Offer both the search and the write interface."""
-    assert issubclass(SqliteModelIndex, ModelIndex)
+    assert issubclass(SqliteCollection, Collection)
 
 
 def test_ingestion_pipeline__in_memory_index__stores_chunks_without_sqlite() -> None:
-    """Run the pipeline against any ChunkWriteIndex."""
+    """Run the pipeline against any WritableCollection."""
     index = RecordingIndex()
     splitter = TextSplitter(chunk_size_tokens=10, chunk_overlap_tokens=0, count_tokens=WordTokenizer().count_tokens)
     pipeline = IngestionPipeline(
-        model_index=index,
+        collection=index,
         splitters=SplitterRegistry(default=splitter),
         embedding_provider=ConstantEmbeddingProvider(MXBAI),
         reindex=False,
@@ -71,8 +71,8 @@ def test_ingestion_pipeline__in_memory_index__stores_chunks_without_sqlite() -> 
 
 
 def test_chunk_search_service__in_memory_index__returns_its_matches() -> None:
-    """Search through any ChunkSearchIndex."""
-    service = ChunkSearchService(embedding_provider=ConstantEmbeddingProvider(MXBAI), model_index=FixedSearchIndex())
+    """Search through any SearchableCollection."""
+    service = ChunkSearchService(embedding_provider=ConstantEmbeddingProvider(MXBAI), collection=FixedSearchIndex())
 
     assert [match.text for match in service.search("q", limit=1)] == ["hit"]
 
@@ -81,7 +81,7 @@ def test_chunk_search_service__binary_search_off__passes_the_flag_to_the_index()
     """Ask the index for the full vector search when the service has the binary search off."""
     index = FixedSearchIndex()
     service = ChunkSearchService(
-        embedding_provider=ConstantEmbeddingProvider(MXBAI), model_index=index, binary_search=False
+        embedding_provider=ConstantEmbeddingProvider(MXBAI), collection=index, binary_search=False
     )
 
     service.search("q", limit=1)

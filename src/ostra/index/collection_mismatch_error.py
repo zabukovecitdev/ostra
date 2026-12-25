@@ -1,4 +1,4 @@
-class ModelIndexMismatchError(RuntimeError):
+class CollectionMismatchError(RuntimeError):
     """Report that a stored index was built with other settings than the selected model has."""
 
     def __init__(self, model_id: str, stored_dimensions: int, expected_dimensions: int) -> None:

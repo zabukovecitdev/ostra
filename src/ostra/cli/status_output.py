@@ -2,7 +2,7 @@ import json
 from dataclasses import asdict
 
 from ostra.embedding.providers.ollama_embedding_provider import pull_command
-from ostra.index.model_index_statistics import ModelIndexStatistics
+from ostra.index.collection_statistics import CollectionStatistics
 from ostra.status.status_service import AppStatus, FolderCoverage, IndexStatus, OllamaConnection
 
 LABEL_WIDTH = 12
@@ -90,7 +90,7 @@ def _folder_lines(status: AppStatus) -> list[str]:
 
 
 def _index_lines(index: IndexStatus, current_model: str) -> list[str]:
-    """Write the folder of the model databases and their size, then one line for each model index, the current model
+    """Write the folder of the model databases and their size, then one line for each collection, the current model
     first.
 
     An empty index of another model is left out.
@@ -105,7 +105,7 @@ def _index_lines(index: IndexStatus, current_model: str) -> list[str]:
 
     shown = [statistics for statistics in index.indexes if statistics.chunks or statistics.model_id == current_model]
     shown.sort(key=lambda statistics: statistics.model_id != current_model)
-    lines = [header, *_model_index_lines(shown, current_model)]
+    lines = [header, *_collection_lines(shown, current_model)]
     if current_model not in {statistics.model_id for statistics in shown}:
         lines.append(f"{INDENT}No index for {current_model} yet. Run ostra index to create it.")
 
@@ -136,8 +136,8 @@ def _coverage_lines(coverage: FolderCoverage | None) -> list[str]:
     return lines
 
 
-def _model_index_lines(indexes: list[ModelIndexStatistics], current_model: str) -> list[str]:
-    """Write one aligned line for each model index, and mark the index of the current model."""
+def _collection_lines(indexes: list[CollectionStatistics], current_model: str) -> list[str]:
+    """Write one aligned line for each collection, and mark the index of the current model."""
     width = max((len(statistics.model_id) for statistics in indexes), default=0)
     lines = []
     for statistics in indexes:
