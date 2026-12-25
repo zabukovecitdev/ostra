@@ -9,4 +9,5 @@ What the checks cannot judge:
 - Order public definitions, then private ones, each group with the most referenced first. Ties keep their order.
   Inside a class, order each group by use the same way. A definition that Python needs first (a base class, a
   decorator, a default value) still comes before what uses it.
-- A branch name describes the change, not how it was made, and holds no personal names.
+- A branch name describes the change, not how it was made, and holds no personal names. Cursor cloud-agent
+  branches use `cursor/<what-it-does>-<id>`; the check accepts that form.
