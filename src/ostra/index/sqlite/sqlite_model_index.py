@@ -2,8 +2,6 @@ import json
 import sqlite3
 from collections.abc import Iterable, Set
 
-import sqlite_vec
-
 from ostra.config.constants import BINARY_SEARCH_CANDIDATES
 from ostra.documents.document_record import DocumentRecord
 from ostra.embedding.vector import Vector
@@ -48,7 +46,7 @@ class SqliteModelIndex(ModelIndex):
         Returns:
             The closest chunks, nearest first. Each match has a cosine distance, where 0 means the same direction.
         """
-        query_values = sqlite_vec.serialize_float32(self._checked(query))
+        query_values = _serialized(self._checked(query))
         if binary_search and self._binary_column:
             rows = self._binary_search_rows(query_values, limit)
         else:
@@ -214,7 +212,7 @@ class SqliteModelIndex(ModelIndex):
             document: The ID, source and title of the document.
             chunk: The chunk with its embedding.
         """
-        embedding = sqlite_vec.serialize_float32(self._checked(chunk.embedding))
+        embedding = _serialized(self._checked(chunk.embedding))
         connection = self._connection
         connection.execute(
             "INSERT INTO chunks (document_id, source, title, digest, chunk_text) "
@@ -284,3 +282,10 @@ def has_binary_column(dimensions: int) -> bool:
         True when the vectors table has the binary column.
     """
     return dimensions % 8 == 0
+
+
+def _serialized(values: list[float]) -> bytes:
+    """Return the values as float32 bytes for sqlite-vec, and import it only now, because it is slow to import."""
+    import sqlite_vec
+
+    return sqlite_vec.serialize_float32(values)

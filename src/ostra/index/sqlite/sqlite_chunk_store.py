@@ -1,9 +1,9 @@
 import sqlite3
 from pathlib import Path
-from types import TracebackType
 from typing import Self
 
 from ostra.embedding.embedding_model_spec import EmbeddingModelSpec
+from ostra.index.chunk_store import ChunkStore
 from ostra.index.model_index_mismatch_error import ModelIndexMismatchError
 from ostra.index.model_not_indexed_error import ModelNotIndexedError
 from ostra.index.sqlite.model_database_path import model_database_path
@@ -16,7 +16,7 @@ IndexMetadata = tuple[str, int, str]
 """The row of index_metadata: the model ID, the dimensions and the fingerprint of the model of a database."""
 
 
-class SqliteChunkStore:
+class SqliteChunkStore(ChunkStore):
     """Keep the chunks of each embedding model in a SQLite database file of its own, with the sqlite-vec extension.
 
     The file of a model sits next to the configured database path, named after the model. It holds the chunks table,
@@ -27,21 +27,11 @@ class SqliteChunkStore:
         self._database_path = database_path
         self._databases: list[SqliteDatabase] = []
 
-    def __enter__(self) -> Self:
-        return self
-
-    def __exit__(
-        self,
-        exception_type: type[BaseException] | None,
-        exception: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        self.close()
-
     def close(self) -> None:
         """Close the connection of each model database that the store opened."""
         for database in self._databases:
             database.close()
+        self._databases.clear()
 
     def model_index(self, spec: EmbeddingModelSpec, create: bool) -> SqliteModelIndex:
         """Return the index of an embedding model, and create its database first when asked.

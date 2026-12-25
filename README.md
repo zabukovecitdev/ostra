@@ -31,6 +31,7 @@ The changes of each version, and how to remove `ostra-daemon` from an earlier ve
 - [Quick start](#quick-start)
 - [Configuration](#configuration)
 - [Usage](#usage)
+- [Use as a library](#use-as-a-library)
 - [Architecture](#architecture)
 - [Development](#development)
 - [Evals](#evals)
@@ -223,6 +224,39 @@ make search QUERY="transformer attention" LIMIT=3
 make help             # list every target
 ```
 
+## Use as a library
+
+`import ostra` gives you the public interface: the `Index` class with two methods, `embed` and `search`, and the types that they use. Everything else in the package is internal and can change without notice.
+
+```python
+from pathlib import Path
+
+import ostra
+
+index = ostra.Index(ostra.SqliteChunkStore(Path("triage.db")))
+
+index.embed(
+    [
+        ostra.Document(
+            source="tickets",
+            document_id="T-101",
+            title="Login fails",
+            text="Users get a 500 error after they enter their password.",
+        )
+    ]
+)
+
+for result in index.search("cannot sign in", limit=5):
+    print(result.document.document_id, result.distance, result.text)
+```
+
+- `Index` takes any `ChunkStore`, an abstract class. `SqliteChunkStore` is the only one so far. Another database is one new `ChunkStore` class, whose `model_index` method returns a `ModelIndex` for that database.
+- `embed` adds to the index. A document with a known `document_id` replaces the stored one, and chunks that are already stored are not embedded again.
+- `result.documents` lists every document that contains the same chunk text, and `result.document` is the first of them.
+- The library uses the default model and the default settings. It does not read the config file or the `OSTRA_` environment variables of the command line.
+- Create one `Index` and reuse it, because it keeps the loaded model. Use it from one thread at a time.
+- The SQLite file gets the name of the model too: `triage.db` becomes `triage-potion-multilingual-128m.db`.
+
 ## Architecture
 
 ```
@@ -236,17 +270,18 @@ src/ostra/
 │   ├── providers/         EmbeddingProvider (abstract, applies query and document prefixes), FastEmbed and Ollama, the Ollama check
 │   └── tokenizers/        Tokenizer (abstract), the tokenizer-file implementation and the tokenizer files
 ├── indexing/              run_indexing, pipeline, runner, cleanup of removed files
-├── index/                 the index interfaces, ChunkMatch, index statistics and errors
+├── index/                 ChunkStore and the index interfaces, ChunkMatch, index statistics and errors
 │   └── sqlite/            SQLite + sqlite-vec: SqliteChunkStore with one SqliteModelIndex for each model, versioned migrations
 ├── search/                chunk search service
 ├── status/                ostra status
 ├── utils/                 hashing, owner-only files
+├── document_index.py      Index, the public class of the library
 └── index_session.py       builds the embedding model and opens its index at startup
 ```
 
 A source reads documents in its own thread and puts them in a bounded queue. The pipeline takes them from the queue, and it does not know where they come from. A new source, such as notes or email, is one new `DocumentSource` class. The document ID is the key of the stored chunks. The file system source uses the file path.
 
-The services depend on abstract classes (`DocumentSource`, `EmbeddingProvider`, `ChunkSearchIndex`, `ChunkWriteIndex`), not on SQLite or Ollama. A new embedding provider is one name in `EmbeddingProviderName` and one builder in `PROVIDER_BUILDERS` of `embedding/embedding_model_factory.py`. A new embedding model is one `EmbeddingModelSpec` in `embedding/embedding_model_registry.py`, which names its provider, plus its `tokenizer.json` file under `embedding/tokenizers/data/`.
+The services depend on abstract classes (`DocumentSource`, `EmbeddingProvider`, `ChunkStore`, `ChunkSearchIndex`, `ChunkWriteIndex`), not on SQLite or Ollama. A new embedding provider is one name in `EmbeddingProviderName` and one builder in `PROVIDER_BUILDERS` of `embedding/embedding_model_factory.py`. A new embedding model is one `EmbeddingModelSpec` in `embedding/embedding_model_registry.py`, which names its provider, plus its `tokenizer.json` file under `embedding/tokenizers/data/`.
 
 Why ostra is built this way, and what each choice costs, is in [DESIGN.md](DESIGN.md).
 
