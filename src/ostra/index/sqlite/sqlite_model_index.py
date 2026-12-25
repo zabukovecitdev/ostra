@@ -1,3 +1,4 @@
+import json
 import sqlite3
 from collections.abc import Iterable, Set
 
@@ -9,7 +10,6 @@ from ostra.embedding.vector import Vector
 from ostra.index.chunk_match import ChunkMatch
 from ostra.index.model_index import ModelIndex
 from ostra.indexing.embedded_chunk import EmbeddedChunk
-from ostra.indexing.signature_record import SignatureRecord
 
 BINARY_EMBEDDING_COLUMN = "embedding_binary"
 """The bit column of the vectors table that keeps the binary quantized vector of each chunk."""
@@ -22,9 +22,8 @@ class SqliteModelIndex(ModelIndex):
     """Keep the chunks of one embedding model in the chunks table and the vec0 vectors table of its database.
 
     Each chunk row also holds the source and the title of its document, so a document has no row of its own and is
-    gone when its last chunk is deleted. The vectors table uses the chunk ID as its row ID. The MinHash signature of
-    a chunk is a column of the chunks table, so it is deleted together with the chunk. When the dimensions are a
-    multiple of 8, each vectors row also keeps the binary quantized vector of the chunk.
+    gone when its last chunk is deleted. The vectors table uses the chunk ID as its row ID. When the
+    dimensions are a multiple of 8, each vectors row also keeps the binary quantized vector of the chunk.
     """
 
     def __init__(self, connection: sqlite3.Connection, model_id: str, dimensions: int) -> None:
@@ -96,32 +95,25 @@ class SqliteModelIndex(ModelIndex):
 
         self._delete_stale_chunks(document.document_id, current_digests)
 
-    def signature_records(self) -> list[SignatureRecord]:
-        """Return the MinHash signature of each stored chunk.
-
-        Returns:
-            One record for each stored chunk. A chunk without a signature gives its text instead, when it has one.
-        """
-        rows = self._connection.execute(
-            "SELECT document_id, digest, signature, CASE WHEN signature IS NULL THEN chunk_text END "
-            "FROM chunks ORDER BY chunk_id"
-        ).fetchall()
-        return [
-            SignatureRecord(document_id=document_id, digest=digest, signature=signature, text=text)
-            for document_id, digest, signature, text in rows
-        ]
-
-    def save_signatures(self, records: Iterable[SignatureRecord]) -> None:
-        """Store the signatures of stored chunks in one transaction.
+    def documents_by_digest(self, digests: Iterable[str]) -> dict[str, list[DocumentRecord]]:
+        """Return every document that has a chunk with one of some digests.
 
         Args:
-            records: The records with the signatures to store. A record for a chunk that is not stored is ignored.
+            digests: The SHA-256 hex digests of the chunk texts.
+
+        Returns:
+            The documents of each digest, in document ID order. A digest that is not stored is left out.
         """
-        self._connection.executemany(
-            "UPDATE chunks SET signature = ? WHERE document_id = ? AND digest = ?",
-            [(record.signature, record.document_id, record.digest) for record in records],
-        )
-        self._connection.commit()
+        rows = self._connection.execute(
+            "SELECT digest, document_id, source, title FROM chunks "
+            "WHERE digest IN (SELECT value FROM json_each(?)) ORDER BY document_id",
+            (json.dumps(list(digests)),),
+        ).fetchall()
+        documents: dict[str, list[DocumentRecord]] = {}
+        for digest, document_id, source, title in rows:
+            documents.setdefault(digest, []).append(DocumentRecord(document_id, source, title))
+
+        return documents
 
     def stored_documents(self) -> list[DocumentRecord]:
         """Return the documents that have at least one chunk in the index.
@@ -225,12 +217,11 @@ class SqliteModelIndex(ModelIndex):
         embedding = sqlite_vec.serialize_float32(self._checked(chunk.embedding))
         connection = self._connection
         connection.execute(
-            "INSERT INTO chunks (document_id, source, title, digest, chunk_text, signature) "
-            "VALUES (?, ?, ?, ?, ?, ?) "
+            "INSERT INTO chunks (document_id, source, title, digest, chunk_text) "
+            "VALUES (?, ?, ?, ?, ?) "
             "ON CONFLICT (document_id, digest) DO UPDATE SET processed_at = CURRENT_TIMESTAMP, "
-            "source = excluded.source, title = excluded.title, chunk_text = excluded.chunk_text, "
-            "signature = excluded.signature",
-            (document.document_id, document.source, document.title, chunk.digest, chunk.text, chunk.signature),
+            "source = excluded.source, title = excluded.title, chunk_text = excluded.chunk_text",
+            (document.document_id, document.source, document.title, chunk.digest, chunk.text),
         )
         chunk_id = connection.execute(
             "SELECT chunk_id FROM chunks WHERE document_id = ? AND digest = ?", (document.document_id, chunk.digest)

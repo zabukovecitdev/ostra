@@ -53,7 +53,6 @@ COLUMNS = (
     "Chunking",
     "Chunks",
     "Over budget",
-    "Near-dup",
     "Binary search",
     "Language",
     "Index time",
@@ -78,7 +77,6 @@ class ReportRow:
         overlap: The tokens that two neighbor chunks share.
         chunking: The chunking strategy of the files that are not Markdown. words for a result that does not record
             it, because the word splitter was the only one before.
-        near_duplicates: Whether near-duplicate detection was on.
         binary_search: Whether the search took its candidates by the binary vectors and reranked them by the full
             vectors. Off for a result that does not record it, because the search before it had no binary stage.
         summary: The totals of all tasks: hit rates, MRR, not found and search times.
@@ -100,7 +98,6 @@ class ReportRow:
     chunk_size: int
     overlap: int
     chunking: str
-    near_duplicates: bool
     binary_search: bool
     summary: Summary
     groups: dict[str, Summary] = field(default_factory=dict)
@@ -176,7 +173,7 @@ def build_csv(report: Report) -> str:
     """
     groups = list(dict.fromkeys(group for row in report.rows for group in row.groups))
     header = [
-        *("run", "label", "dataset", "language", "model", "chunk_size", "overlap", "chunking", "near_duplicates"),
+        *("run", "label", "dataset", "language", "model", "chunk_size", "overlap", "chunking"),
         "binary_search",
         *CSV_SUMMARY_KEYS,
         *("index_seconds", "database_bytes", "chunks", "over_budget_chunks", "commit", "uncommitted"),
@@ -211,7 +208,6 @@ def read_row(path: Path) -> ReportRow:
         chunk_size=config["chunk_size_tokens"],
         overlap=config["chunk_overlap_tokens"],
         chunking=config.get("chunking_strategy", "words"),
-        near_duplicates=config.get("near_duplicate_detection", False),
         binary_search=config.get("binary_search", False),
         summary=result["summary"],
         groups=result.get("groups", {}),
@@ -281,7 +277,6 @@ def _cells(row: ReportRow) -> list[str]:
         row.chunking,
         _optional(row.chunks),
         _optional(row.over_budget_chunks),
-        "on" if row.near_duplicates else "off",
         "on" if row.binary_search else "off",
         row.language or MISSING,
         f"{row.index_seconds:.0f} s",
@@ -329,7 +324,7 @@ def _group_cell(row: ReportRow, group: str) -> str:
 def _csv_values(row: ReportRow, groups: list[str]) -> list[object]:
     """Return the values of the CSV line of a run, in the order of the header of build_csv."""
     settings = [row.run, row.label, row.dataset, row.language, row.model, row.chunk_size, row.overlap, row.chunking]
-    flags = [_csv_bool(row.near_duplicates), _csv_bool(row.binary_search)]
+    flags = [_csv_bool(row.binary_search)]
     totals = [row.summary.get(key) for key in CSV_SUMMARY_KEYS]
     costs: list[object] = [row.index_seconds, row.database_bytes, row.chunks, row.over_budget_chunks]
     costs += [row.commit, _csv_bool(row.uncommitted)]

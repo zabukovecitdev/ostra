@@ -12,7 +12,7 @@ This file explains the choices that shape ostra: what was chosen, why, and what 
 - [One database file for each model](#one-database-file-for-each-model)
 - [Search ranks binary vectors first, then reranks](#search-ranks-binary-vectors-first-then-reranks)
 - [Chunks are keyed by a digest and saved one at a time](#chunks-are-keyed-by-a-digest-and-saved-one-at-a-time)
-- [Near-duplicates are skipped with MinHash and LSH](#near-duplicates-are-skipped-with-minhash-and-lsh)
+- [Copies are grouped in the search, not skipped in the index](#copies-are-grouped-in-the-search-not-skipped-in-the-index)
 - [Missing files are removed only after a complete run](#missing-files-are-removed-only-after-a-complete-run)
 - [PDF text comes from pypdfium2](#pdf-text-comes-from-pypdfium2)
 - [Indexing runs only when you ask](#indexing-runs-only-when-you-ask)
@@ -65,7 +65,7 @@ Smaller chunks closed most of the gap on that set (next section). The larger mod
 
 ## SQLite with sqlite-vec is the only store
 
-**Decision.** SQLite holds the chunks, vectors and near-duplicate signatures, and `sqlite-vec` does the vector search. An earlier Chroma backend and the LangChain dependencies were removed.
+**Decision.** SQLite holds the chunks and vectors, and `sqlite-vec` does the vector search. An earlier Chroma backend and the LangChain dependencies were removed.
 
 **Why.** A SQLite file is easy to find, back up and delete, and needs no server. Chroma ran in a single process and duplicated what SQLite already did, so two backends meant two sets of tests for no gain. A search over a personal folder takes about a millisecond with `sqlite-vec`, so a dedicated vector database is not needed at this size.
 
@@ -102,17 +102,17 @@ The other options were rejected:
 
 **Why.** Embedding is the slow step. A rerun after a change, or after an interrupted run, embeds only what is new and continues where it stopped. One transaction for each document lost the progress of a long document when the run stopped.
 
-**Cost.** While a run is going, a search can see a document that is half saved. Identical text in two files is stored once per file, unless near-duplicate detection skips it.
+**Cost.** While a run is going, a search can see a document that is half saved. Identical text in two files is stored and embedded once per file.
 
-## Near-duplicates are skipped with MinHash and LSH
+## Copies are grouped in the search, not skipped in the index
 
-**Decision.** Before a new chunk is embedded, ostra compares it with the stored chunks of the other files. When the estimated similarity is 0.85 or more, the chunk is not embedded and not stored, and the run prints it. The comparison uses MinHash signatures of 3-word shingles and an LSH index from `datasketch`. It is on by default. ([#24](https://github.com/zabukovecitdev/ostra/pull/24))
+**Decision.** `ostra index` stores every chunk of every file. A search groups the chunks with the same digest into one result that lists all the files, and looks further when copies leave fewer results than `--limit`.
 
-**Why.** Personal folders hold copies: exports of the same page, a note saved twice with a small edit. Exact digests miss copies with small changes, and the copies fill the top results with the same text. LSH finds the candidates without comparing every pair, so the check stays fast as the index grows.
+This replaced near-duplicate detection, which used MinHash and LSH to skip a new chunk that was at least 85 % similar to a stored chunk of another file. ([#24](https://github.com/zabukovecitdev/ostra/pull/24))
 
-The LSH index itself uses a lower threshold of 0.7. At 0.85 it found only about half of the pairs near 0.85. The lower threshold only adds candidates, and each candidate is still checked against 0.85.
+**Why.** Personal folders hold copies, and they should not fill the top results. But skipping similar chunks lost content: of three invoices that differ in number and amount, only the first could be found, and a clause changed from "is liable" to "is not liable" was skipped at a similarity of 0.97. It also missed many real copies, because a few words added at the start of a file shift all its chunk borders. And it tied the files together: a skipped chunk had to be indexed again when the file that it matched was removed. Grouping by digest is exact, loses nothing, and needs no setting and no signatures.
 
-**Cost.** The similarity is an estimate, so a chunk near the threshold can go either way. Each stored chunk also keeps its signature.
+**Cost.** Copies take disk space and embedding time. A copy with a small edit is a result of its own.
 
 ## Missing files are removed only after a complete run
 

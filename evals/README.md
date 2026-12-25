@@ -78,8 +78,6 @@ Change one thing per run, so you know what moved the score.
 | `chunk_overlap_tokens` | Tokens shared by two neighbor chunks | 50 |
 | `search_limit` | Chunks returned by each search. The expected file must be among them to get a rank | 50 |
 | `ollama_base_url` | Address of the Ollama server, for the Ollama models | `OLLAMA_BASE_URL`, or `http://localhost:11434` |
-| `near_duplicate_detection` | Skip a new chunk that is almost the same as a stored chunk of another document, as `ostra index` does. The result records the setting and the number of skipped chunks | `true` |
-| `near_duplicate_threshold` | The lowest estimated similarity that counts as a near-duplicate | 0.85 |
 | `chunking_strategy` | How files that are not Markdown are split: `words`, `words-split-long`, `recursive` or `token-windows`. See the README of ostra. The result records it | `words` |
 | `binary_search` | Take 20 candidates by the binary quantized vectors, then rerank them by the full vectors, as `ostra search` does. `false` compares each question with every full vector. The result records the setting | `true` |
 
@@ -113,7 +111,7 @@ it documents the task and is ready for answer-generation evals later. `group` is
 [2/7] Read 2255 questions
 [3/7] Loaded model potion-multilingual-128m
 [4/7] Created an empty database evals/runs/potion-chunk128/ostra-potion-multilingual-128m.db
-[5/7] Indexed 609 documents in 66.3 s, skipped 14 near-duplicate chunks
+[5/7] Indexed 609 documents in 66.3 s
 [6/7] Asking 2255 questions
       ok   rank= 1 0.011s  first=the-ftx-trial-is-bigger-than-sam-bankman-fried.txt  Who is the individual associated …
       ...
@@ -157,9 +155,10 @@ have not committed yet. The label is also in the `label` field of the file. Comm
 
 `name` and `label` come first. `system` holds the version of the code that ran (see [Which code ran a run](#which-code-ran-a-run)). `dataset` holds the dataset's `name`, `fingerprint`, and its number of `documents` and `tasks`. `config` holds the
 settings the run actually used. `indexing` holds the number of `documents`, the `seconds` to embed and store them all,
-the skipped `near_duplicate_chunks`, the size of the database in `database_bytes`, the stored `chunks`, the
+the size of the database in `database_bytes`, the stored `chunks`, the
 `over_budget_chunks` with more model tokens than the chunk size, and the `max_chunk_tokens` and `mean_chunk_tokens`.
-The runs without a `chunking_strategy` used `words`.
+The runs without a `chunking_strategy` used `words`. Older results also hold `near_duplicate_detection`, which was off
+in all of them, and `near_duplicate_chunks`. The detection no longer exists.
 
 For each task:
 
@@ -261,8 +260,7 @@ and much longer with an Ollama model.
 
 ## The runs
 
-Every run uses `multihop-rag-v1`, a search limit of 50 chunks and no near-duplicate detection, so that every
-article is indexed in full, and changes one thing.
+Every run uses `multihop-rag-v1`, a search limit of 50 chunks, and changes one thing.
 Every run sets `binary_search` explicitly, because its default is on: only the `-binary` runs search by the binary
 vectors first.
 

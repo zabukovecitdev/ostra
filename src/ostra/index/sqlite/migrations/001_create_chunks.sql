@@ -13,7 +13,9 @@ CREATE TABLE chunks (
     title TEXT NOT NULL,
     digest TEXT NOT NULL,
     chunk_text TEXT,
-    signature BLOB,
     processed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (document_id, digest)
 );
+
+-- Finds every document that holds the same chunk text.
+CREATE INDEX chunks_by_digest ON chunks (digest);

@@ -4,7 +4,6 @@ from pathlib import Path
 
 import pytest
 from platformdirs import user_data_path
-from pydantic import ValidationError
 
 from ostra.config.app_config import AppConfig, FileConfig
 from ostra.config.config_repository import (
@@ -40,8 +39,6 @@ def test_load_config__config_file_missing__creates_config_file_with_defaults(tmp
         "chunk_overlap_tokens": 50,
         "chunking_strategy": "words",
         "embedding_model": "potion-multilingual-128m",
-        "near_duplicate_detection": True,
-        "near_duplicate_threshold": 0.85,
         "binary_search": True,
     }
 
@@ -339,13 +336,6 @@ def test_read_config_file__invalid_value__raises_value_error(tmp_path: Path) -> 
 
     with pytest.raises(ValueError, match="invalid settings"):
         read_config_file(config_path)
-
-
-@pytest.mark.parametrize("threshold", [0, 1.5, True])
-def test_app_config__near_duplicate_threshold_out_of_range__raises_validation_error(threshold: object) -> None:
-    """Accept only a near-duplicate threshold above 0 and at most 1, and not a boolean."""
-    with pytest.raises(ValidationError, match="near_duplicate_threshold"):
-        AppConfig(near_duplicate_threshold=threshold)
 
 
 def test_add_directory__folder_not_in_list__appends_it_and_keeps_other_settings(tmp_path: Path) -> None:

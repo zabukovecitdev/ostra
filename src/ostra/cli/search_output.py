@@ -1,7 +1,7 @@
 import json
 from dataclasses import dataclass
 
-from ostra.index.chunk_match import ChunkMatch
+from ostra.search.search_result import SearchResult
 
 MAX_SHORT_TEXT_CHARACTERS = 300
 """Characters of a chunk that a search result shows before it cuts the text with an ellipsis."""
@@ -48,42 +48,47 @@ def shorten_text(text: str, full_text: bool) -> str:
     return text[:MAX_SHORT_TEXT_CHARACTERS].rstrip() + "..."
 
 
-def print_search_results(matches: list[ChunkMatch], options: SearchOutputOptions) -> None:
-    """Print the chunks of a search, nearest first.
+def print_search_results(results: list[SearchResult], options: SearchOutputOptions) -> None:
+    """Print the chunks of a search, nearest first. The other files with the same text follow the first file.
 
     Args:
-        matches: The chunks to print.
+        results: The chunks to print.
         options: Print the whole text of each chunk instead of a shortened text, and print JSON instead of text.
     """
     if options.as_json:
-        print(json.dumps([_match_to_dict(match) for match in matches], ensure_ascii=False, indent=2))
+        print(json.dumps([_result_to_dict(result) for result in results], ensure_ascii=False, indent=2))
         return
 
-    if not matches:
+    if not results:
         print("No matching chunks.")
         return
 
-    for match in matches:
-        print(f"match {round(similarity(match.distance) * 100)}%  file={match.document_id}")
-        print(shorten_text(match.text, options.full_text))
+    for result in results:
+        print(f"match {round(similarity(result.distance) * 100)}%  file={result.document.document_id}")
+        for document in result.other_documents:
+            print(f"  also in file={document.document_id}")
+        print(shorten_text(result.text, options.full_text))
         print()
 
 
-def _match_to_dict(match: ChunkMatch) -> dict:
-    """Convert a search match to a dictionary that holds the full text.
+def _result_to_dict(result: SearchResult) -> dict:
+    """Convert a search result to a dictionary that holds the full text.
 
     Args:
-        match: The chunk match from the search.
+        result: The result of the search.
 
     Returns:
-        The document ID, source, title, distance, similarity and full text of the chunk.
+        The document ID, source and title of the first document, the paths of the other files with the same text, and
+        the distance, similarity and full text of the chunk.
     """
+    document = result.document
     return {
-        "document_id": match.document_id,
-        "source": match.source,
-        "title": match.title,
-        "file_path": match.document_id,
-        "distance": match.distance,
-        "similarity": round(similarity(match.distance), 4),
-        "text": match.text,
+        "document_id": document.document_id,
+        "source": document.source,
+        "title": document.title,
+        "file_path": document.document_id,
+        "also_in": [other.document_id for other in result.other_documents],
+        "distance": result.distance,
+        "similarity": round(similarity(result.distance), 4),
+        "text": result.text,
     }

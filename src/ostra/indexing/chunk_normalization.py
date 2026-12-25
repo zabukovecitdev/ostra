@@ -8,7 +8,7 @@ HORIZONTAL_WHITESPACE = re.compile(r"[^\S\n]+")
 
 
 def normalize_chunk(text: str) -> str:
-    """Normalize the text of one chunk before it is hashed, checked for near-duplicates, embedded and stored.
+    """Normalize the text of one chunk before it is hashed, embedded and stored.
 
     The steps, in order: newline line endings, one space for each run of other whitespace, Unicode NFC, and no
     whitespace at the ends. The case stays: with case folded chunks and queries, bge-m3 loses MRR and potion misses

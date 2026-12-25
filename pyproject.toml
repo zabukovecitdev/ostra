@@ -20,7 +20,6 @@ classifiers = [
 ]
 dependencies = [
     "click>=8.5.0",
-    "datasketch>=2.0.0",
     "fastembed>=0.9.1",
     "langchain-text-splitters>=1.2.0",
     "ollama>=0.6.3",
@@ -82,5 +81,5 @@ disallow_untyped_defs = true
 disallow_incomplete_defs = true
 
 [[tool.mypy.overrides]]
-module = ["datasketch", "pypdfium2", "sqlite_vec"]
+module = ["pypdfium2", "sqlite_vec"]
 ignore_missing_imports = true

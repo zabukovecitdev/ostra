@@ -40,8 +40,7 @@ from ostra.embedding.embedding_model_factory import build_embedding_model
 from ostra.embedding.providers.ollama_check import require_ollama_model
 from ostra.index.model_index import ModelIndex
 from ostra.index.sqlite.sqlite_chunk_store import SqliteChunkStore
-from ostra.indexing.indexing_service import build_detector, run_indexing
-from ostra.indexing.near_duplicate_chunk import NearDuplicateChunk
+from ostra.indexing.indexing_service import run_indexing
 from ostra.search.chunk_search_service import ChunkSearchService
 
 EVALS_DIRECTORY = Path(__file__).parent
@@ -97,8 +96,7 @@ class Indexing:
 
     Attributes:
         documents: The number of indexed documents.
-        seconds: The time to embed and store all documents, including the load of the near-duplicate detector.
-        near_duplicate_chunks: The chunks skipped as near-duplicates. 0 when the detection is off.
+        seconds: The time to embed and store all documents.
         database_bytes: The size of the database file once the run closed it.
         chunks: The number of stored chunks.
         over_budget_chunks: The stored chunks with more model tokens than the chunk size.
@@ -108,7 +106,6 @@ class Indexing:
 
     documents: int
     seconds: float
-    near_duplicate_chunks: int
     database_bytes: int = 0
     chunks: int = 0
     over_budget_chunks: int = 0
@@ -128,7 +125,7 @@ class RunOutput:
         system: The version of the code and of the libraries.
         dataset: The dataset name, its language, its fingerprint and its number of documents and tasks.
         config: The settings that the run actually used.
-        indexing: The indexing time, the skipped near-duplicate chunks and the size of the database.
+        indexing: The indexing time, the stored chunks and the size of the database.
         summary: The totals of all tasks.
         groups: The totals of each group of tasks. Empty when no task has a group.
         tasks: The result of each task.
@@ -399,9 +396,7 @@ def _empty_database(run_directory: Path, model_id: str) -> SqliteChunkStore:
 
 
 def _index_documents(settings: RunSettings, model_index: ModelIndex, model: EmbeddingModel) -> Indexing:
-    """Step 5: index the documents of the dataset, with near-duplicate detection when it is on, and time it.
-
-    The time includes the load of the near-duplicate detector, because ostra index loads it too.
+    """Step 5: index the documents of the dataset, and time it.
 
     Args:
         settings: The settings of the run.
@@ -409,24 +404,20 @@ def _index_documents(settings: RunSettings, model_index: ModelIndex, model: Embe
         model: The embedding model.
 
     Returns:
-        The number of documents, the seconds and the number of skipped near-duplicate chunks.
+        The number of documents and the seconds.
     """
     config = settings.app_config
-    skipped: list[NearDuplicateChunk] = []
     started = time.perf_counter()
-    detector = build_detector(model_index, config.near_duplicate_threshold) if config.near_duplicate_detection else None
     documents = run_indexing(
         chunk_size_tokens=config.chunk_size_tokens,
         chunk_overlap_tokens=config.chunk_overlap_tokens,
         model_index=model_index,
         embedding_model=model,
         sources=build_sources(config),
-        detector=detector,
-        on_near_duplicate=skipped.append,
         chunking_strategy=config.chunking_strategy,
     )
-    indexing = Indexing(documents, round(time.perf_counter() - started, 3), len(skipped))
-    _step(5, f"Indexed {documents} documents in {indexing.seconds:.1f} s, skipped {len(skipped)} near-duplicate chunks")
+    indexing = Indexing(documents, round(time.perf_counter() - started, 3))
+    _step(5, f"Indexed {documents} documents in {indexing.seconds:.1f} s")
     return indexing
 
 
@@ -477,7 +468,7 @@ def _ask(search: ChunkSearchService, task: Task, search_limit: int) -> TaskResul
     """Search for the question of one task and find the rank of the expected document.
 
     The chunks are grouped by document, so a document with three matching chunks counts once, at the position of
-    its best chunk.
+    its best chunk. A chunk that several documents share counts for each of them.
 
     Args:
         search: The search over the indexed chunks.
@@ -488,16 +479,16 @@ def _ask(search: ChunkSearchService, task: Task, search_limit: int) -> TaskResul
         The time of the search, the first document and the rank of the expected document.
     """
     started = time.perf_counter()
-    matches = search.search(query=task.question, limit=search_limit)
+    results = search.search(query=task.question, limit=search_limit)
     seconds = time.perf_counter() - started
-    documents = list(dict.fromkeys(match.title for match in matches))
+    documents = list(dict.fromkeys(document.title for result in results for document in result.documents))
     return TaskResult(
         id=task.id,
         question=task.question,
         expected=task.expected,
         seconds=round(seconds, 4),
         first_result=documents[0] if documents else None,
-        first_distance=round(matches[0].distance, 4) if matches else None,
+        first_distance=round(results[0].distance, 4) if results else None,
         expected_rank=expected_rank(documents, task.expected),
         top_documents=documents[:TOP_DOCUMENTS],
         group=task.group,
@@ -556,7 +547,6 @@ def _describe_config(settings: RunSettings, model: EmbeddingModel) -> dict[str, 
         "chunk_overlap_tokens": config.chunk_overlap_tokens,
         "chunking_strategy": config.chunking_strategy.value,
         "search_limit": settings.search_limit,
-        "near_duplicate_detection": config.near_duplicate_detection,
         "binary_search": config.binary_search,
     }
 

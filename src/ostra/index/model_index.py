@@ -5,7 +5,6 @@ from ostra.documents.document_record import DocumentRecord
 from ostra.embedding.vector import Vector
 from ostra.index.chunk_match import ChunkMatch
 from ostra.indexing.embedded_chunk import EmbeddedChunk
-from ostra.indexing.signature_record import SignatureRecord
 
 
 class ChunkWriteIndex(ABC):
@@ -30,7 +29,7 @@ class ChunkWriteIndex(ABC):
 
         Args:
             document: The ID, source and title of the document.
-            new_chunks: The chunks to save, with their embeddings and their signatures.
+            new_chunks: The chunks to save, with their embeddings.
             current_digests: The digests of all chunks that the document has now.
         """
 
@@ -52,24 +51,15 @@ class ChunkSearchIndex(ABC):
             The closest chunks, nearest first. Each match has a cosine distance, where 0 means the same direction.
         """
 
-
-class ChunkSignatureIndex(ABC):
-    """Define what the near-duplicate detection needs from the index of an embedding model."""
-
     @abstractmethod
-    def signature_records(self) -> list[SignatureRecord]:
-        """Return the MinHash signature of each stored chunk.
-
-        Returns:
-            One record for each stored chunk. A chunk without a signature gives its text instead, when it has one.
-        """
-
-    @abstractmethod
-    def save_signatures(self, records: Iterable[SignatureRecord]) -> None:
-        """Store the signatures of stored chunks.
+    def documents_by_digest(self, digests: Iterable[str]) -> dict[str, list[DocumentRecord]]:
+        """Return every document that has a chunk with one of some digests.
 
         Args:
-            records: The records with the signatures to store. A record for a chunk that is not stored is ignored.
+            digests: The SHA-256 hex digests of the chunk texts.
+
+        Returns:
+            The documents of each digest, in document ID order. A digest that is not stored is left out.
         """
 
 
@@ -93,5 +83,5 @@ class StoredDocumentIndex(ABC):
         """
 
 
-class ModelIndex(ChunkSearchIndex, ChunkWriteIndex, ChunkSignatureIndex, StoredDocumentIndex):
+class ModelIndex(ChunkSearchIndex, ChunkWriteIndex, StoredDocumentIndex):
     """Define the full index of one embedding model, which both searches and stores chunks."""

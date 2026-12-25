@@ -22,14 +22,12 @@ from ostra.config.config_repository import (
 )
 from ostra.config.constants import NO_DIRECTORIES_MESSAGE, STOPPED_EARLY_MESSAGE
 from ostra.documents.document_source import DocumentSource
-from ostra.documents.selected_documents_source import SelectedDocumentsSource
 from ostra.documents.source_factory import build_sources
-from ostra.index.chunk_match import ChunkMatch
 from ostra.index_session import IndexSession, open_index
 from ostra.indexing.document_cleanup import remove_missing_documents
-from ostra.indexing.indexing_service import build_detector, run_indexing
-from ostra.indexing.near_duplicate_detector import NearDuplicateDetector
+from ostra.indexing.indexing_service import run_indexing
 from ostra.search.chunk_search_service import ChunkSearchService
+from ostra.search.search_result import SearchResult
 from ostra.status.status_service import collect_status
 
 _INDEX_ERRORS = (ConnectionError, httpx.HTTPError, ResponseError, ValueError, sqlite3.Error)
@@ -129,12 +127,12 @@ def run_search(arguments: argparse.Namespace, config: AppConfig, session: IndexS
         model_index=session.model_index,
         binary_search=binary_search,
     )
-    matches = service.search(query=arguments.query, limit=arguments.limit, max_distance=arguments.max_distance)
+    results = service.search(query=arguments.query, limit=arguments.limit, max_distance=arguments.max_distance)
     if _should_browse(arguments):
-        browse(arguments.query, matches)
+        browse(arguments.query, results)
         return
 
-    print_search_results(matches, SearchOutputOptions(full_text=arguments.full, as_json=arguments.json))
+    print_search_results(results, SearchOutputOptions(full_text=arguments.full, as_json=arguments.json))
 
 
 def questionary_prompter() -> Prompter:
@@ -148,16 +146,16 @@ def questionary_prompter() -> Prompter:
     return QuestionaryPrompter()
 
 
-def browse(query: str, matches: list[ChunkMatch]) -> None:
+def browse(query: str, results: list[SearchResult]) -> None:
     """Show the chunks in the full-screen list, and import Textual only now, because it is slow to import.
 
     Args:
         query: The search query.
-        matches: The closest chunks, nearest first.
+        results: The closest chunks, nearest first.
     """
     from ostra.cli.search_browser import browse_results
 
-    browse_results(query, matches)
+    browse_results(query, results)
 
 
 def _index_with_progress(
@@ -165,7 +163,7 @@ def _index_with_progress(
 ) -> None:
     """Embed and store the chunks of the sources, show the progress, then remove the documents that are gone.
 
-    The run reports the changed files and the near-duplicate chunks, and ends with a summary. The removal runs only
+    The run reports the changed files and ends with a summary. The removal runs only
     after every source was read without an error. The first Ctrl-C or SIGTERM stops the run after the current file,
     waiting at most STOP_TIMEOUT_SECONDS. A stopped run removes nothing, because the files it did not reach are
     still there.
@@ -179,16 +177,12 @@ def _index_with_progress(
     Raises:
         SystemExit: With 128 plus the number of the signal, such as 143 for SIGTERM, after a stop.
     """
-    detection = config.near_duplicate_detection
-    detector = build_detector(session.model_index, config.near_duplicate_threshold) if detection else None
     with GracefulStop() as stop:
         with ProgressReporter(sources) as progress:
-            _run_indexing(config, session, sources, reindex, progress, detector, stop)
+            _run_indexing(config, session, sources, reindex, progress, stop)
         if not stop.requested:
-            _remove_missing_documents(config, session, sources, progress, detector, stop)
+            _remove_missing_documents(session, sources, progress)
         print(progress.summary())
-        if detection:
-            print(progress.near_duplicate_summary())
 
     if stop.requested:
         print(STOPPED_EARLY_MESSAGE)
@@ -201,10 +195,9 @@ def _run_indexing(
     sources: list[DocumentSource],
     reindex: bool,
     progress: ProgressReporter,
-    detector: NearDuplicateDetector | None,
     stop: GracefulStop,
 ) -> None:
-    """Index the sources with the settings, and report the progress and the near-duplicate chunks.
+    """Index the sources with the settings, and report the progress.
 
     Args:
         config: The application settings.
@@ -212,7 +205,6 @@ def _run_indexing(
         sources: The sources of the documents.
         reindex: Embed every chunk again, including the stored ones.
         progress: The reporter of the run.
-        detector: The near-duplicate detector, or None when the detection is off.
         stop: Asked before each file whether a signal asked to stop.
     """
     run_indexing(
@@ -224,8 +216,6 @@ def _run_indexing(
         reindex=reindex,
         on_document_started=progress.document_started,
         on_document_processed=progress.document_processed,
-        detector=detector,
-        on_near_duplicate=progress.near_duplicate_detected,
         chunking_strategy=config.chunking_strategy,
         should_stop=lambda: stop.requested,
     )
@@ -410,65 +400,17 @@ def _failure_message(error: BaseException) -> str:
     return f"Indexing stopped: {error}\nFix the problem, then run ostra index."
 
 
-def _remove_missing_documents(
-    config: AppConfig,
-    session: IndexSession,
-    sources: list[DocumentSource],
-    progress: ProgressReporter,
-    detector: NearDuplicateDetector | None,
-    stop: GracefulStop,
-) -> None:
-    """Remove the files that a complete run did not find, then index again the files that matched them.
+def _remove_missing_documents(session: IndexSession, sources: list[DocumentSource], progress: ProgressReporter) -> None:
+    """Remove the files that a complete run did not find.
 
     Args:
-        config: The application settings.
         session: The open embedding model and its index.
         sources: The sources of the documents.
         progress: The reporter of the run, with the IDs of the processed documents.
-        detector: The near-duplicate detector, or None when the detection is off.
-        stop: Asked before each file that is indexed again whether a signal asked to stop.
     """
     removed = remove_missing_documents(session.model_index, sources, progress.processed_document_ids)
-    if not removed:
-        return
-
-    print(f"Removed {_count(len(removed), 'file')} from the index (deleted, moved or no longer in the folders).")
-    _index_again_after_removal(config, session, sources, progress, detector, set(removed), stop)
-
-
-def _index_again_after_removal(
-    config: AppConfig,
-    session: IndexSession,
-    sources: list[DocumentSource],
-    progress: ProgressReporter,
-    detector: NearDuplicateDetector | None,
-    removed: set[str],
-    stop: GracefulStop,
-) -> None:
-    """Index again the documents whose skipped chunks matched a removed document, so that they are stored now.
-
-    A moved file matches the chunks of its old path in the run, and the old path is removed only after the run.
-    Without this step, the moved file would be stored only on the next run.
-
-    Args:
-        config: The application settings.
-        session: The open embedding model and its index.
-        sources: The sources of the documents.
-        progress: The reporter of the run.
-        detector: The near-duplicate detector, or None when the detection is off.
-        removed: The IDs of the removed documents.
-        stop: Asked before each file whether a signal asked to stop.
-    """
-    again = progress.documents_matching(removed)
-    if detector is None or not again:
-        return
-
-    for document_id in removed:
-        detector.retain(document_id, set())
-    progress.forget_near_duplicates(again)
-    print(f"Indexing {_count(len(again), 'file')} again, because the chunks that they matched were removed.")
-    selected: list[DocumentSource] = [SelectedDocumentsSource(source, again) for source in sources]
-    _run_indexing(config, session, selected, False, progress, detector, stop)
+    if removed:
+        print(f"Removed {_count(len(removed), 'file')} from the index (deleted, moved or no longer in the folders).")
 
 
 def _should_browse(arguments: argparse.Namespace) -> bool:

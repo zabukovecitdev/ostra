@@ -201,22 +201,6 @@ def test_run_evals_rejects_an_unknown_dataset(run_directory: Path, datasets_dire
         run(run_directory, datasets_directory)
 
 
-@pytest.mark.parametrize(("detection", "skipped"), [(True, 1), (False, 0)])
-def test_run_evals_records_the_near_duplicate_detection_and_the_skipped_chunks(
-    run_directory: Path, datasets_directory: Path, detection: bool, skipped: int
-) -> None:
-    """Skip a copy of a document when the detection is on, and record the setting and the count."""
-    data = datasets_directory / "tiny" / "data"
-    (data / "bees-copy.txt").write_text((data / "bees.txt").read_text())
-    config = json.loads((run_directory / "config.json").read_text())
-    (run_directory / "config.json").write_text(json.dumps(config | {"near_duplicate_detection": detection}))
-
-    output = run(run_directory, datasets_directory)
-
-    assert output.config["near_duplicate_detection"] is detection
-    assert output.indexing.near_duplicate_chunks == skipped
-
-
 def test_resolve_run_directory_rejects_a_folder_without_config(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         resolve_run_directory(str(tmp_path))

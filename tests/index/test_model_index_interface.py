@@ -44,6 +44,10 @@ class FixedSearchIndex(ChunkSearchIndex):
         self.binary_searches.append(binary_search)
         return [ChunkMatch(document_id="a.txt", source="s", title="a", digest="d", text="hit", distance=0.1)]
 
+    def documents_by_digest(self, digests: Iterable[str]) -> dict[str, list[DocumentRecord]]:
+        """Return the document of the match for every digest."""
+        return {digest: [DocumentRecord(document_id="a.txt", source="s", title="a")] for digest in digests}
+
 
 def test_sqlite_model_index__class__implements_the_full_interface() -> None:
     """Offer both the search and the write interface."""

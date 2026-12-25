@@ -44,7 +44,7 @@ The changes of each version, and how to remove `ostra-daemon` from an earlier ve
 - **Text and PDF files.** `.txt`, `.md`, `.csv` and the text layer of `.pdf` files are indexed. A damaged, password-protected or scanned PDF is skipped with a warning and does not stop the run.
 - **Token-based chunking** with configurable size and overlap. Token counts come from the embedding model's own tokenizer, so each chunk fits the model's input limit. Markdown files are split at their headings first, with LangChain's text splitters.
 - **Resumable ingestion.** Each chunk is stored under its content digest. A rerun skips chunks that are already embedded, so an interrupted run continues where it stopped.
-- **Near-duplicate detection.** A new chunk that is almost the same as a stored chunk of another file is not embedded and not stored, so copies do not fill the search results. `ostra index` prints each skipped chunk. It uses MinHash signatures and locality-sensitive hashing (LSH).
+- **Copies shown once.** When several files contain exactly the same chunk text, a search shows it as one result that lists all the files, so copies do not fill the results.
 - **Local embeddings with no setup.** The default model, `potion-multilingual-128m`, runs inside ostra on the CPU and supports more than 100 languages. It needs no GPU and no server. Switch to [Ollama](https://ollama.com) with `mxbai-embed-large` or `bge-m3` for larger models.
 - **One index for each model.** Vectors of two models never mix, so you can compare models on the same files.
 - **Vector search** with cosine distance, from the command line, with plain text or JSON output.
@@ -69,10 +69,10 @@ The changes of each version, and how to remove `ostra-daemon` from an earlier ve
 
 1. A source reads your files and puts them in a bounded queue.
 2. The pipeline splits each file into chunks with the model's tokenizer.
-3. Chunks with a known digest are skipped. A new chunk that is a near-duplicate of a stored chunk of another file is skipped too.
+3. Chunks with a known digest are skipped.
 4. The embedding model embeds each remaining chunk, in the ostra process or on an Ollama server.
-5. The store saves the chunk text, its vector and its MinHash signature in the index of that model.
-6. A search embeds the query with the same model and returns the closest chunks.
+5. The store saves the chunk text and its vector in the index of that model.
+6. A search embeds the query with the same model and returns the closest chunks, each text once with all its files.
 
 ## Requirements
 
@@ -165,8 +165,6 @@ The config file is `config.json` in your user config folder, for example `~/.con
 | `chunking_strategy` | `words` | How a file that is not Markdown is split. `words` packs whole words up to the chunk size, so one very long word can make a chunk over it. `words-split-long` does the same but first cuts a word that is over the chunk size. `recursive` splits at paragraphs, then lines, then spaces, then characters (LangChain). `token-windows` cuts fixed windows of model tokens, ignoring words. Markdown files are always split at their headings. After a change, run `ostra index` to chunk the files again. |
 | `embedding_model` | `potion-multilingual-128m` | The embedding model. The model decides where it runs; see the table below. Each model has its own database file. `ostra index --model ID` and `ostra search --model ID` override it for one run. |
 | `ollama_base_url` | not set | Address of the Ollama server, for example `http://192.168.1.20:11434`. It wins over `OLLAMA_BASE_URL`. The text of your files is sent to this server. Only the Ollama models use it. |
-| `near_duplicate_detection` | `true` | Skip a new chunk that is almost the same as a stored chunk of another file. See [Near-duplicate chunks](#near-duplicate-chunks). |
-| `near_duplicate_threshold` | `0.85` | The lowest estimated similarity, above 0 and at most 1, that counts as a near-duplicate. A higher value skips fewer chunks. |
 | `binary_search` | `true` | Search in one query: take 20 candidates by the binary quantized vectors (Hamming distance), then rerank them by the full vectors (cosine distance). `false` compares the query with every full vector, which is exact but slower on a large index. `ostra search --no-binary-search` turns it off for one run. |
 
 | Model | Runs in | Languages | Dimensions | Notes |
@@ -178,24 +176,6 @@ The config file is `config.json` in your user config folder, for example `~/.con
 Config files from earlier versions name `mxbai-embed-large` and keep using it and its existing index. The old `embedding_provider` key is ignored, because the model decides the provider. To move to the default model, set `embedding_model` to `potion-multilingual-128m` and run `ostra index`.
 
 For the Ollama models, the server address comes from the `OLLAMA_BASE_URL` environment variable (default `http://localhost:11434`) unless `ollama_base_url` is set. The model name comes from the model registry. The old `OLLAMA_MODEL` variable is not used any more, and ostra stops with an error when it is set.
-
-### Near-duplicate chunks
-
-`ostra index` compares each new chunk with the stored chunks of the other files. When the estimated similarity is at least `near_duplicate_threshold`, the chunk is not embedded and not stored, and the run prints it under its file. A file that stored nothing, because every new chunk was a near-duplicate, is marked with `≈` instead of `✓` and counts as unchanged:
-
-```
-≈ notes/meeting-copy.md
-  ~ chunk 3 matches notes/meeting.md (similarity 0.91): "Agenda: review the Q3 budget and the hiring plan for..."
-Nothing to index: 24 files up to date.
-Skipped 1 near-duplicate chunk in 1 document.
-```
-
-The similarity is the Jaccard similarity of the sets of 3-word shingles of the two chunks, as a MinHash signature with 128 values estimates it. An LSH index finds the candidates, so a chunk is not compared with every stored chunk. Exact copies are near-duplicates too, with a similarity of 1.00.
-
-- Nothing is stored for a skipped chunk, so each run checks it again and prints it again. When the file of the matched chunk is deleted or moved, the run removes it and then indexes the skipped file again, so it is stored in the same run. When the matched chunk is only changed, the skipped chunk is stored on the next run.
-- The chunks of the same file are not compared with each other. An edited chunk replaces its old version.
-- The signature of each stored chunk is kept in the database (512 bytes per chunk), so a run does not compute it again.
-- Only new chunks are checked. Copies that were stored before are removed by `ostra index --reindex`.
 
 ## Usage
 
@@ -224,9 +204,9 @@ Run `ostra --help` or `ostra index --help` for the full list of options.
 
 ### Opening results
 
-When you run `ostra search` in a terminal, it opens a full-screen list of the closest chunks, nearest first. Each row shows the similarity and the file of a chunk, and the start of its text. A file with several close chunks has a row for each. The whole text of the highlighted chunk shows below the list, with the file, the similarity, how many of the results come from the same file, and the words of the query marked.
+When you run `ostra search` in a terminal, it opens a full-screen list of the closest chunks, nearest first. Each row shows the similarity and the file of a chunk, and the start of its text. A file with several close chunks has a row for each. A chunk that several files share has one row with the number of the other files, and their paths show below the list. The whole text of the highlighted chunk shows below the list, with the file, the similarity, how many of the results come from the same file, and the words of the query marked.
 
-- Move with the arrow keys or the mouse. Press Enter, or click a row, to open its file in its default application. The list stays open, so you can open more files. Press q or Escape to quit.
+- Move with the arrow keys or the mouse. Press Enter, or click a row, to open its file in its default application. For a chunk that several files share, this is the first file. The list stays open, so you can open more files. Press q or Escape to quit.
 - The opened application runs apart from the terminal, so its messages, such as `Gtk-WARNING` lines, do not appear in the list.
 - When no application opens the file, ostra shows it in its folder in the file manager. This works on macOS and Windows. On Linux, ostra does not wait for `xdg-open`, so it cannot tell when no application opens the file.
 - When the file was deleted after indexing, ostra opens its folder.
@@ -255,7 +235,7 @@ src/ostra/
 ├── embedding/             EmbeddingModel bundle, model factory, model registry (one spec for each model), Vector
 │   ├── providers/         EmbeddingProvider (abstract, applies query and document prefixes), FastEmbed and Ollama, the Ollama check
 │   └── tokenizers/        Tokenizer (abstract), the tokenizer-file implementation and the tokenizer files
-├── indexing/              run_indexing, pipeline, runner, near-duplicate detector, cleanup of removed files
+├── indexing/              run_indexing, pipeline, runner, cleanup of removed files
 ├── index/                 the index interfaces, ChunkMatch, index statistics and errors
 │   └── sqlite/            SQLite + sqlite-vec: SqliteChunkStore with one SqliteModelIndex for each model, versioned migrations
 ├── search/                chunk search service
@@ -266,7 +246,7 @@ src/ostra/
 
 A source reads documents in its own thread and puts them in a bounded queue. The pipeline takes them from the queue, and it does not know where they come from. A new source, such as notes or email, is one new `DocumentSource` class. The document ID is the key of the stored chunks. The file system source uses the file path.
 
-The services depend on abstract classes (`DocumentSource`, `EmbeddingProvider`, `ChunkSearchIndex`, `ChunkWriteIndex`, `ChunkSignatureIndex`), not on SQLite or Ollama. A new embedding provider is one name in `EmbeddingProviderName` and one builder in `PROVIDER_BUILDERS` of `embedding/embedding_model_factory.py`. A new embedding model is one `EmbeddingModelSpec` in `embedding/embedding_model_registry.py`, which names its provider, plus its `tokenizer.json` file under `embedding/tokenizers/data/`.
+The services depend on abstract classes (`DocumentSource`, `EmbeddingProvider`, `ChunkSearchIndex`, `ChunkWriteIndex`), not on SQLite or Ollama. A new embedding provider is one name in `EmbeddingProviderName` and one builder in `PROVIDER_BUILDERS` of `embedding/embedding_model_factory.py`. A new embedding model is one `EmbeddingModelSpec` in `embedding/embedding_model_registry.py`, which names its provider, plus its `tokenizer.json` file under `embedding/tokenizers/data/`.
 
 Why ostra is built this way, and what each choice costs, is in [DESIGN.md](DESIGN.md).
 
@@ -314,8 +294,8 @@ More detail is in [reports/embedding-timing.md](reports/embedding-timing.md).
 
 - Office files are skipped. Only the text layer of a PDF is read: a scanned PDF has none and needs OCR, which ostra does not do. Search results name the PDF file, not the page.
 - A moved file is embedded again under its new path. Its old path is removed.
-- The chunk digests are SHA-256 of the chunk text. Identical text in two files is stored once per file path when `near_duplicate_detection` is off.
-- The near-duplicate similarity is an estimate. Near the threshold, a chunk can be skipped or stored by a small margin.
+- The chunk digests are SHA-256 of the chunk text. Identical text in two files is stored once per file path, and a search shows it once.
+- Only identical chunk texts are shown once. A copy with a small edit, or with its text shifted across the chunk borders, is a result of its own.
 
 ## Roadmap
 

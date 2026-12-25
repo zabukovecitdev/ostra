@@ -10,8 +10,6 @@ DEFAULT_DATABASE_PATH = DATA_DIRECTORY / "ostra.db"
 """Location of the database when the config file does not set one."""
 DEFAULT_CHUNK_OVERLAP_TOKENS = 50
 """Tokens that two neighbouring chunks share when the config file does not set the overlap."""
-DEFAULT_NEAR_DUPLICATE_THRESHOLD = 0.85
-"""Estimated Jaccard similarity from which a chunk counts as a near duplicate of a chunk of another document."""
 BINARY_SEARCH_CANDIDATES = 20
 """The chunks that the binary search takes by Hamming distance before it reranks them by the full vector."""
 OWNER_ONLY_DIRECTORY_MODE = 0o700

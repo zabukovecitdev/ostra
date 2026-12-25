@@ -27,11 +27,11 @@ from ostra.embedding.providers.embedding_provider import EmbeddingProvider
 from ostra.embedding.providers.model_download_error import ModelDownloadError
 from ostra.embedding.providers.ollama_model_missing_error import OllamaModelMissingError
 from ostra.embedding.providers.ollama_unavailable_error import OllamaUnavailableError
-from ostra.index.chunk_match import ChunkMatch
 from ostra.indexing.processed_document import ProcessedDocument
+from ostra.search.search_result import SearchResult
 
 NOTE = " ".join(f"word{number}" for number in range(200))
-"""A note of 200 distinct words, long enough for the near-duplicate check."""
+"""A note of 200 distinct words, which is one chunk."""
 
 KEPT_CHUNKS = "Chunks embedded so far are kept; run ostra config again to save the settings and continue."
 """The sentence that ostra config prints when indexing a model change stopped before the settings were saved."""
@@ -332,7 +332,7 @@ def test_main__search_interactive_flag__browses_chunks_with_their_files(
     main.main(["search", "word", "--interactive", "--limit", "2"])
 
     assert [query for query, _ in browsed] == ["word"]
-    assert [match.document_id for match in browsed[0][1]] == [str(file_path), str(file_path)]
+    assert [result.document.document_id for result in browsed[0][1]] == [str(file_path), str(file_path)]
     assert capsys.readouterr().out == ""
 
 
@@ -828,35 +828,15 @@ def test_main__pdf_in_folder__indexed_and_found_by_search(
     assert "alpha beta" in output
 
 
-def test_main__index_folder_with_near_duplicate__prints_chunk_and_summary(
+def test_main__index_two_almost_identical_files__stores_both(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    """Print each skipped near-duplicate chunk under its file, and the count at the end of the run."""
+    """Store a file that differs from another one in a single word, so that a search can find it."""
     notes = tmp_path / "notes"
     notes.mkdir()
     (notes / "a.txt").write_text(NOTE)
     (notes / "b.txt").write_text(NOTE.replace("word100 ", "changed100 "))
-    monkeypatch.setattr(
-        main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db", directories=[notes])
-    )
-
-    main.main(["index", "--all"])
-
-    lines = capsys.readouterr().out.splitlines()
-    assert lines[1:3] == [f"✓ {notes / 'a.txt'}", f"≈ {notes / 'b.txt'}"]
-    assert lines[3].startswith(f"  ~ chunk 1 matches {notes / 'a.txt'} (similarity 0.9")
-    assert lines[-2:] == ["Indexed 1 file, 1 unchanged.", "Skipped 1 near-duplicate chunk in 1 document."]
-
-
-def test_main__index_near_duplicate_detection_off__stores_the_copy_and_prints_no_summary(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-) -> None:
-    """Store both files and print nothing about near-duplicates when the detection is off."""
-    notes = tmp_path / "notes"
-    notes.mkdir()
-    (notes / "a.txt").write_text(NOTE)
-    (notes / "b.txt").write_text(NOTE)
-    config = AppConfig(database_path=tmp_path / "ostra.db", directories=[notes], near_duplicate_detection=False)
+    config = AppConfig(database_path=tmp_path / "ostra.db", directories=[notes])
     monkeypatch.setattr(main, "load_config", lambda: config)
 
     main.main(["index", "--all"])
@@ -864,6 +844,30 @@ def test_main__index_near_duplicate_detection_off__stores_the_copy_and_prints_no
     assert capsys.readouterr().out == f"Database ready.\n✓ {notes / 'a.txt'}\n✓ {notes / 'b.txt'}\nIndexed 2 files.\n"
     with index_session.open_index(config) as session:
         assert session.model_index.stored_digests(str(notes / "b.txt"))
+
+
+def test_main__search_text_in_two_files__prints_it_once_with_both_files(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Print a text that two files share as one result that names both, in the text and in the JSON output."""
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    for name in ("a.txt", "b.txt"):
+        (notes / name).write_text("alpha beta")
+    config = AppConfig(database_path=tmp_path / "ostra.db", directories=[notes])
+    monkeypatch.setattr(main, "load_config", lambda: config)
+    main.main(["index", "--all"])
+    capsys.readouterr()
+
+    main.main(["search", "alpha"])
+    text = capsys.readouterr().out
+    main.main(["search", "alpha", "--json"])
+    results = json.loads(capsys.readouterr().out)
+
+    assert text == f"match 100%  file={notes / 'a.txt'}\n  also in file={notes / 'b.txt'}\nalpha beta\n\n"
+    assert [(result["file_path"], result["also_in"]) for result in results] == [
+        (str(notes / "a.txt"), [str(notes / "b.txt")])
+    ]
 
 
 def test_main__search_ollama_unavailable__exits_with_message_naming_the_address(
@@ -981,10 +985,7 @@ def test_main__index_twice__second_run_lists_no_file_and_says_up_to_date(
 
     main.main(["index", "--all"])
 
-    assert capsys.readouterr().out.splitlines()[-2:] == [
-        "Nothing to index: 1 file up to date.",
-        "No near-duplicate chunks found.",
-    ]
+    assert capsys.readouterr().out.splitlines()[-1] == "Nothing to index: 1 file up to date."
 
 
 def test_main__sigterm_during_index__stops_after_the_file_and_removes_nothing(
@@ -1083,10 +1084,10 @@ def _index_text(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> P
     return file_path
 
 
-def _record_browse(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, list[ChunkMatch]]]:
+def _record_browse(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, list[SearchResult]]]:
     """Replace the search browser with a recorder, and return the query and chunks of each call."""
-    browsed: list[tuple[str, list[ChunkMatch]]] = []
-    monkeypatch.setattr(commands, "browse", lambda query, matches: browsed.append((query, matches)))
+    browsed: list[tuple[str, list[SearchResult]]] = []
+    monkeypatch.setattr(commands, "browse", lambda query, results: browsed.append((query, results)))
     return browsed
 
 
