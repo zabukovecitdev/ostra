@@ -1,4 +1,3 @@
-from collections.abc import Set
 from pathlib import Path
 from types import TracebackType
 from typing import Self
@@ -9,28 +8,19 @@ from rich.table import Column
 from rich.text import Text
 
 from ostra.documents.document_source import DocumentSource
-from ostra.indexing.near_duplicate_chunk import NearDuplicateChunk
 from ostra.indexing.processed_document import ProcessedDocument
-
-PREVIEW_CHARACTERS = 60
-"""The number of characters of a skipped chunk that its line shows."""
 
 DONE_MARK = "✓"
 """The mark before a file whose chunks changed in the run."""
-
-NEAR_DUPLICATE_MARK = "≈"
-"""The mark before a file that stored nothing, because each of its new chunks was a near-duplicate."""
 
 
 class ProgressReporter:
     """Show the indexing progress on the terminal: a line for each changed file and a live line for the current one.
 
-    Each file whose chunks changed gets a line with a check mark when it is done, followed by its skipped
-    near-duplicate chunks. A file that stored nothing because all its new chunks were near-duplicates gets a line
-    with the near-duplicate mark instead, and counts as unchanged. The other files that did not change are only
-    counted, so that a run over an indexed folder prints nothing but the summary. The live line at the bottom shows
-    a spinner, the current file, a bar, the count and the elapsed time. It is shown only in a terminal; the lines of
-    the files are always printed.
+    Each file whose chunks changed gets a line with a check mark when it is done. The files that did not change are
+    only counted, so that a run over an indexed folder prints nothing but the summary. The live line at the bottom
+    shows a spinner, the current file, a bar, the count and the elapsed time. It is shown only in a terminal; the
+    lines of the files are always printed.
     """
 
     def __init__(
@@ -48,8 +38,6 @@ class ProgressReporter:
         self._progress = _build_progress(self._console, hidden)
         self._task = self._progress.add_task("", total=_total_documents(sources), document="")
         self._progress.start()
-        self._near_duplicates: list[NearDuplicateChunk] = []
-        self._pending: list[NearDuplicateChunk] = []
         self._changed_document_ids: set[str] = set()
         self.processed_document_ids: set[str] = set()
 
@@ -68,11 +56,6 @@ class ProgressReporter:
         """Remove the live line."""
         self._progress.stop()
 
-    @property
-    def near_duplicate_chunks(self) -> int:
-        """Return the number of skipped near-duplicate chunks."""
-        return len(self._near_duplicates)
-
     def document_started(self, document_id: str) -> None:
         """Show the ID of the document that is being processed on the live line.
 
@@ -82,7 +65,7 @@ class ProgressReporter:
         self._progress.update(self._task, document=display_name(document_id))
 
     def document_processed(self, document: ProcessedDocument) -> None:
-        """Count one processed document, and print it with its skipped chunks when it changed or had skipped chunks.
+        """Count one processed document, and print it when it changed.
 
         Args:
             document: The processed document and what it changed.
@@ -91,41 +74,8 @@ class ProgressReporter:
         self._progress.advance(self._task)
         if document.changed:
             self._changed_document_ids.add(document.document_id)
-            self._print_document(DONE_MARK, "green", document.document_id)
-        elif self._pending:
-            self._print_document(NEAR_DUPLICATE_MARK, "yellow", document.document_id)
-
-        for chunk in self._pending:
-            self._print(Text(format_near_duplicate(chunk), style="dim"))
-        self._pending = []
-
-    def near_duplicate_detected(self, chunk: NearDuplicateChunk) -> None:
-        """Count a skipped near-duplicate chunk, and print it under its document when the document is done.
-
-        Args:
-            chunk: The skipped chunk and the document that it matches.
-        """
-        self._pending.append(chunk)
-        self._near_duplicates.append(chunk)
-
-    def documents_matching(self, document_ids: Set[str]) -> set[str]:
-        """Return the documents with a skipped chunk that matched one of some documents.
-
-        Args:
-            document_ids: The IDs of the matched documents, such as the documents that were removed.
-
-        Returns:
-            The IDs of the documents whose skipped chunks matched one of them.
-        """
-        return {chunk.document_id for chunk in self._near_duplicates if chunk.matched_document_id in document_ids}
-
-    def forget_near_duplicates(self, document_ids: Set[str]) -> None:
-        """Stop counting the skipped chunks of some documents, because they are processed again.
-
-        Args:
-            document_ids: The IDs of the documents.
-        """
-        self._near_duplicates = [chunk for chunk in self._near_duplicates if chunk.document_id not in document_ids]
+            line = Text.assemble((DONE_MARK, "green"), " ", display_name(document.document_id))
+            self._console.print(line, soft_wrap=True)
 
     def summary(self) -> str:
         """Return the count of the changed files and of the unchanged files.
@@ -140,28 +90,6 @@ class ProgressReporter:
 
         indexed = f"Indexed {_count(changed, 'file')}"
         return f"{indexed}, {unchanged:,} unchanged." if unchanged else f"{indexed}."
-
-    def near_duplicate_summary(self) -> str:
-        """Return the count of the skipped near-duplicate chunks and of their documents.
-
-        Returns:
-            One line for the end of the run.
-        """
-        if not self.near_duplicate_chunks:
-            return "No near-duplicate chunks found."
-
-        documents = len({chunk.document_id for chunk in self._near_duplicates})
-        return (
-            f"Skipped {_count(self.near_duplicate_chunks, 'near-duplicate chunk')} in {_count(documents, 'document')}."
-        )
-
-    def _print_document(self, mark: str, style: str, document_id: str) -> None:
-        """Print the line of a document: its mark in a color, then its name."""
-        self._print(Text.assemble((mark, style), " ", display_name(document_id)))
-
-    def _print(self, line: Text) -> None:
-        """Print a line above the live line, on one line however wide the output is."""
-        self._console.print(line, soft_wrap=True)
 
 
 def display_name(document_id: str) -> str:
@@ -178,25 +106,6 @@ def display_name(document_id: str) -> str:
         return document_id
 
     return str(path.relative_to(Path.cwd()))
-
-
-def format_near_duplicate(chunk: NearDuplicateChunk) -> str:
-    """Describe a skipped near-duplicate chunk on one line, with the start of its text.
-
-    Args:
-        chunk: The skipped chunk.
-
-    Returns:
-        The line, indented under the ID of its document.
-    """
-    preview = " ".join(chunk.text.split())
-    if len(preview) > PREVIEW_CHARACTERS:
-        preview = preview[:PREVIEW_CHARACTERS].rstrip() + "..."
-
-    return (
-        f"  ~ chunk {chunk.chunk_number} matches {display_name(chunk.matched_document_id)} "
-        f'(similarity {chunk.similarity:.2f}): "{preview}"'
-    )
 
 
 def _build_progress(console: Console, disable: bool) -> Progress:

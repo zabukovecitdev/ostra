@@ -9,7 +9,7 @@ from evals.report import Report, build_csv, build_markdown, collect_rows, read_r
 
 def write_result(results: Path, run: str, name: str, mrr: float, database_bytes: int | None = 2 * 1024 * 1024) -> Path:
     """Write a result file of a run on the dataset news, with two groups of tasks, to the results folder."""
-    indexing: dict[str, object] = {"documents": 3, "seconds": 42.4, "near_duplicate_chunks": 0}
+    indexing: dict[str, object] = {"documents": 3, "seconds": 42.4}
     if database_bytes is not None:
         indexing["database_bytes"] = database_bytes
     summary = {"tasks": 4, "hit_at_1": 0.5, "hit_at_3": 0.75, "hit_at_5": 1.0, "mrr": mrr, "not_found": 0}
@@ -65,7 +65,7 @@ def test_build_markdown_has_a_row_for_each_run(report: Report) -> None:
     rows = [line for line in markdown.splitlines() if line.startswith("| `")]
     assert rows[0].startswith("| `chunk256` | 0.50 | 0.75 | 1.00 | 0.700 |")
     assert rows[1].startswith("| `chunk128` | 0.50 | 0.75 | 1.00 | 0.600 |")
-    assert "| potion | 128 | 50 | words | – | – | off | off | en | 42 s | 2.0 MB | 2.1 ms | `b7d489ac643b` |" in rows[1]
+    assert "| potion | 128 | 50 | words | – | – | off | en | 42 s | 2.0 MB | 2.1 ms | `b7d489ac643b` |" in rows[1]
     assert "| 42 s | – |" in rows[0]
 
 

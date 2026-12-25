@@ -2,35 +2,12 @@ from collections.abc import Callable
 
 from ostra.documents.document_source import DocumentSource
 from ostra.embedding.embedding_model import EmbeddingModel
-from ostra.index.model_index import ChunkSignatureIndex, ChunkWriteIndex
+from ostra.index.model_index import ChunkWriteIndex
 from ostra.indexing.ingestion_pipeline import IngestionPipeline
 from ostra.indexing.ingestion_runner import run_ingestion
-from ostra.indexing.near_duplicate_chunk import NearDuplicateChunk
-from ostra.indexing.near_duplicate_detector import NearDuplicateDetector
 from ostra.indexing.processed_document import ProcessedDocument
 from ostra.splitting.chunking_strategy import ChunkingStrategy
 from ostra.splitting.splitter_factory import build_splitters
-
-
-def build_detector(model_index: ChunkSignatureIndex, threshold: float) -> NearDuplicateDetector:
-    """Build a near-duplicate detector that knows the stored chunks of an index.
-
-    The chunks that were stored before near-duplicate detection existed get their signature computed and stored
-    now, once.
-
-    Args:
-        model_index: The index whose stored chunks the new chunks are compared with.
-        threshold: The lowest estimated similarity that counts as a near-duplicate, from 0 to 1.
-
-    Returns:
-        The detector.
-    """
-    detector = NearDuplicateDetector(threshold)
-    computed = detector.load(model_index.signature_records())
-    if computed:
-        model_index.save_signatures(computed)
-
-    return detector
 
 
 def run_indexing(
@@ -42,8 +19,6 @@ def run_indexing(
     reindex: bool = False,
     on_document_processed: Callable[[ProcessedDocument], None] | None = None,
     on_document_started: Callable[[str], None] | None = None,
-    detector: NearDuplicateDetector | None = None,
-    on_near_duplicate: Callable[[NearDuplicateChunk], None] | None = None,
     chunking_strategy: ChunkingStrategy = ChunkingStrategy.WORDS,
     should_stop: Callable[[], bool] | None = None,
 ) -> int:
@@ -58,8 +33,6 @@ def run_indexing(
         reindex: Embed every chunk again, including chunks that are already stored.
         on_document_processed: Callback that receives what each processed document changed.
         on_document_started: Callback that receives the ID of each document before it is processed.
-        detector: The near-duplicate detector, loaded with the stored chunks. None turns the detection off.
-        on_near_duplicate: Callback that receives each new chunk that is skipped as a near-duplicate.
         chunking_strategy: How a file that is not Markdown is split into chunks.
         should_stop: Asked before each document. When it returns True, no further document is processed.
 
@@ -74,8 +47,6 @@ def run_indexing(
         reindex=reindex,
         on_document_processed=on_document_processed,
         on_document_started=on_document_started,
-        detector=detector,
-        on_near_duplicate=on_near_duplicate,
         chunking_strategy=chunking_strategy,
         should_stop=should_stop,
     )
@@ -90,8 +61,6 @@ def build_pipeline(
     reindex: bool = False,
     on_document_processed: Callable[[ProcessedDocument], None] | None = None,
     on_document_started: Callable[[str], None] | None = None,
-    detector: NearDuplicateDetector | None = None,
-    on_near_duplicate: Callable[[NearDuplicateChunk], None] | None = None,
     chunking_strategy: ChunkingStrategy = ChunkingStrategy.WORDS,
     should_stop: Callable[[], bool] | None = None,
 ) -> IngestionPipeline:
@@ -105,8 +74,6 @@ def build_pipeline(
         reindex: Embed every chunk again, including chunks that are already stored.
         on_document_processed: Callback that receives what each processed document changed.
         on_document_started: Callback that receives the ID of each document before it is processed.
-        detector: The near-duplicate detector, loaded with the stored chunks. None turns the detection off.
-        on_near_duplicate: Callback that receives each new chunk that is skipped as a near-duplicate.
         chunking_strategy: How a file that is not Markdown is split into chunks.
         should_stop: Asked before each document. When it returns True, no further document is processed.
 
@@ -125,7 +92,5 @@ def build_pipeline(
         reindex=reindex,
         on_document_processed=on_document_processed,
         on_document_started=on_document_started,
-        detector=detector,
-        on_near_duplicate=on_near_duplicate,
         should_stop=should_stop,
     )

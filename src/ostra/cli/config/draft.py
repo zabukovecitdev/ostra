@@ -26,8 +26,7 @@ ostra index. The Ollama address is not one of them: another server with the same
 class SetupDraft:
     """The answers of the setup so far. Each step reads and changes it.
 
-    The setup does not ask about the near-duplicate settings or the binary search. The draft keeps them, so that
-    saving the answers does not reset them.
+    The setup does not ask about the binary search. The draft keeps it, so that saving the answers does not reset it.
 
     Attributes:
         embedding_model: The chosen embedding model.
@@ -37,8 +36,6 @@ class SetupDraft:
         database_path: The SQLite database file.
         chunk_size_tokens: Tokens per chunk. None means the default chunk size of the embedding model.
         chunk_overlap_tokens: Tokens that consecutive chunks share.
-        near_duplicate_detection: Kept from the loaded settings: skip near-duplicate chunks of another document.
-        near_duplicate_threshold: Kept from the loaded settings: the lowest similarity that counts as a near-duplicate.
         binary_search: Kept from the loaded settings: search by the binary vectors first, then rerank.
     """
 
@@ -49,8 +46,6 @@ class SetupDraft:
     database_path: Path
     chunk_size_tokens: int | None
     chunk_overlap_tokens: int
-    near_duplicate_detection: bool
-    near_duplicate_threshold: float
     binary_search: bool
 
     @classmethod
@@ -74,8 +69,6 @@ class SetupDraft:
             database_path=config.database_path,
             chunk_size_tokens=config.chunk_size_tokens,
             chunk_overlap_tokens=config.chunk_overlap_tokens,
-            near_duplicate_detection=config.near_duplicate_detection,
-            near_duplicate_threshold=config.near_duplicate_threshold,
             binary_search=config.binary_search,
         )
 
@@ -97,8 +90,6 @@ class SetupDraft:
             database_path=self.database_path,
             chunk_size_tokens=self.chunk_size_tokens,
             chunk_overlap_tokens=self.chunk_overlap_tokens,
-            near_duplicate_detection=self.near_duplicate_detection,
-            near_duplicate_threshold=self.near_duplicate_threshold,
             binary_search=self.binary_search,
         )
 

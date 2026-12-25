@@ -4,10 +4,11 @@ from pathlib import Path
 
 import pytest
 from textual.pilot import Pilot
-from textual.widgets import ListView, Static
+from textual.widgets import Label, ListView, Static
 
 from ostra.cli.search_browser import SearchBrowser, browse_results, display_path, query_words
-from ostra.index.chunk_match import ChunkMatch
+from ostra.documents.document_record import DocumentRecord
+from ostra.search.search_result import SearchResult
 
 Steps = Callable[[Pilot[None]], Awaitable[None]]
 """The key presses and checks of one test, run while the browser is open."""
@@ -24,11 +25,10 @@ class OpenRecorder:
         return f"opened {path}"
 
 
-def chunk(document_id: str, text: str, distance: float = 0.13) -> ChunkMatch:
-    """Build a chunk match of a file."""
-    return ChunkMatch(
-        document_id=document_id, source="filesystem", title=document_id, digest=text, text=text, distance=distance
-    )
+def chunk(document_id: str, text: str, distance: float = 0.13, also_in: tuple[str, ...] = ()) -> SearchResult:
+    """Build a search result of a file, and of the other files with the same text."""
+    documents = tuple(DocumentRecord(path, source="filesystem", title=path) for path in (document_id, *also_in))
+    return SearchResult(documents=documents, digest=text, text=text, distance=distance)
 
 
 def run_browser(browser: SearchBrowser, steps: Steps) -> None:
@@ -95,6 +95,18 @@ def test_browser__list__shows_each_chunk_with_its_file() -> None:
 
     async def steps(pilot: Pilot[None]) -> None:
         assert len(browser.query_one("#results", ListView).children) == len(MATCHES)
+
+    run_browser(browser, steps)
+
+
+def test_browser__text_in_several_files__counts_them_in_the_list_and_names_them_in_the_preview() -> None:
+    """Show the number of the other files in the row, and their paths above the text."""
+    result = chunk("/notes/a.md", "The plan.", also_in=("/notes/b.md", "/notes/c.md"))
+    browser = SearchBrowser("plan", [result], OpenRecorder())
+
+    async def steps(pilot: Pilot[None]) -> None:
+        assert "/notes/a.md + 2 more files" in str(browser.query("#results Label").first(Label).render())
+        assert "/notes/a.md\nalso in /notes/b.md\nalso in /notes/c.md" in preview_text(browser)
 
     run_browser(browser, steps)
 

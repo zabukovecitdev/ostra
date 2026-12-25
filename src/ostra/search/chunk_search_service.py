@@ -1,11 +1,17 @@
 from ostra.embedding.providers.embedding_provider import EmbeddingProvider
+from ostra.embedding.vector import Vector
 from ostra.index.chunk_match import ChunkMatch
 from ostra.index.model_index import ChunkSearchIndex
+from ostra.search.search_result import SearchResult
+
+MAX_FETCHED_CHUNKS = 4096
+"""The most chunks that a search reads to fill its results. sqlite-vec accepts no larger number of neighbors."""
 
 
 class ChunkSearchService:
-    """Find the stored chunks that are closest in meaning to a query text.
+    """Find the stored chunks that are closest in meaning to a query text, each text once.
 
+    A text that several documents contain is one result that names all of them, so copies do not fill the results.
     With the binary search on, the index takes candidates by the binary quantized vectors and reranks them by the
     full vectors. Off, it compares the query with every full vector.
     """
@@ -17,21 +23,59 @@ class ChunkSearchService:
         self._model_index = model_index
         self._binary_search = binary_search
 
-    def search(self, query: str, limit: int, max_distance: float | None = None) -> list[ChunkMatch]:
-        """Embed the query and return the closest stored chunks.
+    def search(self, query: str, limit: int, max_distance: float | None = None) -> list[SearchResult]:
+        """Embed the query and return the closest chunk texts.
 
         Args:
             query: The text to search for.
-            limit: The number of chunks to return.
+            limit: The number of different chunk texts to return.
             max_distance: Drop the chunks with a larger cosine distance. None keeps every chunk.
 
         Returns:
-            The closest chunks, nearest first.
+            The closest chunk texts with their documents, nearest first.
         """
-        matches = self._model_index.search(
-            query=self._embedding_provider.embed_query(query), limit=limit, binary_search=self._binary_search
-        )
-        if max_distance is None:
-            return matches
+        matches = self._distinct_matches(self._embedding_provider.embed_query(query), limit)
+        if max_distance is not None:
+            matches = [match for match in matches if match.distance <= max_distance]
 
-        return [match for match in matches if match.distance <= max_distance]
+        documents = self._model_index.documents_by_digest(match.digest for match in matches)
+        return [
+            SearchResult(
+                documents=tuple(documents[match.digest]),
+                digest=match.digest,
+                text=match.text,
+                distance=match.distance,
+            )
+            for match in matches
+        ]
+
+    def _distinct_matches(self, query: Vector, limit: int) -> list[ChunkMatch]:
+        """Return the closest chunks with different texts.
+
+        When copies leave fewer texts than the limit, search again for twice as many chunks, until there are enough
+        texts, the index has no more chunks, or MAX_FETCHED_CHUNKS is reached.
+
+        Args:
+            query: The embedding vector of the query.
+            limit: The number of different texts to return.
+
+        Returns:
+            The nearest chunk of each text, nearest first.
+        """
+        fetched = limit
+        while True:
+            matches = self._model_index.search(query=query, limit=fetched, binary_search=self._binary_search)
+            distinct = _first_of_each_digest(matches)
+            if len(distinct) >= limit or len(matches) < fetched or fetched >= MAX_FETCHED_CHUNKS:
+                return distinct[:limit]
+
+            fetched = min(fetched * 2, MAX_FETCHED_CHUNKS)
+
+
+def _first_of_each_digest(matches: list[ChunkMatch]) -> list[ChunkMatch]:
+    """Keep the first match of each digest, in order."""
+    first: dict[str, ChunkMatch] = {}
+    for match in matches:
+        first.setdefault(match.digest, match)
+
+    return list(first.values())

@@ -26,7 +26,6 @@ def test_migrate__new_database__creates_chunks_table_with_document_columns(tmp_p
         ("title", "TEXT", 1),
         ("digest", "TEXT", 1),
         ("chunk_text", "TEXT", 0),
-        ("signature", "BLOB", 0),
         ("processed_at", "TEXT", 1),
     ]
 
