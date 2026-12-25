@@ -6,8 +6,8 @@ module of the package is internal and can change without notice.
 
 from ostra.document_index import Index
 from ostra.documents.document import Document
-from ostra.index.chunk_store import ChunkStore
-from ostra.index.sqlite.sqlite_chunk_store import SqliteChunkStore
+from ostra.index.sqlite.sqlite_vector_store import SqliteVectorStore
+from ostra.index.vector_store import VectorStore
 from ostra.search.search_result import SearchResult
 
-__all__ = ["ChunkStore", "Document", "Index", "SearchResult", "SqliteChunkStore"]
+__all__ = ["Document", "Index", "SearchResult", "SqliteVectorStore", "VectorStore"]

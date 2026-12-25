@@ -9,13 +9,13 @@ from conftest import make_spec
 
 from ostra.documents.document_record import DocumentRecord
 from ostra.embedding.vector import Vector
-from ostra.index.model_index_mismatch_error import ModelIndexMismatchError
-from ostra.index.sqlite.sqlite_chunk_store import SqliteChunkStore
-from ostra.index.sqlite.sqlite_model_index import SqliteModelIndex
+from ostra.index.collection_mismatch_error import CollectionMismatchError
+from ostra.index.sqlite.sqlite_collection import SqliteCollection
+from ostra.index.sqlite.sqlite_vector_store import SqliteVectorStore
 from ostra.indexing.embedded_chunk import EmbeddedChunk
 
 
-def save_chunk(index: SqliteModelIndex, vector: Vector, digest: str = "c1") -> None:
+def save_chunk(index: SqliteCollection, vector: Vector, digest: str = "c1") -> None:
     """Save one chunk with the vector in a document of its own digest."""
     chunk = EmbeddedChunk(digest=digest, text="text", embedding=vector)
     index.save_document(
@@ -23,11 +23,11 @@ def save_chunk(index: SqliteModelIndex, vector: Vector, digest: str = "c1") -> N
     )
 
 
-def test_model_index__two_models__each_gets_its_own_database_file(tmp_path: Path) -> None:
+def test_collection__two_models__each_gets_its_own_database_file(tmp_path: Path) -> None:
     """Create one database file for each model, named after the configured file and the model."""
-    with SqliteChunkStore.open(tmp_path / "ostra.db") as store:
-        store.model_index(make_spec("first", 8), create=True)
-        store.model_index(make_spec("second", 4), create=True)
+    with SqliteVectorStore.open(tmp_path / "ostra.db") as store:
+        store.collection(make_spec("first", 8), create=True)
+        store.collection(make_spec("second", 4), create=True)
 
     assert sorted(path.name for path in tmp_path.iterdir() if path.suffix == ".db") == [
         "ostra-first.db",
@@ -36,37 +36,37 @@ def test_model_index__two_models__each_gets_its_own_database_file(tmp_path: Path
     assert _query(tmp_path / "ostra-first.db", "SELECT model_id, dimensions FROM index_metadata") == [("first", 8)]
 
 
-def test_model_index__index_created__has_vectors_table_with_model_dimensions(tmp_path: Path) -> None:
+def test_collection__index_created__has_vectors_table_with_model_dimensions(tmp_path: Path) -> None:
     """Create a vectors table that has the dimensions of the model."""
-    with SqliteChunkStore.open(tmp_path / "ostra.db") as store:
-        index = store.model_index(make_spec("small", 3), create=True)
+    with SqliteVectorStore.open(tmp_path / "ostra.db") as store:
+        index = store.collection(make_spec("small", 3), create=True)
         save_chunk(index, Vector(model_id="small", values=(1.0, 0.0, 0.0)))
 
     assert _query(tmp_path / "ostra-small.db", "SELECT vec_length(embedding) FROM vectors") == [(3,)]
 
 
-def test_model_index__same_dimensions_other_fingerprint__raises_mismatch_error(tmp_path: Path) -> None:
+def test_collection__same_dimensions_other_fingerprint__raises_mismatch_error(tmp_path: Path) -> None:
     """Refuse to open the database of a model with other settings that make other vectors."""
     spec = make_spec("model", 4)
-    with SqliteChunkStore.open(tmp_path / "ostra.db") as store:
-        store.model_index(spec, create=True)
-        with pytest.raises(ModelIndexMismatchError):
-            store.model_index(replace(spec, provider_model="other:latest"), create=True)
+    with SqliteVectorStore.open(tmp_path / "ostra.db") as store:
+        store.collection(spec, create=True)
+        with pytest.raises(CollectionMismatchError):
+            store.collection(replace(spec, provider_model="other:latest"), create=True)
 
 
-def test_model_index__index_created__stores_binary_quantized_vector_of_each_chunk(tmp_path: Path) -> None:
+def test_collection__index_created__stores_binary_quantized_vector_of_each_chunk(tmp_path: Path) -> None:
     """Keep one bit for each dimension of a saved vector, 1 for a positive value, in the binary column."""
-    with SqliteChunkStore.open(tmp_path / "ostra.db") as store:
-        index = store.model_index(make_spec("bits", 8), create=True)
+    with SqliteVectorStore.open(tmp_path / "ostra.db") as store:
+        index = store.collection(make_spec("bits", 8), create=True)
         save_chunk(index, _bits_vector(1.0, -1.0, 0.5, -0.5, 0.0, 2.0, -2.0, 3.0))
 
     assert _query(tmp_path / "ostra-bits.db", "SELECT embedding_binary FROM vectors") == [(bytes([0b10100101]),)]
 
 
-def test_model_index__binary_column__ranks_chunks_by_hamming_distance(tmp_path: Path) -> None:
+def test_collection__binary_column__ranks_chunks_by_hamming_distance(tmp_path: Path) -> None:
     """Find the chunk whose signs match the query with a KNN query on the binary column."""
-    with SqliteChunkStore.open(tmp_path / "ostra.db") as store:
-        index = store.model_index(make_spec("bits", 8), create=True)
+    with SqliteVectorStore.open(tmp_path / "ostra.db") as store:
+        index = store.collection(make_spec("bits", 8), create=True)
         save_chunk(index, _bits_vector(*(1.0,) * 8), digest="positive")
         save_chunk(index, _bits_vector(*(-1.0,) * 8), digest="negative")
 
@@ -80,10 +80,10 @@ def test_model_index__binary_column__ranks_chunks_by_hamming_distance(tmp_path: 
     assert rows == [("positive", 0.0), ("negative", 8.0)]
 
 
-def test_model_index__dimensions_not_multiple_of_8__creates_no_binary_column(tmp_path: Path) -> None:
+def test_collection__dimensions_not_multiple_of_8__creates_no_binary_column(tmp_path: Path) -> None:
     """Leave out the binary column for a model whose dimensions do not fill whole bytes, and still save vectors."""
-    with SqliteChunkStore.open(tmp_path / "ostra.db") as store:
-        index = store.model_index(make_spec("small", 3), create=True)
+    with SqliteVectorStore.open(tmp_path / "ostra.db") as store:
+        index = store.collection(make_spec("small", 3), create=True)
         save_chunk(index, Vector(model_id="small", values=(1.0, 0.0, 0.0)))
 
     columns = _query(tmp_path / "ostra-small.db", "PRAGMA table_info(vectors)")
@@ -93,8 +93,8 @@ def test_model_index__dimensions_not_multiple_of_8__creates_no_binary_column(tmp
 
 def test_save_document__title_changed__updates_every_chunk_of_the_document(tmp_path: Path) -> None:
     """Keep one title for a document, on its old chunks too, when a new chunk comes with a new title."""
-    with SqliteChunkStore.open(tmp_path / "ostra.db") as store:
-        index = store.model_index(make_spec("bits", 8), create=True)
+    with SqliteVectorStore.open(tmp_path / "ostra.db") as store:
+        index = store.collection(make_spec("bits", 8), create=True)
         old = EmbeddedChunk(digest="old", text="old", embedding=_bits_vector(*(1.0,) * 8))
         new = EmbeddedChunk(digest="new", text="new", embedding=_bits_vector(*(-1.0,) * 8))
         index.save_document(DocumentRecord(document_id="/a.txt", source="filesystem", title="Old"), [old], {"old"})
@@ -110,8 +110,8 @@ def test_save_document__title_changed__updates_every_chunk_of_the_document(tmp_p
 
 def test_search__binary_search__reranks_candidates_by_cosine_distance(tmp_path: Path) -> None:
     """Return the candidates of the binary search nearest first, with the cosine distance of the full vectors."""
-    with SqliteChunkStore.open(tmp_path / "ostra.db") as store:
-        index = store.model_index(make_spec("bits", 8), create=True)
+    with SqliteVectorStore.open(tmp_path / "ostra.db") as store:
+        index = store.collection(make_spec("bits", 8), create=True)
         save_chunk(index, _bits_vector(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0), digest="same")
         save_chunk(index, _bits_vector(1.0, 0.5, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1), digest="close")
         save_chunk(index, _bits_vector(-1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0), digest="opposite")
@@ -126,8 +126,8 @@ def test_search__binary_search__reranks_candidates_by_cosine_distance(tmp_path: 
 
 def test_search__binary_search__returns_only_the_candidates_of_the_binary_column(tmp_path: Path) -> None:
     """Miss a chunk that is close by the full vector but outside the 20 binary candidates, unless the flag is off."""
-    with SqliteChunkStore.open(tmp_path / "ostra.db") as store:
-        index = store.model_index(make_spec("bits", 8), create=True)
+    with SqliteVectorStore.open(tmp_path / "ostra.db") as store:
+        index = store.collection(make_spec("bits", 8), create=True)
         for number in range(20):
             save_chunk(
                 index, _bits_vector(0.1, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 + number / 100), f"same-signs-{number}"
@@ -145,8 +145,8 @@ def test_search__binary_search__returns_only_the_candidates_of_the_binary_column
 
 def test_search__limit_above_candidates__returns_limit_chunks(tmp_path: Path) -> None:
     """Take as many binary candidates as the limit when it is above 20."""
-    with SqliteChunkStore.open(tmp_path / "ostra.db") as store:
-        index = store.model_index(make_spec("bits", 8), create=True)
+    with SqliteVectorStore.open(tmp_path / "ostra.db") as store:
+        index = store.collection(make_spec("bits", 8), create=True)
         for number in range(25):
             save_chunk(index, _bits_vector(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 + number / 100), f"chunk-{number}")
 

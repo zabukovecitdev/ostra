@@ -233,7 +233,7 @@ from pathlib import Path
 
 import ostra
 
-index = ostra.Index(ostra.SqliteChunkStore(Path("triage.db")))
+index = ostra.Index(ostra.SqliteVectorStore(Path("triage.db")))
 
 index.embed(
     [
@@ -250,7 +250,7 @@ for result in index.search("cannot sign in", limit=5):
     print(result.document.document_id, result.distance, result.text)
 ```
 
-- `Index` takes any `ChunkStore`, an abstract class. `SqliteChunkStore` is the only one so far. Another database is one new `ChunkStore` class, whose `model_index` method returns a `ModelIndex` for that database.
+- `Index` takes any `VectorStore`, an abstract class. `SqliteVectorStore` is the only one so far. Another database is one new `VectorStore` class, whose `collection` method returns a `Collection` for that database.
 - `embed` adds to the index. A document with a known `document_id` replaces the stored one, and chunks that are already stored are not embedded again.
 - `result.documents` lists every document that contains the same chunk text, and `result.document` is the first of them.
 - The library uses the default model and the default settings. It does not read the config file or the `OSTRA_` environment variables of the command line.
@@ -270,8 +270,8 @@ src/ostra/
 │   ├── providers/         EmbeddingProvider (abstract, applies query and document prefixes), FastEmbed and Ollama, the Ollama check
 │   └── tokenizers/        Tokenizer (abstract), the tokenizer-file implementation and the tokenizer files
 ├── indexing/              run_indexing, pipeline, runner, cleanup of removed files
-├── index/                 ChunkStore and the index interfaces, ChunkMatch, index statistics and errors
-│   └── sqlite/            SQLite + sqlite-vec: SqliteChunkStore with one SqliteModelIndex for each model, versioned migrations
+├── index/                 VectorStore and Collection (abstract), ChunkMatch, index statistics and errors
+│   └── sqlite/            SQLite + sqlite-vec: SqliteVectorStore with one SqliteCollection for each model, versioned migrations
 ├── search/                chunk search service
 ├── status/                ostra status
 ├── utils/                 hashing, owner-only files
@@ -281,7 +281,7 @@ src/ostra/
 
 A source reads documents in its own thread and puts them in a bounded queue. The pipeline takes them from the queue, and it does not know where they come from. A new source, such as notes or email, is one new `DocumentSource` class. The document ID is the key of the stored chunks. The file system source uses the file path.
 
-The services depend on abstract classes (`DocumentSource`, `EmbeddingProvider`, `ChunkStore`, `ChunkSearchIndex`, `ChunkWriteIndex`), not on SQLite or Ollama. A new embedding provider is one name in `EmbeddingProviderName` and one builder in `PROVIDER_BUILDERS` of `embedding/embedding_model_factory.py`. A new embedding model is one `EmbeddingModelSpec` in `embedding/embedding_model_registry.py`, which names its provider, plus its `tokenizer.json` file under `embedding/tokenizers/data/`.
+The services depend on abstract classes (`DocumentSource`, `EmbeddingProvider`, `VectorStore`, `SearchableCollection`, `WritableCollection`), not on SQLite or Ollama. A new embedding provider is one name in `EmbeddingProviderName` and one builder in `PROVIDER_BUILDERS` of `embedding/embedding_model_factory.py`. A new embedding model is one `EmbeddingModelSpec` in `embedding/embedding_model_registry.py`, which names its provider, plus its `tokenizer.json` file under `embedding/tokenizers/data/`.
 
 Why ostra is built this way, and what each choice costs, is in [DESIGN.md](DESIGN.md).
 

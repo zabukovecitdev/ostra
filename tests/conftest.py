@@ -11,8 +11,8 @@ from ostra.embedding.embedding_model_spec import EmbeddingModelSpec
 from ostra.embedding.embedding_provider_name import EmbeddingProviderName
 from ostra.embedding.providers.embedding_provider import EmbeddingProvider
 from ostra.embedding.tokenizers.tokenizer import Tokenizer
-from ostra.index.sqlite.sqlite_chunk_store import SqliteChunkStore
-from ostra.index.sqlite.sqlite_model_index import SqliteModelIndex
+from ostra.index.sqlite.sqlite_collection import SqliteCollection
+from ostra.index.sqlite.sqlite_vector_store import SqliteVectorStore
 
 
 @pytest.fixture(autouse=True)
@@ -24,15 +24,15 @@ def config_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def index(store: SqliteChunkStore) -> SqliteModelIndex:
+def index(store: SqliteVectorStore) -> SqliteCollection:
     """Provide the index of the small test model."""
-    return store.model_index(TEST_SPEC, create=True)
+    return store.collection(TEST_SPEC, create=True)
 
 
 @pytest.fixture
-def store(database_path: Path) -> Iterator[SqliteChunkStore]:
+def store(database_path: Path) -> Iterator[SqliteVectorStore]:
     """Provide an open store and close it after the test."""
-    with SqliteChunkStore.open(database_path) as opened:
+    with SqliteVectorStore.open(database_path) as opened:
         yield opened
 
 

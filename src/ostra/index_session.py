@@ -5,8 +5,8 @@ from dataclasses import dataclass
 from ostra.config.app_config import AppConfig
 from ostra.embedding.embedding_model import EmbeddingModel
 from ostra.embedding.embedding_model_factory import build_embedding_model
-from ostra.index.model_index import ModelIndex
-from ostra.index.sqlite.sqlite_chunk_store import SqliteChunkStore
+from ostra.index.collection import Collection
+from ostra.index.sqlite.sqlite_vector_store import SqliteVectorStore
 
 
 @dataclass(frozen=True)
@@ -15,11 +15,11 @@ class IndexSession:
 
     Attributes:
         embedding_model: The embedding model of the configured settings.
-        model_index: The stored index of the chunks of that model.
+        collection: The stored chunks of that model.
     """
 
     embedding_model: EmbeddingModel
-    model_index: ModelIndex
+    collection: Collection
 
 
 @contextmanager
@@ -35,8 +35,8 @@ def open_index(config: AppConfig, model_id: str | None = None, create: bool = Fa
         The embedding model and its index.
     """
     embedding_model = build_embedding_model(config, model_id=model_id)
-    with SqliteChunkStore.open(config.database_path) as store:
+    with SqliteVectorStore.open(config.database_path) as store:
         yield IndexSession(
             embedding_model=embedding_model,
-            model_index=store.model_index(embedding_model.spec, create=create),
+            collection=store.collection(embedding_model.spec, create=create),
         )

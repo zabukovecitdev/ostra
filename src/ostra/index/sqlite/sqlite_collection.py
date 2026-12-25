@@ -6,7 +6,7 @@ from ostra.config.constants import BINARY_SEARCH_CANDIDATES
 from ostra.documents.document_record import DocumentRecord
 from ostra.embedding.vector import Vector
 from ostra.index.chunk_match import ChunkMatch
-from ostra.index.model_index import ModelIndex
+from ostra.index.collection import Collection
 from ostra.indexing.embedded_chunk import EmbeddedChunk
 
 BINARY_EMBEDDING_COLUMN = "embedding_binary"
@@ -16,7 +16,7 @@ MatchRow = tuple[str, str, str, str, str, float]
 """A search result row: the document ID, source, title, digest, text and cosine distance of a chunk."""
 
 
-class SqliteModelIndex(ModelIndex):
+class SqliteCollection(Collection):
     """Keep the chunks of one embedding model in the chunks table and the vec0 vectors table of its database.
 
     Each chunk row also holds the source and the title of its document, so a document has no row of its own and is

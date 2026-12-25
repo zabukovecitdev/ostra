@@ -124,7 +124,7 @@ def run_search(arguments: argparse.Namespace, config: AppConfig, session: IndexS
     binary_search = config.binary_search if arguments.binary_search is None else arguments.binary_search
     service = ChunkSearchService(
         embedding_provider=session.embedding_model.provider,
-        model_index=session.model_index,
+        collection=session.collection,
         binary_search=binary_search,
     )
     results = service.search(query=arguments.query, limit=arguments.limit, max_distance=arguments.max_distance)
@@ -210,7 +210,7 @@ def _run_indexing(
     run_indexing(
         chunk_size_tokens=config.chunk_size_tokens,
         chunk_overlap_tokens=config.chunk_overlap_tokens,
-        model_index=session.model_index,
+        collection=session.collection,
         embedding_model=session.embedding_model,
         sources=sources,
         reindex=reindex,
@@ -408,7 +408,7 @@ def _remove_missing_documents(session: IndexSession, sources: list[DocumentSourc
         sources: The sources of the documents.
         progress: The reporter of the run, with the IDs of the processed documents.
     """
-    removed = remove_missing_documents(session.model_index, sources, progress.processed_document_ids)
+    removed = remove_missing_documents(session.collection, sources, progress.processed_document_ids)
     if removed:
         print(f"Removed {_count(len(removed), 'file')} from the index (deleted, moved or no longer in the folders).")
 

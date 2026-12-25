@@ -843,7 +843,7 @@ def test_main__index_two_almost_identical_files__stores_both(
 
     assert capsys.readouterr().out == f"Database ready.\n✓ {notes / 'a.txt'}\n✓ {notes / 'b.txt'}\nIndexed 2 files.\n"
     with index_session.open_index(config) as session:
-        assert session.model_index.stored_digests(str(notes / "b.txt"))
+        assert session.collection.stored_digests(str(notes / "b.txt"))
 
 
 def test_main__search_text_in_two_files__prints_it_once_with_both_files(
@@ -1017,7 +1017,7 @@ def test_main__sigterm_during_index__stops_after_the_file_and_removes_nothing(
     assert "Indexed 1 file." in output
     assert "Stopped before the end." in output
     with index_session.open_index(config) as session:
-        assert {document.document_id for document in session.model_index.stored_documents()} == {
+        assert {document.document_id for document in session.collection.stored_documents()} == {
             str(notes / name) for name in ("a.txt", "b.txt", "c.txt")
         }
 

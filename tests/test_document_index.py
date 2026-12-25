@@ -8,20 +8,20 @@ from conftest import make_fake_model
 import ostra
 from ostra.embedding import embedding_model_factory
 from ostra.embedding.embedding_model_spec import EmbeddingModelSpec
-from ostra.index.model_index import ModelIndex
+from ostra.index.collection import Collection
 
 
-class RecordingStore(ostra.ChunkStore):
+class RecordingStore(ostra.VectorStore):
     """Stand in for another database: it records the calls and keeps the chunks in a store of its own."""
 
     def __init__(self, database_path: Path) -> None:
         self.calls: list[str] = []
-        self._store = ostra.SqliteChunkStore(database_path)
+        self._store = ostra.SqliteVectorStore(database_path)
 
-    def model_index(self, spec: EmbeddingModelSpec, create: bool) -> ModelIndex:
+    def collection(self, spec: EmbeddingModelSpec, create: bool) -> Collection:
         """Record the call and return the index."""
         self.calls.append("create" if create else "open")
-        return self._store.model_index(spec, create)
+        return self._store.collection(spec, create)
 
     def close(self) -> None:
         """Record the call and close the store."""
@@ -45,7 +45,7 @@ def built_models(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 @pytest.fixture
 def index(tmp_path: Path) -> ostra.Index:
     """Provide an index on an empty SQLite database."""
-    return ostra.Index(ostra.SqliteChunkStore(tmp_path / "triage.db"))
+    return ostra.Index(ostra.SqliteVectorStore(tmp_path / "triage.db"))
 
 
 def ticket(ticket_id: str, text: str) -> ostra.Document:
@@ -82,8 +82,8 @@ def test_embed__known_document_id__replaces_its_text(index: ostra.Index) -> None
     assert found(index) == [("T-1", "login works again")]
 
 
-def test_index__another_chunk_store__uses_and_closes_it(tmp_path: Path) -> None:
-    """Work with any ChunkStore, and close it after each call."""
+def test_index__another_vector_store__uses_and_closes_it(tmp_path: Path) -> None:
+    """Work with any VectorStore, and close it after each call."""
     store = RecordingStore(tmp_path / "triage.db")
     index = ostra.Index(store)
 

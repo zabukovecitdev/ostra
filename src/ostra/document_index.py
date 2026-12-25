@@ -2,7 +2,7 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 from ostra.documents.document import Document
-from ostra.index.chunk_store import ChunkStore
+from ostra.index.vector_store import VectorStore
 from ostra.search.search_result import SearchResult
 
 if TYPE_CHECKING:
@@ -21,11 +21,11 @@ class Index:
     command also imports this module.
     """
 
-    def __init__(self, database: ChunkStore) -> None:
+    def __init__(self, database: VectorStore) -> None:
         """Set the database that keeps the embeddings.
 
         Args:
-            database: The database, such as a SqliteChunkStore. The index depends only on the abstract class, so
+            database: The database, such as a SqliteVectorStore. The index depends only on the abstract class, so
                 another database can take its place.
         """
         self._database = database
@@ -47,7 +47,7 @@ class Index:
             pipeline = build_pipeline(
                 chunk_size_tokens=config.chunk_size_tokens,
                 chunk_overlap_tokens=config.chunk_overlap_tokens,
-                model_index=store.model_index(embedding_model.spec, create=True),
+                collection=store.collection(embedding_model.spec, create=True),
                 embedding_model=embedding_model,
                 chunking_strategy=config.chunking_strategy,
             )
@@ -70,8 +70,8 @@ class Index:
 
         config, embedding_model = self._settings()
         with self._database as store:
-            model_index = store.model_index(embedding_model.spec, create=False)
-            return ChunkSearchService(embedding_model.provider, model_index, config.binary_search).search(query, limit)
+            collection = store.collection(embedding_model.spec, create=False)
+            return ChunkSearchService(embedding_model.provider, collection, config.binary_search).search(query, limit)
 
     def _settings(self) -> tuple[AppConfig, EmbeddingModel]:
         """Return the settings and the embedding model, and build them on the first call."""

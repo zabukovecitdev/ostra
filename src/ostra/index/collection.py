@@ -7,8 +7,8 @@ from ostra.index.chunk_match import ChunkMatch
 from ostra.indexing.embedded_chunk import EmbeddedChunk
 
 
-class ChunkWriteIndex(ABC):
-    """Define what the ingestion needs from the index of an embedding model."""
+class WritableCollection(ABC):
+    """Define what the ingestion needs from the collection of an embedding model."""
 
     @abstractmethod
     def stored_digests(self, document_id: str) -> set[str]:
@@ -34,8 +34,8 @@ class ChunkWriteIndex(ABC):
         """
 
 
-class ChunkSearchIndex(ABC):
-    """Define what the search needs from the index of an embedding model."""
+class SearchableCollection(ABC):
+    """Define what the search needs from the collection of an embedding model."""
 
     @abstractmethod
     def search(self, query: Vector, limit: int, binary_search: bool = True) -> list[ChunkMatch]:
@@ -63,12 +63,12 @@ class ChunkSearchIndex(ABC):
         """
 
 
-class StoredDocumentIndex(ABC):
-    """Define what the removal of missing documents needs from the index of an embedding model."""
+class PrunableCollection(ABC):
+    """Define what the removal of missing documents needs from the collection of an embedding model."""
 
     @abstractmethod
     def stored_documents(self) -> list[DocumentRecord]:
-        """Return the documents that have at least one chunk in the index.
+        """Return the documents that have at least one chunk in the collection.
 
         Returns:
             The ID, source and title of each document, in document ID order.
@@ -76,12 +76,12 @@ class StoredDocumentIndex(ABC):
 
     @abstractmethod
     def delete_documents(self, document_ids: Iterable[str]) -> None:
-        """Delete the chunks and vectors of documents from the index.
+        """Delete the chunks and vectors of documents from the collection.
 
         Args:
             document_ids: The IDs of the documents to delete.
         """
 
 
-class ModelIndex(ChunkSearchIndex, ChunkWriteIndex, StoredDocumentIndex):
-    """Define the full index of one embedding model, which both searches and stores chunks."""
+class Collection(SearchableCollection, WritableCollection, PrunableCollection):
+    """Define the full collection of one embedding model, which both searches and stores chunks."""

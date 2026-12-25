@@ -9,7 +9,7 @@ from ostra.embedding.embedding_model_factory import ollama_base_url
 from ostra.embedding.embedding_model_registry import get_model_spec
 from ostra.embedding.embedding_provider_name import EmbeddingProviderName
 from ostra.embedding.providers.ollama_check import OllamaStatus, check_ollama
-from ostra.index.model_index_statistics import ModelIndexStatistics
+from ostra.index.collection_statistics import CollectionStatistics
 from ostra.index.sqlite.model_database_path import model_database_paths
 from ostra.index.sqlite.sqlite_index_statistics import read_documents, read_index_statistics
 
@@ -28,13 +28,13 @@ class IndexStatus:
         database_path: The configured database path. The database file of each model is next to it.
         database_bytes: The size of the model databases and their log files, or None when no model has a database
             yet.
-        indexes: The statistics of each model index.
+        indexes: The statistics of each collection.
         error: Why a database could not be read, or None.
     """
 
     database_path: Path
     database_bytes: int | None
-    indexes: list[ModelIndexStatistics]
+    indexes: list[CollectionStatistics]
     error: str | None = None
 
 

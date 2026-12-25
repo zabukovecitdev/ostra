@@ -3,20 +3,20 @@ from pathlib import Path
 from typing import Self
 
 from ostra.embedding.embedding_model_spec import EmbeddingModelSpec
-from ostra.index.chunk_store import ChunkStore
-from ostra.index.model_index_mismatch_error import ModelIndexMismatchError
+from ostra.index.collection_mismatch_error import CollectionMismatchError
 from ostra.index.model_not_indexed_error import ModelNotIndexedError
 from ostra.index.sqlite.model_database_path import model_database_path
+from ostra.index.sqlite.sqlite_collection import BINARY_EMBEDDING_COLUMN, SqliteCollection, has_binary_column
 from ostra.index.sqlite.sqlite_database import SqliteDatabase
 from ostra.index.sqlite.sqlite_index_statistics import indexed_model_ids
 from ostra.index.sqlite.sqlite_migrator import SqliteMigrator
-from ostra.index.sqlite.sqlite_model_index import BINARY_EMBEDDING_COLUMN, SqliteModelIndex, has_binary_column
+from ostra.index.vector_store import VectorStore
 
 IndexMetadata = tuple[str, int, str]
 """The row of index_metadata: the model ID, the dimensions and the fingerprint of the model of a database."""
 
 
-class SqliteChunkStore(ChunkStore):
+class SqliteVectorStore(VectorStore):
     """Keep the chunks of each embedding model in a SQLite database file of its own, with the sqlite-vec extension.
 
     The file of a model sits next to the configured database path, named after the model. It holds the chunks table,
@@ -33,8 +33,8 @@ class SqliteChunkStore(ChunkStore):
             database.close()
         self._databases.clear()
 
-    def model_index(self, spec: EmbeddingModelSpec, create: bool) -> SqliteModelIndex:
-        """Return the index of an embedding model, and create its database first when asked.
+    def collection(self, spec: EmbeddingModelSpec, create: bool) -> SqliteCollection:
+        """Return the collection of an embedding model, and create its database first when asked.
 
         Only a call with `create` set creates a database or its vectors table. Every call applies the migrations
         that have not run yet.
@@ -44,11 +44,11 @@ class SqliteChunkStore(ChunkStore):
             create: Create the database of the model when it does not exist.
 
         Returns:
-            The index of the model.
+            The collection of the model.
 
         Raises:
             ModelNotIndexedError: When the database of the model does not exist and `create` is False.
-            ModelIndexMismatchError: When the stored dimensions or fingerprint differ from the spec.
+            CollectionMismatchError: When the stored dimensions or fingerprint differ from the spec.
         """
         path = self.database_path(spec.model_id)
         if not create and not path.is_file():
@@ -60,7 +60,7 @@ class SqliteChunkStore(ChunkStore):
         self._databases.append(database)
         connection = database.connect()
         _check_metadata(connection, spec, create, self._database_path)
-        return SqliteModelIndex(connection, model_id=spec.model_id, dimensions=spec.dimensions)
+        return SqliteCollection(connection, model_id=spec.model_id, dimensions=spec.dimensions)
 
     def database_path(self, model_id: str) -> Path:
         """Return the database file of an embedding model.
@@ -77,7 +77,7 @@ class SqliteChunkStore(ChunkStore):
     def open(cls, database_path: Path) -> Self:
         """Return a store for the model databases next to a configured database path.
 
-        The database of a model is created and migrated when model_index opens it.
+        The database of a model is created and migrated when collection opens it.
 
         Args:
             database_path: The configured database path.
@@ -101,7 +101,7 @@ def _check_metadata(
 
     Raises:
         ModelNotIndexedError: When the database has no metadata and `create` is False.
-        ModelIndexMismatchError: When the stored dimensions or fingerprint differ from the spec.
+        CollectionMismatchError: When the stored dimensions or fingerprint differ from the spec.
     """
     metadata = _read_metadata(connection)
     if metadata is None:
@@ -112,7 +112,7 @@ def _check_metadata(
 
     _, stored_dimensions, stored_fingerprint = metadata
     if stored_dimensions != spec.dimensions or stored_fingerprint != spec.fingerprint:
-        raise ModelIndexMismatchError(spec.model_id, stored_dimensions, spec.dimensions)
+        raise CollectionMismatchError(spec.model_id, stored_dimensions, spec.dimensions)
 
 
 def _read_metadata(connection: sqlite3.Connection) -> IndexMetadata | None:

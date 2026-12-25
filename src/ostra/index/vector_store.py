@@ -3,10 +3,10 @@ from types import TracebackType
 from typing import Self
 
 from ostra.embedding.embedding_model_spec import EmbeddingModelSpec
-from ostra.index.model_index import ModelIndex
+from ostra.index.collection import Collection
 
 
-class ChunkStore(ABC):
+class VectorStore(ABC):
     """Define the interface of a database that keeps the chunks of each embedding model apart.
 
     A store is a context manager that closes its connections at the end of the block. It opens them again on the next
@@ -25,19 +25,19 @@ class ChunkStore(ABC):
         self.close()
 
     @abstractmethod
-    def model_index(self, spec: EmbeddingModelSpec, create: bool) -> ModelIndex:
-        """Return the index of an embedding model, and create it first when asked.
+    def collection(self, spec: EmbeddingModelSpec, create: bool) -> Collection:
+        """Return the collection of an embedding model, and create it first when asked.
 
         Args:
             spec: The embedding model.
-            create: Create the index of the model when it does not exist.
+            create: Create the collection of the model when it does not exist.
 
         Returns:
-            The index of the model.
+            The collection of the model.
 
         Raises:
-            ModelNotIndexedError: When the model has no index and `create` is False.
-            ModelIndexMismatchError: When the stored dimensions or fingerprint differ from the spec.
+            ModelNotIndexedError: When the model has no collection and `create` is False.
+            CollectionMismatchError: When the stored dimensions or fingerprint differ from the spec.
         """
 
     @abstractmethod

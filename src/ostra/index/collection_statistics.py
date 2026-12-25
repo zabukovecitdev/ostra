@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
-class ModelIndexStatistics:
+class CollectionStatistics:
     """Hold the size of the index of one embedding model.
 
     Attributes:
