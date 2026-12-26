@@ -2,7 +2,7 @@ from collections.abc import Callable
 
 from ostra.documents.document_source import DocumentSource
 from ostra.embedding.embedding_model import EmbeddingModel
-from ostra.index.model_index import ChunkWriteIndex
+from ostra.index.collection import WritableCollection
 from ostra.indexing.ingestion_pipeline import IngestionPipeline
 from ostra.indexing.ingestion_runner import run_ingestion
 from ostra.indexing.processed_document import ProcessedDocument
@@ -13,7 +13,7 @@ from ostra.splitting.splitter_factory import build_splitters
 def run_indexing(
     chunk_size_tokens: int | None,
     chunk_overlap_tokens: int,
-    model_index: ChunkWriteIndex,
+    collection: WritableCollection,
     embedding_model: EmbeddingModel,
     sources: list[DocumentSource],
     reindex: bool = False,
@@ -27,7 +27,7 @@ def run_indexing(
     Args:
         chunk_size_tokens: The chunk size in tokens. None means the default chunk size of the model.
         chunk_overlap_tokens: The number of tokens that two neighbor chunks share.
-        model_index: The index that stores the chunks of the embedding model.
+        collection: The collection that stores the chunks of the embedding model.
         embedding_model: The embedding model and its tokenizer.
         sources: The sources whose documents are indexed, in order.
         reindex: Embed every chunk again, including chunks that are already stored.
@@ -42,7 +42,7 @@ def run_indexing(
     pipeline = build_pipeline(
         chunk_size_tokens=chunk_size_tokens,
         chunk_overlap_tokens=chunk_overlap_tokens,
-        model_index=model_index,
+        collection=collection,
         embedding_model=embedding_model,
         reindex=reindex,
         on_document_processed=on_document_processed,
@@ -56,7 +56,7 @@ def run_indexing(
 def build_pipeline(
     chunk_size_tokens: int | None,
     chunk_overlap_tokens: int,
-    model_index: ChunkWriteIndex,
+    collection: WritableCollection,
     embedding_model: EmbeddingModel,
     reindex: bool = False,
     on_document_processed: Callable[[ProcessedDocument], None] | None = None,
@@ -69,7 +69,7 @@ def build_pipeline(
     Args:
         chunk_size_tokens: The chunk size in tokens. None means the default chunk size of the model.
         chunk_overlap_tokens: The number of tokens that two neighbor chunks share.
-        model_index: The index that stores the chunks of the embedding model.
+        collection: The collection that stores the chunks of the embedding model.
         embedding_model: The embedding model and its tokenizer.
         reindex: Embed every chunk again, including chunks that are already stored.
         on_document_processed: Callback that receives what each processed document changed.
@@ -81,7 +81,7 @@ def build_pipeline(
         The ingestion pipeline.
     """
     return IngestionPipeline(
-        model_index=model_index,
+        collection=collection,
         splitters=build_splitters(
             chunk_size_tokens=embedding_model.chunk_size_tokens(chunk_size_tokens),
             chunk_overlap_tokens=chunk_overlap_tokens,

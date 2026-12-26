@@ -38,8 +38,8 @@ from ostra.documents.source_factory import build_sources
 from ostra.embedding.embedding_model import EmbeddingModel
 from ostra.embedding.embedding_model_factory import build_embedding_model
 from ostra.embedding.providers.ollama_check import require_ollama_model
-from ostra.index.model_index import ModelIndex
-from ostra.index.sqlite.sqlite_chunk_store import SqliteChunkStore
+from ostra.index.collection import Collection
+from ostra.index.sqlite.sqlite_vector_store import SqliteVectorStore
 from ostra.indexing.indexing_service import run_indexing
 from ostra.search.chunk_search_service import ChunkSearchService
 
@@ -183,11 +183,11 @@ def run_evals(
     tasks = _read_tasks(settings)
     model = _load_model(settings, build_model)
     with _empty_database(run_directory, model.spec.model_id) as store:
-        model_index = store.model_index(model.spec, create=True)
-        indexing = _index_documents(settings, model_index, model)
+        collection = store.collection(model.spec, create=True)
+        indexing = _index_documents(settings, collection, model)
         search = ChunkSearchService(
             embedding_provider=model.provider,
-            model_index=model_index,
+            collection=collection,
             binary_search=settings.app_config.binary_search,
         )
         results = _ask_questions(search, tasks, settings.search_limit)
@@ -376,7 +376,7 @@ def _load_model(settings: RunSettings, build_model: ModelBuilder) -> EmbeddingMo
     return model
 
 
-def _empty_database(run_directory: Path, model_id: str) -> SqliteChunkStore:
+def _empty_database(run_directory: Path, model_id: str) -> SqliteVectorStore:
     """Step 4: start an empty database of the model in the run folder, after deleting the one of the last run.
 
     Args:
@@ -386,7 +386,7 @@ def _empty_database(run_directory: Path, model_id: str) -> SqliteChunkStore:
     Returns:
         The store, which creates the database when the run opens the index of the model.
     """
-    store = SqliteChunkStore.open(run_directory / DATABASE_FILE)
+    store = SqliteVectorStore.open(run_directory / DATABASE_FILE)
     database_path = store.database_path(model_id)
     for suffix in ("", "-wal", "-shm", "-journal"):
         Path(f"{database_path}{suffix}").unlink(missing_ok=True)
@@ -395,12 +395,12 @@ def _empty_database(run_directory: Path, model_id: str) -> SqliteChunkStore:
     return store
 
 
-def _index_documents(settings: RunSettings, model_index: ModelIndex, model: EmbeddingModel) -> Indexing:
+def _index_documents(settings: RunSettings, collection: Collection, model: EmbeddingModel) -> Indexing:
     """Step 5: index the documents of the dataset, and time it.
 
     Args:
         settings: The settings of the run.
-        model_index: The index of the run database.
+        collection: The collection of the run database.
         model: The embedding model.
 
     Returns:
@@ -411,7 +411,7 @@ def _index_documents(settings: RunSettings, model_index: ModelIndex, model: Embe
     documents = run_indexing(
         chunk_size_tokens=config.chunk_size_tokens,
         chunk_overlap_tokens=config.chunk_overlap_tokens,
-        model_index=model_index,
+        collection=collection,
         embedding_model=model,
         sources=build_sources(config),
         chunking_strategy=config.chunking_strategy,

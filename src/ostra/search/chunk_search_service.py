@@ -1,7 +1,7 @@
 from ostra.embedding.providers.embedding_provider import EmbeddingProvider
 from ostra.embedding.vector import Vector
 from ostra.index.chunk_match import ChunkMatch
-from ostra.index.model_index import ChunkSearchIndex
+from ostra.index.collection import SearchableCollection
 from ostra.search.search_result import SearchResult
 
 MAX_FETCHED_CHUNKS = 4096
@@ -17,10 +17,10 @@ class ChunkSearchService:
     """
 
     def __init__(
-        self, embedding_provider: EmbeddingProvider, model_index: ChunkSearchIndex, binary_search: bool = True
+        self, embedding_provider: EmbeddingProvider, collection: SearchableCollection, binary_search: bool = True
     ) -> None:
         self._embedding_provider = embedding_provider
-        self._model_index = model_index
+        self._collection = collection
         self._binary_search = binary_search
 
     def search(self, query: str, limit: int, max_distance: float | None = None) -> list[SearchResult]:
@@ -38,7 +38,7 @@ class ChunkSearchService:
         if max_distance is not None:
             matches = [match for match in matches if match.distance <= max_distance]
 
-        documents = self._model_index.documents_by_digest(match.digest for match in matches)
+        documents = self._collection.documents_by_digest(match.digest for match in matches)
         return [
             SearchResult(
                 documents=tuple(documents[match.digest]),
@@ -64,7 +64,7 @@ class ChunkSearchService:
         """
         fetched = limit
         while True:
-            matches = self._model_index.search(query=query, limit=fetched, binary_search=self._binary_search)
+            matches = self._collection.search(query=query, limit=fetched, binary_search=self._binary_search)
             distinct = _first_of_each_digest(matches)
             if len(distinct) >= limit or len(matches) < fetched or fetched >= MAX_FETCHED_CHUNKS:
                 return distinct[:limit]

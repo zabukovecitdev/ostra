@@ -5,8 +5,6 @@ from pathlib import Path
 from types import TracebackType
 from typing import Self
 
-import sqlite_vec
-
 from ostra.utils.owner_only import ensure_owner_only_directory, open_owner_only_file, restrict_owner_only_file
 
 logger = logging.getLogger(__name__)
@@ -45,12 +43,15 @@ class SqliteDatabase:
         """Open a connection with the sqlite-vec extension loaded.
 
         Reuse the open connection when one exists. Disable extension loading again after the load.
-        Turn on write-ahead logging, so one process can read while another process writes.
+        Turn on write-ahead logging, so one process can read while another process writes. Import sqlite-vec only
+        now, because it imports numpy, which is slow.
 
         Returns:
             An open connection with the sqlite-vec functions available.
         """
         if self._connection is None:
+            import sqlite_vec
+
             connection = sqlite3.connect(self._path, timeout=BUSY_TIMEOUT_SECONDS)
             connection.execute("PRAGMA journal_mode=WAL")
             connection.enable_load_extension(True)

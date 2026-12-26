@@ -3,11 +3,11 @@ from contextlib import closing
 from pathlib import Path
 
 from ostra.documents.document_record import DocumentRecord
-from ostra.index.model_index_statistics import ModelIndexStatistics
+from ostra.index.collection_statistics import CollectionStatistics
 from ostra.index.sqlite.model_database_path import model_database_path, model_database_paths
 
 
-def read_index_statistics(database_path: Path) -> list[ModelIndexStatistics]:
+def read_index_statistics(database_path: Path) -> list[CollectionStatistics]:
     """Count the files and chunks in the database of each embedding model, without changing the databases.
 
     Each database is opened read-only, so that reading the statistics never creates or migrates it. A file next to
@@ -22,7 +22,7 @@ def read_index_statistics(database_path: Path) -> list[ModelIndexStatistics]:
     Raises:
         sqlite3.Error: When a database cannot be read.
     """
-    statistics = [_model_index_statistics(path) for path in model_database_paths(database_path)]
+    statistics = [_collection_statistics(path) for path in model_database_paths(database_path)]
     return [entry for entry in statistics if entry is not None]
 
 
@@ -40,7 +40,7 @@ def indexed_model_ids(database_path: Path) -> list[str]:
     indexed = []
     for path in model_database_paths(database_path):
         try:
-            statistics = _model_index_statistics(path)
+            statistics = _collection_statistics(path)
         except sqlite3.Error:
             continue
 
@@ -64,7 +64,7 @@ def indexed_file_counts(database_path: Path) -> dict[str, int]:
     counts = {}
     for path in model_database_paths(database_path):
         try:
-            statistics = _model_index_statistics(path)
+            statistics = _collection_statistics(path)
         except sqlite3.Error:
             continue
 
@@ -96,7 +96,7 @@ def read_documents(database_path: Path, model_id: str) -> list[DocumentRecord]:
         return [DocumentRecord(document_id=row[0], source=row[1], title=row[2]) for row in rows]
 
 
-def _model_index_statistics(path: Path) -> ModelIndexStatistics | None:
+def _collection_statistics(path: Path) -> CollectionStatistics | None:
     """Count the files and chunks in the database of one model.
 
     Args:
@@ -120,7 +120,7 @@ def _model_index_statistics(path: Path) -> ModelIndexStatistics | None:
             "SELECT COUNT(DISTINCT document_id), COUNT(*), MAX(processed_at) FROM chunks"
         ).fetchone()
 
-    return ModelIndexStatistics(model_id=row[0], files=files, chunks=chunks, last_indexed=last_indexed)
+    return CollectionStatistics(model_id=row[0], files=files, chunks=chunks, last_indexed=last_indexed)
 
 
 def _connect_read_only(database_path: Path) -> sqlite3.Connection:

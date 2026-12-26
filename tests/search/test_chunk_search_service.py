@@ -3,7 +3,7 @@ from conftest import TEST_SPEC, ConstantEmbeddingProvider
 
 from ostra.documents.document_record import DocumentRecord
 from ostra.embedding.vector import Vector
-from ostra.index.sqlite.sqlite_model_index import SqliteModelIndex
+from ostra.index.sqlite.sqlite_collection import SqliteCollection
 from ostra.indexing.embedded_chunk import EmbeddedChunk
 from ostra.search import chunk_search_service
 from ostra.search.chunk_search_service import ChunkSearchService
@@ -15,14 +15,14 @@ FAR = [0.5, 0.5, 0.5, -0.5]
 """A vector with the cosine distance 0.5 to the query."""
 
 
-def store(index: SqliteModelIndex, document_id: str, text: str, values: list[float]) -> None:
+def store(index: SqliteCollection, document_id: str, text: str, values: list[float]) -> None:
     """Store a document with one chunk."""
     chunk = EmbeddedChunk(digest=hash_text(text), text=text, embedding=Vector(TEST_SPEC.model_id, tuple(values)))
     index.save_document(DocumentRecord(document_id, "notes", document_id), [chunk], current_digests={chunk.digest})
 
 
 def search(
-    index: SqliteModelIndex, limit: int, max_distance: float | None = None, binary_search: bool = True
+    index: SqliteCollection, limit: int, max_distance: float | None = None, binary_search: bool = True
 ) -> list[tuple[str, list[str]]]:
     """Search the index, and return the text and the document IDs of each result."""
     service = ChunkSearchService(ConstantEmbeddingProvider(TEST_SPEC), index, binary_search)
@@ -32,7 +32,7 @@ def search(
     ]
 
 
-def test_search__same_text_in_several_documents__is_one_result_with_all_of_them(index: SqliteModelIndex) -> None:
+def test_search__same_text_in_several_documents__is_one_result_with_all_of_them(index: SqliteCollection) -> None:
     """Return a shared text once and name its documents in order, also those beyond the limit."""
     for document_id in ("c.txt", "a.txt", "b.txt"):
         store(index, document_id, "copy", NEAR)
@@ -42,7 +42,7 @@ def test_search__same_text_in_several_documents__is_one_result_with_all_of_them(
 
 @pytest.mark.parametrize("binary_search", [True, False])
 def test_search__more_copies_than_the_limit__still_fills_the_limit(
-    index: SqliteModelIndex, binary_search: bool
+    index: SqliteCollection, binary_search: bool
 ) -> None:
     """Look past the copies, so that they do not take the places of other texts."""
     copies = [f"copy{number:02}.txt" for number in range(30)]
@@ -53,7 +53,7 @@ def test_search__more_copies_than_the_limit__still_fills_the_limit(
     assert search(index, limit=2, binary_search=binary_search) == [("copy", copies), ("other", ["other.txt"])]
 
 
-def test_search__almost_the_same_text__stays_separate(index: SqliteModelIndex) -> None:
+def test_search__almost_the_same_text__stays_separate(index: SqliteCollection) -> None:
     """Group only identical texts, because one word can change the meaning."""
     store(index, "a.txt", "The supplier is liable.", NEAR)
     store(index, "b.txt", "The supplier is not liable.", FAR)
@@ -61,7 +61,7 @@ def test_search__almost_the_same_text__stays_separate(index: SqliteModelIndex) -
     assert [documents for _, documents in search(index, limit=5)] == [["a.txt"], ["b.txt"]]
 
 
-def test_search__max_distance__drops_the_far_results(index: SqliteModelIndex) -> None:
+def test_search__max_distance__drops_the_far_results(index: SqliteCollection) -> None:
     """Keep only the results within the largest accepted distance."""
     store(index, "near.txt", "near", NEAR)
     store(index, "far.txt", "far", FAR)
@@ -70,7 +70,7 @@ def test_search__max_distance__drops_the_far_results(index: SqliteModelIndex) ->
 
 
 def test_search__copies_fill_every_fetched_chunk__stops_at_the_maximum(
-    index: SqliteModelIndex, monkeypatch: pytest.MonkeyPatch
+    index: SqliteCollection, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Return the texts found so far when the search reached the most chunks that it may read."""
     monkeypatch.setattr(chunk_search_service, "MAX_FETCHED_CHUNKS", 4)
@@ -81,6 +81,6 @@ def test_search__copies_fill_every_fetched_chunk__stops_at_the_maximum(
     assert [text for text, _ in search(index, limit=2)] == ["copy"]
 
 
-def test_search__empty_index__returns_nothing(index: SqliteModelIndex) -> None:
+def test_search__empty_index__returns_nothing(index: SqliteCollection) -> None:
     """Return no result when nothing is stored."""
     assert search(index, limit=5) == []

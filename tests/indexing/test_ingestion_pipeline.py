@@ -9,8 +9,8 @@ from ostra.documents.file_system_source import FileSystemSource
 from ostra.embedding.embedding_model_registry import MXBAI_EMBED_LARGE
 from ostra.embedding.providers.embedding_provider import EmbeddingProvider
 from ostra.embedding.vector import Vector
-from ostra.index.sqlite.sqlite_chunk_store import SqliteChunkStore
-from ostra.index.sqlite.sqlite_model_index import SqliteModelIndex
+from ostra.index.sqlite.sqlite_collection import SqliteCollection
+from ostra.index.sqlite.sqlite_vector_store import SqliteVectorStore
 from ostra.indexing.embedded_chunk import EmbeddedChunk
 from ostra.indexing.ingestion_pipeline import IngestionPipeline
 from ostra.indexing.ingestion_runner import run_ingestion
@@ -25,13 +25,13 @@ DATA_DIRECTORY = Path(__file__).parent.parent / "data"
 
 
 @pytest.fixture
-def index(store: SqliteChunkStore) -> SqliteModelIndex:
+def index(store: SqliteVectorStore) -> SqliteCollection:
     """Provide the index of the mxbai model, because the fake provider returns 1024 values."""
-    return store.model_index(MXBAI_EMBED_LARGE, create=True)
+    return store.collection(MXBAI_EMBED_LARGE, create=True)
 
 
 def make_service(
-    index: SqliteModelIndex,
+    index: SqliteCollection,
     directory: Path,
     reindex: bool = False,
     chunk_size_tokens: int = 510,
@@ -41,7 +41,7 @@ def make_service(
     """Build an ingestion that reads one directory and stores results through the index."""
     provider = embedding_provider or FakeEmbeddingProvider()
     pipeline = IngestionPipeline(
-        model_index=index,
+        collection=index,
         splitters=SplitterRegistry(
             default=TextSplitter(
                 chunk_size_tokens=chunk_size_tokens,
@@ -73,7 +73,7 @@ def one_token_per_word(word: str) -> int:
     return 1
 
 
-def stored_chunks(index: SqliteModelIndex, file_path: Path) -> set[str]:
+def stored_chunks(index: SqliteCollection, file_path: Path) -> set[str]:
     """Return the stored chunk digests of one file."""
     return index.stored_digests(str(file_path))
 
@@ -91,7 +91,7 @@ class FolderIngestion:
         run_ingestion(FileSystemSource(directories=[self._directory]), self._pipeline)
 
 
-def test_process_files__new_file__embeds_one_chunk(index: SqliteModelIndex, tmp_path: Path) -> None:
+def test_process_files__new_file__embeds_one_chunk(index: SqliteCollection, tmp_path: Path) -> None:
     """Embed the words of a new file as one chunk when the file is shorter than the chunk size."""
     (tmp_path / "a.txt").write_text("alpha\nbeta\n")
     service = make_service(index, tmp_path)
@@ -101,7 +101,7 @@ def test_process_files__new_file__embeds_one_chunk(index: SqliteModelIndex, tmp_
     assert service.provider.calls == ["alpha beta"]
 
 
-def test_process_files__new_file__saves_digest_of_each_chunk(index: SqliteModelIndex, tmp_path: Path) -> None:
+def test_process_files__new_file__saves_digest_of_each_chunk(index: SqliteCollection, tmp_path: Path) -> None:
     """Save the digest of each chunk of the file."""
     file_path = tmp_path / "a.txt"
     file_path.write_text("alpha\nbeta\n")
@@ -111,7 +111,7 @@ def test_process_files__new_file__saves_digest_of_each_chunk(index: SqliteModelI
     assert stored_chunks(index, file_path) == {hash_text("alpha beta")}
 
 
-def test_process_files__identical_chunks__embeds_the_chunk_once(index: SqliteModelIndex, tmp_path: Path) -> None:
+def test_process_files__identical_chunks__embeds_the_chunk_once(index: SqliteCollection, tmp_path: Path) -> None:
     """Embed a repeated chunk only once within one file."""
     (tmp_path / "a.txt").write_text("same\nsame\n")
     service = make_service(index, tmp_path, chunk_size_tokens=1, chunk_overlap_tokens=0)
@@ -122,7 +122,7 @@ def test_process_files__identical_chunks__embeds_the_chunk_once(index: SqliteMod
 
 
 def test_process_files__overlapping_chunks__embeds_each_chunk_with_overlap(
-    index: SqliteModelIndex, tmp_path: Path
+    index: SqliteCollection, tmp_path: Path
 ) -> None:
     """Embed each chunk, and start each chunk with the words that overlap the previous chunk."""
     (tmp_path / "a.txt").write_text("a b c d e\n")
@@ -133,7 +133,7 @@ def test_process_files__overlapping_chunks__embeds_each_chunk_with_overlap(
     assert service.provider.calls == ["a b c", "c d e"]
 
 
-def test_process_files__second_run_file_unchanged__embeds_nothing(index: SqliteModelIndex, tmp_path: Path) -> None:
+def test_process_files__second_run_file_unchanged__embeds_nothing(index: SqliteCollection, tmp_path: Path) -> None:
     """Embed no chunks on a second run when the file did not change."""
     (tmp_path / "a.txt").write_text("alpha\nbeta\n")
     service = make_service(index, tmp_path)
@@ -146,7 +146,7 @@ def test_process_files__second_run_file_unchanged__embeds_nothing(index: SqliteM
 
 
 def test_process_files__run_stopped_after_first_chunk__resumes_at_next_chunk(
-    index: SqliteModelIndex, tmp_path: Path
+    index: SqliteCollection, tmp_path: Path
 ) -> None:
     """Skip the chunks that a stopped run already saved and process the remaining chunks."""
     file_path = tmp_path / "a.txt"
@@ -164,7 +164,7 @@ def test_process_files__run_stopped_after_first_chunk__resumes_at_next_chunk(
     assert service.provider.calls == ["beta", "gamma"]
 
 
-def test_process_files__chunk_changed__embeds_only_the_changed_chunk(index: SqliteModelIndex, tmp_path: Path) -> None:
+def test_process_files__chunk_changed__embeds_only_the_changed_chunk(index: SqliteCollection, tmp_path: Path) -> None:
     """Embed only the chunk whose content changed since the last run."""
     file_path = tmp_path / "a.txt"
     file_path.write_text("alpha\nbeta\n")
@@ -178,7 +178,7 @@ def test_process_files__chunk_changed__embeds_only_the_changed_chunk(index: Sqli
     assert service.provider.calls == ["changed"]
 
 
-def test_process_files__word_inserted_above__embeds_only_the_new_chunk(index: SqliteModelIndex, tmp_path: Path) -> None:
+def test_process_files__word_inserted_above__embeds_only_the_new_chunk(index: SqliteCollection, tmp_path: Path) -> None:
     """Embed only the new chunk when a word is inserted above existing chunks."""
     file_path = tmp_path / "a.txt"
     file_path.write_text("alpha\nbeta\n")
@@ -193,7 +193,7 @@ def test_process_files__word_inserted_above__embeds_only_the_new_chunk(index: Sq
 
 
 def test_process_files__file_got_shorter__deletes_digests_of_removed_chunks(
-    index: SqliteModelIndex, tmp_path: Path
+    index: SqliteCollection, tmp_path: Path
 ) -> None:
     """Delete the stored digests of chunks that the file no longer has."""
     file_path = tmp_path / "a.txt"
@@ -208,7 +208,7 @@ def test_process_files__file_got_shorter__deletes_digests_of_removed_chunks(
 
 
 def test_process_files__reindex_and_unchanged_file__embeds_every_chunk_again(
-    index: SqliteModelIndex, tmp_path: Path
+    index: SqliteCollection, tmp_path: Path
 ) -> None:
     """Embed every chunk again on a reindex run even when the file did not change."""
     (tmp_path / "a.txt").write_text("alpha\nbeta\n")
@@ -221,7 +221,7 @@ def test_process_files__reindex_and_unchanged_file__embeds_every_chunk_again(
 
 
 def test_process_files__reindex_and_identical_chunks__embeds_the_chunk_once(
-    index: SqliteModelIndex, tmp_path: Path
+    index: SqliteCollection, tmp_path: Path
 ) -> None:
     """Embed a repeated chunk only once on a reindex run."""
     (tmp_path / "a.txt").write_text("same\nsame\n")
@@ -232,7 +232,7 @@ def test_process_files__reindex_and_identical_chunks__embeds_the_chunk_once(
     assert service.provider.calls == ["same"]
 
 
-def test_process_files__reindex_and_chunk_removed__deletes_its_digest(index: SqliteModelIndex, tmp_path: Path) -> None:
+def test_process_files__reindex_and_chunk_removed__deletes_its_digest(index: SqliteCollection, tmp_path: Path) -> None:
     """Delete the stored digest of a removed chunk on a reindex run."""
     file_path = tmp_path / "a.txt"
     file_path.write_text("alpha\nbeta\n")
@@ -244,7 +244,7 @@ def test_process_files__reindex_and_chunk_removed__deletes_its_digest(index: Sql
     assert stored_chunks(index, file_path) == {hash_text("alpha")}
 
 
-def test_process_files__long_text_file__chunks_are_sized_and_overlap(index: SqliteModelIndex, tmp_path: Path) -> None:
+def test_process_files__long_text_file__chunks_are_sized_and_overlap(index: SqliteCollection, tmp_path: Path) -> None:
     """Split a long file into chunks of at most the chunk size, where each chunk overlaps the next."""
     file_path = tmp_path / "printing_press_history.txt"
     shutil.copy(DATA_DIRECTORY / "printing_press_history.txt", file_path)
@@ -261,7 +261,7 @@ def test_process_files__long_text_file__chunks_are_sized_and_overlap(index: Sqli
     assert len(stored_chunks(index, file_path)) == len(chunks)
 
 
-def test_process_files__new_chunk__embeds_chunk_and_stores_vector(index: SqliteModelIndex, tmp_path: Path) -> None:
+def test_process_files__new_chunk__embeds_chunk_and_stores_vector(index: SqliteCollection, tmp_path: Path) -> None:
     """Embed each new chunk and store its vector with the chunk digest."""
     file_path = tmp_path / "a.txt"
     file_path.write_text("alpha\nbeta\n")
@@ -277,7 +277,7 @@ def test_process_files__new_chunk__embeds_chunk_and_stores_vector(index: SqliteM
     assert matches[0].distance == pytest.approx(0.0, abs=1e-5)
 
 
-def test_process_files__second_run_unchanged__does_not_embed_again(index: SqliteModelIndex, tmp_path: Path) -> None:
+def test_process_files__second_run_unchanged__does_not_embed_again(index: SqliteCollection, tmp_path: Path) -> None:
     """Skip the embedding of chunks that a previous run already stored."""
     (tmp_path / "a.txt").write_text("alpha\nbeta\n")
     make_service(index, tmp_path).process_files()
@@ -288,7 +288,7 @@ def test_process_files__second_run_unchanged__does_not_embed_again(index: Sqlite
     assert provider.calls == []
 
 
-def test_process_files__reindex__embeds_every_chunk_again(index: SqliteModelIndex, tmp_path: Path) -> None:
+def test_process_files__reindex__embeds_every_chunk_again(index: SqliteCollection, tmp_path: Path) -> None:
     """Embed every chunk again on a reindex run."""
     (tmp_path / "a.txt").write_text("alpha\nbeta\n")
     make_service(index, tmp_path).process_files()
@@ -300,12 +300,12 @@ def test_process_files__reindex__embeds_every_chunk_again(index: SqliteModelInde
 
 
 def test_process_documents__document_from_any_source__stores_chunks_under_its_id_with_source_and_title(
-    index: SqliteModelIndex,
+    index: SqliteCollection,
 ) -> None:
     """Store the chunks of a document that did not come from a file, with its source and title."""
     document = Document(source="notes", document_id="note://1", title="One", text="alpha beta")
     pipeline = IngestionPipeline(
-        model_index=index,
+        collection=index,
         splitters=SplitterRegistry(
             default=TextSplitter(chunk_size_tokens=510, chunk_overlap_tokens=50, count_tokens=one_token_per_word)
         ),
@@ -321,11 +321,11 @@ def test_process_documents__document_from_any_source__stores_chunks_under_its_id
     ]
 
 
-def test_process_documents__callback_set__receives_each_document_id(index: SqliteModelIndex) -> None:
+def test_process_documents__callback_set__receives_each_document_id(index: SqliteCollection) -> None:
     """Call the callback with the ID of each document and its embedded chunks after it is processed."""
     seen: list[ProcessedDocument] = []
     pipeline = IngestionPipeline(
-        model_index=index,
+        collection=index,
         splitters=SplitterRegistry(
             default=TextSplitter(chunk_size_tokens=510, chunk_overlap_tokens=50, count_tokens=one_token_per_word)
         ),
@@ -340,7 +340,7 @@ def test_process_documents__callback_set__receives_each_document_id(index: Sqlit
     assert seen == [ProcessedDocument("note://1", embedded_chunks=1), ProcessedDocument("note://2", embedded_chunks=1)]
 
 
-def test_process_documents__second_run__reports_unchanged_and_removed_chunks(index: SqliteModelIndex) -> None:
+def test_process_documents__second_run__reports_unchanged_and_removed_chunks(index: SqliteCollection) -> None:
     """Report no change for an unchanged document, and the removed chunks of a shortened one."""
     seen: list[ProcessedDocument] = []
     splitter = TextSplitter(chunk_size_tokens=1, chunk_overlap_tokens=0, count_tokens=one_token_per_word)
@@ -362,11 +362,11 @@ def test_process_documents__second_run__reports_unchanged_and_removed_chunks(ind
     assert [document.changed for document in seen] == [True, False]
 
 
-def test_process_documents__should_stop_after_one__processes_only_the_first(index: SqliteModelIndex) -> None:
+def test_process_documents__should_stop_after_one__processes_only_the_first(index: SqliteCollection) -> None:
     """Stop before the next document once should_stop returns True, and keep the finished one."""
     seen: list[ProcessedDocument] = []
     pipeline = IngestionPipeline(
-        model_index=index,
+        collection=index,
         splitters=SplitterRegistry(
             default=TextSplitter(chunk_size_tokens=510, chunk_overlap_tokens=50, count_tokens=one_token_per_word)
         ),
@@ -384,7 +384,7 @@ def test_process_documents__should_stop_after_one__processes_only_the_first(inde
     assert not index.stored_digests("note://2")
 
 
-def test_process_documents__embedding_fails_midway__keeps_finished_chunks_and_resumes(index: SqliteModelIndex) -> None:
+def test_process_documents__embedding_fails_midway__keeps_finished_chunks_and_resumes(index: SqliteCollection) -> None:
     """Keep the chunks that were embedded before an error, and embed only the rest on the next run."""
 
     class FailingProvider(FakeEmbeddingProvider):
@@ -406,12 +406,12 @@ def test_process_documents__embedding_fails_midway__keeps_finished_chunks_and_re
 
 
 def test_process_documents__callbacks__started_before_each_document_and_processed_after(
-    index: SqliteModelIndex, tmp_path: Path
+    index: SqliteCollection, tmp_path: Path
 ) -> None:
     """Call the started callback before each document is embedded and the processed callback after it."""
     events: list[str] = []
     pipeline = IngestionPipeline(
-        model_index=index,
+        collection=index,
         splitters=SplitterRegistry(
             default=TextSplitter(chunk_size_tokens=510, chunk_overlap_tokens=0, count_tokens=one_token_per_word)
         ),
@@ -429,7 +429,7 @@ def test_process_documents__callbacks__started_before_each_document_and_processe
     assert events == ["started doc1", "processed doc1", "started doc2", "processed doc2"]
 
 
-def test_process_documents__file_path_id__gets_the_splitter_by_its_extension(index: SqliteModelIndex) -> None:
+def test_process_documents__file_path_id__gets_the_splitter_by_its_extension(index: SqliteCollection) -> None:
     """Ask for the splitter of each document by the extension of its ID, and an empty one when it has none."""
     extensions: list[str] = []
 

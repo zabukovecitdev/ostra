@@ -5,7 +5,7 @@ from pathlib import PurePath
 from ostra.documents.document import Document
 from ostra.documents.document_record import DocumentRecord
 from ostra.embedding.providers.embedding_provider import EmbeddingProvider
-from ostra.index.model_index import ChunkWriteIndex
+from ostra.index.collection import WritableCollection
 from ostra.indexing.chunk_normalization import normalize_chunk
 from ostra.indexing.embedded_chunk import EmbeddedChunk
 from ostra.indexing.processed_document import ProcessedDocument
@@ -22,7 +22,7 @@ class IngestionPipeline:
 
     def __init__(
         self,
-        model_index: ChunkWriteIndex,
+        collection: WritableCollection,
         splitters: SplitterRegistry,
         embedding_provider: EmbeddingProvider,
         reindex: bool,
@@ -31,7 +31,7 @@ class IngestionPipeline:
         should_stop: Callable[[], bool] | None = None,
         normalize_chunk: Callable[[str], str] = normalize_chunk,
     ) -> None:
-        self._model_index = model_index
+        self._collection = collection
         self._splitters = splitters
         self._embedding_provider = embedding_provider
         self._reindex = reindex
@@ -93,10 +93,10 @@ class IngestionPipeline:
         Returns:
             The counts of the embedded and removed chunks of the document.
         """
-        stored_digests = set() if self._reindex else self._model_index.stored_digests(document.document_id)
+        stored_digests = set() if self._reindex else self._collection.stored_digests(document.document_id)
         chunks = self._unique_chunks(document)
         new_chunks = [chunk for chunk in chunks.values() if chunk.digest not in stored_digests]
-        self._model_index.save_document(
+        self._collection.save_document(
             DocumentRecord(document_id=document.document_id, source=document.source, title=document.title),
             self._embed(new_chunks),
             current_digests=chunks.keys(),

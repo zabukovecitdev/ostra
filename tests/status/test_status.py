@@ -11,9 +11,9 @@ from ostra.documents.document_record import DocumentRecord
 from ostra.embedding.embedding_model_registry import BGE_M3, POTION_MULTILINGUAL_128M
 from ostra.embedding.providers.ollama_check import OllamaStatus
 from ostra.embedding.vector import Vector
-from ostra.index.sqlite.sqlite_chunk_store import SqliteChunkStore
+from ostra.index.sqlite.sqlite_collection import SqliteCollection
 from ostra.index.sqlite.sqlite_index_statistics import indexed_file_counts, read_documents, read_index_statistics
-from ostra.index.sqlite.sqlite_model_index import SqliteModelIndex
+from ostra.index.sqlite.sqlite_vector_store import SqliteVectorStore
 from ostra.indexing.embedded_chunk import EmbeddedChunk
 from ostra.status.status_service import AppStatus, collect_status
 
@@ -44,12 +44,12 @@ def status_for(
 
 
 @pytest.fixture
-def potion_index(store: SqliteChunkStore) -> SqliteModelIndex:
+def potion_index(store: SqliteVectorStore) -> SqliteCollection:
     """Provide the index of the default model, which the status reports on."""
-    return store.model_index(POTION_MULTILINGUAL_128M, create=True)
+    return store.collection(POTION_MULTILINGUAL_128M, create=True)
 
 
-def save_file(index: SqliteModelIndex, name: str, chunk_count: int, model_id: str = "test-model") -> None:
+def save_file(index: SqliteCollection, name: str, chunk_count: int, model_id: str = "test-model") -> None:
     """Store a file with the given number of chunks in the index of the model."""
     values = POTION_VECTOR if model_id == POTION_MULTILINGUAL_128M.model_id else (1.0, 0.0, 0.0, 0.0)
     chunks = [
@@ -67,9 +67,9 @@ def text_of(status: AppStatus, capsys: pytest.CaptureFixture[str]) -> str:
 
 
 def test_read_index_statistics__stored_files__counts_files_and_chunks(
-    index: SqliteModelIndex, database_path: Path
+    index: SqliteCollection, database_path: Path
 ) -> None:
-    """Count the files and the chunks of each model index, and the time of the newest chunk."""
+    """Count the files and the chunks of each collection, and the time of the newest chunk."""
     save_file(index, "a.txt", 3)
     save_file(index, "b.txt", 2)
 
@@ -80,8 +80,8 @@ def test_read_index_statistics__stored_files__counts_files_and_chunks(
     assert statistics["test-model"].last_indexed is not None
 
 
-def test_indexed_file_counts__stored_files__counts_files_by_model(index: SqliteModelIndex, database_path: Path) -> None:
-    """Count the files of each model index, by model ID, for the model list of ostra config."""
+def test_indexed_file_counts__stored_files__counts_files_by_model(index: SqliteCollection, database_path: Path) -> None:
+    """Count the files of each collection, by model ID, for the model list of ostra config."""
     save_file(index, "a.txt", 3)
     save_file(index, "b.txt", 2)
 
@@ -96,7 +96,7 @@ def test_indexed_file_counts__unreadable_database__is_left_out(tmp_path: Path) -
     assert indexed_file_counts(database_path) == {}
 
 
-def test_read_index_statistics__any_database__leaves_it_unchanged(index: SqliteModelIndex, database_path: Path) -> None:
+def test_read_index_statistics__any_database__leaves_it_unchanged(index: SqliteCollection, database_path: Path) -> None:
     """Open the database read-only, so that reading changes no byte of it."""
     save_file(index, "a.txt", 1)
     model_database = database_path.with_name("ostra-test-model.db")
@@ -165,7 +165,7 @@ def test_collect_status__model_in_process__does_not_ask_the_server(tmp_path: Pat
 
 
 def test_print_status__indexed_files__shows_counts_size_and_current_model(
-    potion_index: SqliteModelIndex, database_path: Path, capsys: pytest.CaptureFixture[str]
+    potion_index: SqliteCollection, database_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Show the files and chunks of the current model and the database size, and leave out empty indexes."""
     save_file(potion_index, "a.txt", 1200, model_id="potion-multilingual-128m")
@@ -230,7 +230,7 @@ def test_print_status__model_in_process__says_ollama_is_not_needed(
 
 
 def test_print_status__json__prints_the_overview_for_scripts(
-    potion_index: SqliteModelIndex, database_path: Path, capsys: pytest.CaptureFixture[str]
+    potion_index: SqliteCollection, database_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Print every field as JSON, with paths as text."""
     save_file(potion_index, "a.txt", 2, model_id="potion-multilingual-128m")
@@ -253,7 +253,7 @@ def test_format_size__sizes__uses_the_largest_fitting_unit(size: int, expected: 
 
 
 def test_read_documents__stored_files__returns_each_once_with_its_source(
-    index: SqliteModelIndex, database_path: Path
+    index: SqliteCollection, database_path: Path
 ) -> None:
     """Return each file with chunks in the index of the model once, and none for a model without an index."""
     save_file(index, "a.txt", 2)
@@ -266,7 +266,7 @@ def test_read_documents__stored_files__returns_each_once_with_its_source(
 
 
 def test_collect_status__folders_and_index__compares_files_by_path(
-    potion_index: SqliteModelIndex, database_path: Path, tmp_path: Path
+    potion_index: SqliteCollection, database_path: Path, tmp_path: Path
 ) -> None:
     """Count the indexed files, the new files and the indexed files that are gone."""
     notes = tmp_path / "notes"
@@ -288,7 +288,7 @@ def test_collect_status__no_index_for_model__has_no_coverage(tmp_path: Path) -> 
 
 
 def test_print_status__new_and_gone_files__says_what_ostra_index_would_change(
-    potion_index: SqliteModelIndex, database_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    potion_index: SqliteCollection, database_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Show how many folder files are indexed, which are not yet, and which indexed file is gone."""
     notes = tmp_path / "notes"
@@ -306,7 +306,7 @@ def test_print_status__new_and_gone_files__says_what_ostra_index_would_change(
 
 
 def test_print_status__all_files_indexed__gives_no_hint(
-    potion_index: SqliteModelIndex, database_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    potion_index: SqliteCollection, database_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Say only how many files are indexed when the index holds every folder file."""
     (tmp_path / "a.txt").write_text("text")
@@ -319,11 +319,11 @@ def test_print_status__all_files_indexed__gives_no_hint(
 
 
 def test_print_status__several_indexes__lists_the_current_model_first(
-    potion_index: SqliteModelIndex, store: SqliteChunkStore, database_path: Path, capsys: pytest.CaptureFixture[str]
+    potion_index: SqliteCollection, store: SqliteVectorStore, database_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Put the index of the current model on the first line, before indexes created earlier."""
     save_file(potion_index, "a.txt", 1, model_id="potion-multilingual-128m")
-    bge_index = store.model_index(BGE_M3, create=True)
+    bge_index = store.collection(BGE_M3, create=True)
     bge_values = (1.0,) + (0.0,) * (BGE_M3.dimensions - 1)
     chunk = EmbeddedChunk(digest="d", text="t", embedding=Vector("bge-m3", bge_values))
     bge_index.save_document(DocumentRecord("b.txt", "filesystem", "b.txt"), [chunk], current_digests={"d"})
@@ -337,7 +337,7 @@ def test_print_status__several_indexes__lists_the_current_model_first(
 
 
 def test_collect_status__file_under_missing_folder__is_not_counted_as_gone(
-    potion_index: SqliteModelIndex, database_path: Path, tmp_path: Path
+    potion_index: SqliteCollection, database_path: Path, tmp_path: Path
 ) -> None:
     """Keep the files of a folder that is not found, as ostra index does, instead of calling them gone."""
     drive = tmp_path / "drive"
@@ -349,7 +349,7 @@ def test_collect_status__file_under_missing_folder__is_not_counted_as_gone(
 
 
 def test_collect_status__file_of_removed_folder__is_counted_as_gone(
-    potion_index: SqliteModelIndex, database_path: Path, tmp_path: Path
+    potion_index: SqliteCollection, database_path: Path, tmp_path: Path
 ) -> None:
     """Count a file of a folder that is no longer configured, because ostra index removes it."""
     (tmp_path / "notes").mkdir()
@@ -361,7 +361,7 @@ def test_collect_status__file_of_removed_folder__is_counted_as_gone(
 
 
 def test_collect_status__no_folders__counts_nothing_as_gone(
-    potion_index: SqliteModelIndex, database_path: Path
+    potion_index: SqliteCollection, database_path: Path
 ) -> None:
     """Count nothing as gone without configured folders, because ostra index then removes nothing."""
     save_file(potion_index, "/gone/a.txt", 1, model_id="potion-multilingual-128m")
@@ -382,7 +382,7 @@ def test_collect_status__damaged_database__reports_it_as_unreadable(tmp_path: Pa
 
 
 def test_collect_status__log_file_disappears__counts_it_as_empty(
-    potion_index: SqliteModelIndex, database_path: Path, monkeypatch: pytest.MonkeyPatch
+    potion_index: SqliteCollection, database_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Add up the database files that still exist, when SQLite removes a log file while status reads it."""
     original_stat = Path.stat
