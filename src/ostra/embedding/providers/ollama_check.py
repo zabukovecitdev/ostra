@@ -1,3 +1,5 @@
+import threading
+from concurrent.futures import Future
 from dataclasses import dataclass
 
 import httpx
@@ -15,7 +17,7 @@ CONNECT_TIMEOUT_SECONDS = 5.0
 """Seconds that the setup waits for the Ollama server to answer."""
 LIST_TIMEOUT_SECONDS = 1.0
 """Seconds that the model list of the setup waits, so that a user without an Ollama server does not wait to see it."""
-UNREACHABLE_ERRORS = (ConnectionError, httpx.HTTPError, ResponseError, ValueError)
+UNREACHABLE_ERRORS = (ConnectionError, TimeoutError, httpx.HTTPError, ResponseError, ValueError)
 """The errors of a server that does not answer, or whose answer is not an Ollama model list (a server that is not
 Ollama)."""
 
@@ -94,9 +96,30 @@ def list_ollama_models(base_url: str, timeout: float = LIST_TIMEOUT_SECONDS) -> 
 
 
 def _fetch_model_names(base_url: str, timeout: float) -> set[str]:
-    """Ask the server for its model list and return the names with tags. The client errors pass through."""
-    response = Client(host=base_url, timeout=timeout).list()
-    return {_with_tag(model.model) for model in response.models if model.model}
+    """Ask the server for its model list in a thread, and wait for the answer until the timeout.
+
+    The timeout of the client covers neither the lookup of the host name nor the whole of a slow answer, and Python
+    handles no Ctrl-C during the lookup. Waiting for a thread has a real time limit and can be interrupted. The
+    thread is a daemon, so that a lookup that still runs does not keep the program from ending.
+
+    Raises:
+        TimeoutError: When the server did not answer in time. The client errors pass through.
+    """
+    answer: Future[set[str]] = Future()
+    threading.Thread(target=_answer_with_model_names, args=(answer, base_url, timeout), daemon=True).start()
+    try:
+        return answer.result(timeout)
+    except TimeoutError:
+        raise TimeoutError(f"No answer within {timeout:g} seconds.") from None
+
+
+def _answer_with_model_names(answer: Future[set[str]], base_url: str, timeout: float) -> None:
+    """Put the model names of the server, or the error of the client, in the answer."""
+    try:
+        response = Client(host=base_url, timeout=timeout).list()
+        answer.set_result({_with_tag(model.model) for model in response.models if model.model})
+    except Exception as error:
+        answer.set_exception(error)
 
 
 def _with_tag(name: str) -> str:

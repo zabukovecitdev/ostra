@@ -1,3 +1,6 @@
+import threading
+import time
+
 import httpx
 import pytest
 from ollama import ListResponse
@@ -16,12 +19,14 @@ class FakeClient:
     Attributes:
         models: The model names that list returns.
         error: The error that list raises, or None to return the models.
+        release: Set to let list go on. A test clears it to make the server hang.
         hosts: The address of each client that was created.
         timeouts: The timeout of each client that was created.
     """
 
     models: list[str] = []
     error: Exception | None = None
+    release: threading.Event = threading.Event()
     hosts: list[str] = []
     timeouts: list[float] = []
 
@@ -30,6 +35,7 @@ class FakeClient:
         FakeClient.timeouts.append(timeout)
 
     def list(self) -> ListResponse:
+        FakeClient.release.wait()
         if FakeClient.error is not None:
             raise FakeClient.error
         return ListResponse(models=[ListResponse.Model(model=name) for name in FakeClient.models])
@@ -39,6 +45,8 @@ class FakeClient:
 def fake_client(monkeypatch: pytest.MonkeyPatch) -> None:
     """Replace the Ollama client, so that no test calls a server."""
     FakeClient.models, FakeClient.error, FakeClient.hosts, FakeClient.timeouts = [], None, [], []
+    FakeClient.release = threading.Event()
+    FakeClient.release.set()
     monkeypatch.setattr(ollama_check, "Client", FakeClient)
 
 
@@ -78,6 +86,19 @@ def test_check_ollama__server_down__reports_unreachable(error: Exception) -> Non
 
     assert (status.reachable, status.model_present) == (False, False)
     assert status.error
+
+
+def test_check_ollama__client_ignores_its_timeout__reports_unreachable_in_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Stop waiting at the time limit, also when the client hangs in a host name lookup that its timeout misses."""
+    monkeypatch.setattr(ollama_check, "CONNECT_TIMEOUT_SECONDS", 0.05)
+    FakeClient.release.clear()
+    started = time.monotonic()
+
+    status = check_ollama("http://server:11434", "bge-m3:latest")
+
+    FakeClient.release.set()
+    assert time.monotonic() - started < 2
+    assert status == ollama_check.OllamaStatus(reachable=False, error="No answer within 0.05 seconds.")
 
 
 def test_list_ollama_models__names_with_and_without_tag__returns_names_with_tags() -> None:
