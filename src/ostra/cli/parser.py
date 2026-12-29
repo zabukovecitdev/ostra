@@ -67,17 +67,17 @@ def build_parser() -> argparse.ArgumentParser:
     index = commands.add_parser(
         "index",
         parents=[shared],
-        help="Embed and store the new or changed chunks of the current folder.",
-        description="Embed and store the new or changed chunks of the current folder, or of the given folders, and "
-        "add the folders to the config file.",
+        help="Embed and store the new or changed chunks of the current folder, or of the given folders and files.",
+        description="Embed and store the new or changed chunks of the current folder, or of the given folders and "
+        "files, and add them to the config file.",
     )
     index.set_defaults(handler=run_index, needs_index=True, create_index=True)
     index.add_argument(
-        "folders",
+        "paths",
         nargs="*",
         type=Path,
         metavar="PATH",
-        help="Folders to index and add to the config file, instead of the current folder.",
+        help="Folders or single files to index and add to the config file, instead of the current folder.",
     )
     index.add_argument(
         "--directory",
@@ -90,8 +90,8 @@ def build_parser() -> argparse.ArgumentParser:
     index.add_argument(
         "--all",
         action="store_true",
-        help="Index every configured folder instead of the current folder, and remove the files of the folders that "
-        "are no longer configured.",
+        help="Index every configured folder and file instead of the current folder, and remove the files that are no "
+        "longer configured.",
     )
     index.add_argument(
         "--reindex",
@@ -108,12 +108,20 @@ def build_parser() -> argparse.ArgumentParser:
     search = commands.add_parser(
         "search",
         parents=[shared],
-        help="Find the chunks closest to a query.",
-        description="Find the chunks closest to a query, nearest first. In a terminal, list them with their files, "
-        "show the text of the highlighted chunk, and open the file you pick. Otherwise print them.",
+        help="Find the chunks closest to a query, in all files or in one file.",
+        description="Find the chunks closest to a query, nearest first, in all files or in one file. In a terminal, "
+        "list them with their files, show the text of the highlighted chunk, and open the file you pick. Otherwise "
+        "print them.",
     )
     search.set_defaults(handler=run_search, needs_index=True, create_index=False)
     search.add_argument("query", help="The text to search for.")
+    search.add_argument(
+        "file",
+        nargs="?",
+        type=Path,
+        metavar="FILE",
+        help="Search only this indexed file, instead of every file.",
+    )
     search.add_argument(
         "--limit",
         type=int,

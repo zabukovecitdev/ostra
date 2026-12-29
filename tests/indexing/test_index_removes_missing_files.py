@@ -47,6 +47,10 @@ class Workspace:
         """Set the configured folders."""
         self.config = self.config.model_copy(update={"directories": [self.root / folder for folder in folders]})
 
+    def configure_files(self, *files: Path) -> None:
+        """Set the configured single files."""
+        self.config = self.config.model_copy(update={"files": list(files)})
+
     def stored_files(self) -> list[str]:
         """Return the paths of the files that have chunks in the index, relative to the workspace, with /."""
         with index_session.open_index(self.config) as session:
@@ -155,3 +159,55 @@ def test_index__nothing_missing__prints_no_removal(workspace: Workspace) -> None
     workspace.write("notes/a.txt")
 
     assert "Removed" not in workspace.index()
+
+
+def test_index__single_file__leaves_its_neighbours_alone(workspace: Workspace) -> None:
+    """Index only the given file: its neighbours are neither added nor removed."""
+    workspace.configure("notes")
+    workspace.write("notes/old.txt")
+    workspace.index()
+    given = workspace.write("notes/given.txt")
+    workspace.write("notes/new.txt")
+
+    output = workspace.index(str(given))
+
+    assert "Removed" not in output
+    assert workspace.stored_files() == ["notes/given.txt", "notes/old.txt"]
+
+
+def test_index_all__configured_file_outside_the_folders__keeps_it(workspace: Workspace) -> None:
+    """Keep and update a single file of the settings, and remove it once the settings no longer name it."""
+    workspace.configure("notes")
+    workspace.write("notes/a.txt")
+    single = workspace.write("other/single.txt")
+    workspace.configure_files(single)
+
+    workspace.index()
+    assert workspace.stored_files() == ["notes/a.txt", "other/single.txt"]
+
+    workspace.configure_files()
+    workspace.index()
+    assert workspace.stored_files() == ["notes/a.txt"]
+
+
+def test_index__folder_above_a_configured_file__keeps_the_file(workspace: Workspace) -> None:
+    """Keep a single file in a subfolder when the folder above it is indexed without its subfolders."""
+    single = workspace.write("notes/deep/single.txt")
+    workspace.write("notes/deep/other.txt")
+    workspace.configure_files(single)
+    workspace.index()
+
+    workspace.index(str(workspace.root / "notes"))
+
+    assert workspace.stored_files() == ["notes/deep/single.txt"]
+
+
+def test_index_all__configured_file_deleted__removes_it(workspace: Workspace) -> None:
+    """Remove a single file that was deleted from its folder."""
+    single = workspace.write("notes/single.txt")
+    workspace.configure_files(single)
+    workspace.index()
+    single.unlink()
+
+    assert "Removed 1 file" in workspace.index()
+    assert workspace.stored_files() == []

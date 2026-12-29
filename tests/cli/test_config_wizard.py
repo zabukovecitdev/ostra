@@ -636,3 +636,19 @@ def test_choose_model__defaults_prompter__asks_no_outside_system(tmp_path: Path)
     result = run_setup(DefaultsPrompter(), tmp_path / "config.json", services)
 
     assert result is not None and result.config.embedding_model == "potion-multilingual-128m"
+
+
+@pytest.mark.parametrize("keep", [True, False])
+def test_run_setup__single_files__are_kept_or_removed(tmp_path: Path, keep: bool) -> None:
+    """Keep the files that ostra index added, unless the user answers no."""
+    config_path = tmp_path / "config.json"
+    file = tmp_path / "a.txt"
+    write_config(config_path, directories=[str(tmp_path)], files=[str(file)])
+    prompter = ScriptedPrompter([KEEP, "", KEEP, keep, KEEP])
+
+    result = run_setup(prompter, config_path, make_services()[0], shortcut="folders")
+
+    assert "Keep these files?" in prompter.questions
+    assert result is not None
+    assert result.config.files == ([file] if keep else [])
+    assert result.index_changes == (() if keep else ("files",))

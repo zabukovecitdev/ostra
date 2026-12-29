@@ -35,10 +35,15 @@ def status_for(
     model_id: str | None = None,
     directories: list[Path] | None = None,
     recursive: bool = False,
+    files: list[Path] | None = None,
 ) -> AppStatus:
     """Collect the status of a config, with a fake Ollama answer."""
     config = AppConfig(
-        database_path=database_path, directories=directories or [], recursive=recursive, ollama_base_url=OLLAMA_URL
+        database_path=database_path,
+        directories=directories or [],
+        files=files or [],
+        recursive=recursive,
+        ollama_base_url=OLLAMA_URL,
     )
     return collect_status(config, Path("/config.json"), model_id=model_id, check=lambda url, model: answer)
 
@@ -195,6 +200,20 @@ def test_print_status__folders__shows_count_setting_and_missing_folder(
 
     assert "Folders     2 configured, subfolders included" in output
     assert f"{tmp_path / 'gone'} (not found)" in output
+
+
+def test_print_status__single_files__lists_them_and_marks_missing_ones(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Show the single files of the settings after the folders."""
+    present = tmp_path / "a.txt"
+    present.write_text("alpha")
+
+    output = text_of(status_for(tmp_path / "ostra.db", files=[present, tmp_path / "gone.txt"]), capsys)
+
+    assert "Files       2 configured" in output
+    assert f"{present}\n" in output
+    assert f"{tmp_path / 'gone.txt'} (not found)" in output
 
 
 def test_print_status__no_folders__points_to_config(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

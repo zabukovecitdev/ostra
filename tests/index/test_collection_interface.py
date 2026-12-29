@@ -44,6 +44,10 @@ class FixedSearchIndex(SearchableCollection):
         self.binary_searches.append(binary_search)
         return [ChunkMatch(document_id="a.txt", source="s", title="a", digest="d", text="hit", distance=0.1)]
 
+    def search_document(self, query: Vector, document_id: str, limit: int) -> list[ChunkMatch]:
+        """Return the same match for every document."""
+        return [ChunkMatch(document_id=document_id, source="s", title="a", digest="d", text="hit", distance=0.1)]
+
     def documents_by_digest(self, digests: Iterable[str]) -> dict[str, list[DocumentRecord]]:
         """Return the document of the match for every digest."""
         return {digest: [DocumentRecord(document_id="a.txt", source="s", title="a")] for digest in digests}

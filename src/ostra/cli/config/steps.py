@@ -103,6 +103,7 @@ def choose_folders(context: SetupContext) -> None:
         print("No folders yet. Run ostra index in a folder to index it and add it to the list.")
 
     draft.recursive = prompter.confirm("Index the files in subfolders too?", default=draft.recursive)
+    _keep_files(context)
 
 
 def choose_indexing_settings(context: SetupContext) -> None:
@@ -177,7 +178,7 @@ def save_step(context: SetupContext) -> bool:
         context.index_now = False
         return True
 
-    if context.index_changes() and context.draft.directories:
+    if context.index_changes() and (context.draft.directories or context.draft.files):
         choice = context.prompter.select("What now?", INDEX_CHOICES, default=INDEX_NOW)
     else:
         choice = context.prompter.select(f"Save these settings to {context.config_path}?", SAVE_CHOICES, default=SAVE)
@@ -358,6 +359,17 @@ def _add_folders(context: SetupContext) -> None:
         _add_unique(context.draft.directories, [_absolute(answer)])
 
 
+def _keep_files(context: SetupContext) -> None:
+    """Ask whether to keep the single files that ostra index added. Skip the question when there are none."""
+    draft = context.draft
+    if not draft.files:
+        return
+
+    print("Configured files:\n" + "\n".join(f"  {file}" for file in draft.files))
+    if not context.prompter.confirm("Keep these files?", default=True):
+        draft.files = []
+
+
 def _add_unique(folders: list[Path], new_folders: Sequence[Path]) -> None:
     """Add the new folders that the list does not have yet, as absolute paths."""
     for folder in (_absolute(str(new_folder)) for new_folder in new_folders):
@@ -376,6 +388,8 @@ def _summary(draft: SetupDraft, changes: tuple[str, ...]) -> str:
     ]
     if _model(draft).provider is EmbeddingProviderName.OLLAMA:
         rows.insert(1, ("Ollama server", draft.ollama_base_url or OllamaSettings().base_url))
+    if draft.files:
+        rows.append(("Files", ", ".join(str(file) for file in draft.files)))
     if changes:
         rows.append(("Needs ostra index", ", ".join(changes)))
 

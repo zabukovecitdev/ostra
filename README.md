@@ -117,6 +117,8 @@ uv sync
 ostra config                  # first time: answer the setup questions step by step
 ostra index                   # process the current folder
 ostra search "solar system" --limit 3
+ostra index report.pdf        # process one file only
+ostra search "revenue" report.pdf   # search in that file only
 ```
 
 ### Setting up and changing settings
@@ -150,7 +152,7 @@ While it runs, `ostra index` prints a line with a check mark for each file whose
 
 To stop a run, press Ctrl-C or send SIGTERM (as `kill`, systemd and Docker do). ostra finishes the file it is embedding, prints the summary and exits with status 130 for Ctrl-C or 143 for SIGTERM. It waits at most 30 seconds for that file; a second Ctrl-C or SIGTERM stops at once. A stopped run removes no files from the index, because the files it did not reach are still there, and the next `ostra index` continues with them. Every chunk is saved as soon as it is embedded, so even a hard stop, such as SIGKILL, which no program can catch, loses at most the chunk that was being embedded.
 
-ostra indexes only when you run `ostra index`. A change of the model, the folders, the subfolder setting, the chunk settings or the database needs a run of `ostra index` to reach the index. The save step of `ostra config` lists these changes and offers to index all configured folders right away. A plain `ostra index` updates only the current folder and adds it to the `directories` list: it embeds the new chunks, removes the outdated chunks of each file it reads, and removes the files under the folder that were deleted or moved. `ostra index --directory PATH` does the same for `PATH`. `ostra index --all` indexes every configured folder, and also removes the files of the folders that are no longer configured. The files of a configured folder that does not exist, such as a drive that is not connected, are kept. `--reindex` is only needed to embed unchanged chunks again. After a model change, searches find nothing until `ostra index` has filled the index of the new model.
+ostra indexes only when you run `ostra index`. A change of the model, the folders, the subfolder setting, the chunk settings or the database needs a run of `ostra index` to reach the index. The save step of `ostra config` lists these changes and offers to index all configured folders right away. A plain `ostra index` updates only the current folder and adds it to the `directories` list: it embeds the new chunks, removes the outdated chunks of each file it reads, and removes the files under the folder that were deleted or moved. `ostra index --directory PATH` does the same for `PATH`. `ostra index FILE` updates one file and leaves the rest of its folder alone. `ostra index --all` indexes every configured folder and file, and also removes the files that are no longer configured. The files of a configured folder that does not exist, such as a drive that is not connected, are kept. `--reindex` is only needed to embed unchanged chunks again. After a model change, searches find nothing until `ostra index` has filled the index of the new model.
 
 ## Configuration
 
@@ -160,6 +162,7 @@ The config file is `config.json` in your user config folder, for example `~/.con
 |---|---|---|
 | `database_path` | `ostra.db` in your user data folder, for example `~/.local/share/ostra/ostra.db` on Linux | Where the SQLite databases go. Each model has its own file next to this path, named after it and the model, such as `ostra-potion-multilingual-128m.db`. The path itself is not created. |
 | `directories` | none | Folders to process. Add at least one before the first run. The top-level `.txt`, `.md`, `.csv` and `.pdf` files are read, and the subfolders too when `recursive` is set. |
+| `files` | none | Single files to process besides the folders. `ostra index FILE` adds a file here when no configured folder already offers it. `ostra config folders` asks whether to keep them. |
 | `recursive` | `false` | Read the files in the subfolders of each folder too. Hidden subfolders, such as `.git`, are skipped. `ostra index --recursive` and `--no-recursive` override it for one run. |
 | `chunk_size_tokens` | not set | Tokens per chunk. When not set, the default of the embedding model applies: 128 for `potion-multilingual-128m`, 510 for `mxbai-embed-large` and `bge-m3`. After a change, run `ostra index` to chunk the files again. The value must fit the model input after its special tokens. |
 | `chunk_overlap_tokens` | `50` | Tokens shared by consecutive chunks |
@@ -187,10 +190,12 @@ For the Ollama models, the server address comes from the `OLLAMA_BASE_URL` envir
 | `ostra config --defaults` | Save the current settings, or the defaults, without questions and without indexing. Add `--directory PATH` to add a folder |
 | `ostra index` | Embed and store the new or changed chunks of the current folder, and add the folder to the `directories` list of the config file |
 | `ostra index PATH [PATH ...]` | Index the given folders instead of the current folder, and add them to the `directories` list |
+| `ostra index FILE [FILE ...]` | Index only the given `.txt`, `.md`, `.csv` or `.pdf` files. Files and folders can be mixed. A file that no configured folder offers is added to the `files` list, so that `ostra index --all` keeps it up to date |
 | `ostra index --directory PATH` | Index one or more folders instead of the current folder, and add them to the `directories` list. Repeat the option for more folders. |
-| `ostra index --all` | Index every configured folder, and remove the files of the folders that are no longer configured |
+| `ostra index --all` | Index every configured folder and file, and remove the files that are no longer configured |
 | `ostra index --reindex` | Embed every chunk again, even those already stored |
 | `ostra search "query"` | In a terminal, list the closest chunks with their files, show the text of the highlighted chunk, and open the file you pick. See [Opening results](#opening-results) |
+| `ostra search "query" FILE` | Search only the chunks of one indexed file. The query comes first, as in `grep`. The search compares every chunk of the file, so `binary_search` does not matter |
 | `ostra search "query" --limit 5` | Show at most 5 chunks |
 | `ostra search "query" --no-interactive` | Print the chunks closest to the query, with a similarity percentage and a short preview, instead of the list |
 | `ostra search "query" --max-distance 0.4` | Hide chunks whose cosine distance is above 0.4 (0 is the same direction, 2 is opposite) |
@@ -304,7 +309,7 @@ make check            # lint, format check, type check, complexity check and tes
 | `make evals potion-chunk128` | Run the retrieval evals of a run folder, here `evals/runs/potion-chunk128`. `bge-m3-chunk510` and `mxbai-chunk510` need Ollama. `make evals` without a name runs every folder, lists the failed runs at the end and writes the report |
 | `make report` | Put the newest result of every eval run in one table, [evals/RESULTS.md](evals/RESULTS.md), and the same rows in [evals/results.csv](evals/results.csv) |
 
-The suite runs 683 tests. The tests call neither Ollama nor Hugging Face: they use fake embedding models and local tokenizer files. The `ostra config` tests answer the questions with a scripted prompter.
+The suite runs 661 tests. The tests call neither Ollama nor Hugging Face: they use fake embedding models and local tokenizer files. The `ostra config` tests answer the questions with a scripted prompter.
 
 CI runs the same checks as `make check` on Linux, macOS and Windows for each push to `master` and for each pull request.
 

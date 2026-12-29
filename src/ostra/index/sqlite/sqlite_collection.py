@@ -52,10 +52,30 @@ class SqliteCollection(Collection):
         else:
             rows = self._full_search_rows(query_values, limit)
 
-        return [
-            ChunkMatch(document_id=document_id, source=source, title=title, digest=digest, text=text, distance=distance)
-            for document_id, source, title, digest, text, distance in rows
-        ]
+        return _to_matches(rows)
+
+    def search_document(self, query: Vector, document_id: str, limit: int) -> list[ChunkMatch]:
+        """Return the chunks of one document that are closest to a query vector.
+
+        The query reads only the vectors of the document and compares each full vector, so the result is exact and
+        needs no binary search, whatever the size of the index.
+
+        Args:
+            query: The embedding vector of the query.
+            document_id: The ID of the document.
+            limit: The number of chunks to return.
+
+        Returns:
+            The closest chunks of the document, nearest first. The list is empty for a document that is not stored.
+        """
+        rows = self._connection.execute(
+            "SELECT c.document_id, c.source, c.title, c.digest, c.chunk_text, "
+            "vec_distance_cosine(v.embedding, ?) AS distance "
+            "FROM chunks c JOIN vectors v ON v.rowid = c.chunk_id "
+            "WHERE c.document_id = ? ORDER BY distance LIMIT ?",
+            (_serialized(self._checked(query)), document_id, limit),
+        ).fetchall()
+        return _to_matches(rows)
 
     def stored_digests(self, document_id: str) -> set[str]:
         """Return the digests of the chunks that are stored for a document.
@@ -289,3 +309,11 @@ def _serialized(values: list[float]) -> bytes:
     import sqlite_vec
 
     return sqlite_vec.serialize_float32(values)
+
+
+def _to_matches(rows: list[MatchRow]) -> list[ChunkMatch]:
+    """Convert the rows of a search to chunk matches, in the same order."""
+    return [
+        ChunkMatch(document_id=document_id, source=source, title=title, digest=digest, text=text, distance=distance)
+        for document_id, source, title, digest, text, distance in rows
+    ]

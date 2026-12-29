@@ -235,3 +235,51 @@ def test_file_paths__supported_files__lists_them_without_reading(tmp_path: Path)
     paths = FileSystemSource([tmp_path, tmp_path / "missing"]).file_paths()
 
     assert paths == [tmp_path / "a.pdf", tmp_path / "b.txt"]
+
+
+def test_stream_documents__file_in_folder_and_in_files__is_read_once(tmp_path: Path) -> None:
+    """Read the folders first and then the single files, each file once."""
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    (folder / "a.txt").write_text("alpha")
+    (tmp_path / "b.txt").write_text("beta")
+
+    source = FileSystemSource([folder], files=[folder / "a.txt", tmp_path / "b.txt"])
+
+    assert read_texts(source) == ["alpha", "beta"]
+    assert source.count_documents() == 2
+
+
+def test_stream_documents__single_file_missing__skips_it_and_logs_warning(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Skip a single file that is gone."""
+    assert read_texts(FileSystemSource([], files=[tmp_path / "gone.txt"])) == []
+    assert "File not found" in caplog.text
+
+
+def test_owns__single_file__only_while_its_folder_exists(tmp_path: Path) -> None:
+    """Own a deleted single file, but not one whose folder is gone, such as a drive that is not connected."""
+    deleted, disconnected = tmp_path / "gone.txt", tmp_path / "drive" / "a.txt"
+    source = FileSystemSource([], owns_all_files=True, files=[deleted, disconnected])
+
+    assert source.owns(stored(deleted))
+    assert not source.owns(stored(disconnected))
+
+
+@pytest.mark.parametrize(
+    ("file", "recursive", "expected"),
+    [
+        ("a.txt", False, True),
+        ("sub/a.txt", False, False),
+        ("sub/a.txt", True, True),
+        (".hidden/a.txt", True, False),
+        ("../a.txt", True, False),
+    ],
+)
+def test_covers__file__follows_the_folder_scan(tmp_path: Path, file: str, recursive: bool, expected: bool) -> None:
+    """Cover exactly the files that a scan of the folder finds."""
+    folder = tmp_path / "folder"
+    path = (folder / file).resolve()
+
+    assert FileSystemSource([folder], recursive=recursive).covers(path) is expected

@@ -12,6 +12,7 @@ MODEL_CHANGE = "model"
 INDEX_SETTING_NAMES = {
     "embedding_model": MODEL_CHANGE,
     "directories": "folders",
+    "files": "files",
     "recursive": "subfolders",
     "chunk_size_tokens": "chunk size",
     "chunk_overlap_tokens": "chunk overlap",
@@ -32,6 +33,7 @@ class SetupDraft:
         embedding_model: The chosen embedding model.
         ollama_base_url: The address of the Ollama server, or None for the default.
         directories: The folders to index.
+        files: The single files to index besides the folders.
         recursive: Index the files in the subfolders of the folders too.
         database_path: The SQLite database file.
         chunk_size_tokens: Tokens per chunk. None means the default chunk size of the embedding model.
@@ -42,6 +44,7 @@ class SetupDraft:
     embedding_model: str
     ollama_base_url: str | None
     directories: list[Path]
+    files: list[Path]
     recursive: bool
     database_path: Path
     chunk_size_tokens: int | None
@@ -65,6 +68,7 @@ class SetupDraft:
             embedding_model=config.embedding_model,
             ollama_base_url=config.ollama_base_url,
             directories=[folder.absolute() for folder in config.directories],
+            files=[file.absolute() for file in config.files],
             recursive=config.recursive,
             database_path=config.database_path,
             chunk_size_tokens=config.chunk_size_tokens,
@@ -74,7 +78,7 @@ class SetupDraft:
 
     def copy(self) -> SetupDraft:
         """Return a copy that later answers do not change."""
-        return replace(self, directories=list(self.directories))
+        return replace(self, directories=list(self.directories), files=list(self.files))
 
     def to_config(self) -> AppConfig:
         """Validate the answers as settings, without the OSTRA_ environment variables.
@@ -86,6 +90,7 @@ class SetupDraft:
             embedding_model=self.embedding_model,
             ollama_base_url=self.ollama_base_url,
             directories=self.directories,
+            files=self.files,
             recursive=self.recursive,
             database_path=self.database_path,
             chunk_size_tokens=self.chunk_size_tokens,
