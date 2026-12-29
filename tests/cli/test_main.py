@@ -486,11 +486,96 @@ def test_main__index_with_missing_folder__exits_and_saves_nothing(
     assert not config_file.exists()
 
 
+def test_main__index_file__stores_only_it_and_adds_it_to_config(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, config_file: Path
+) -> None:
+    """Index one file, save it in the files list, and leave the other files of its folder out."""
+    file = Path.cwd() / "given.txt"
+    file.write_text("alpha beta")
+    (Path.cwd() / "other.txt").write_text("gamma")
+    monkeypatch.setattr(main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db"))
+
+    main.main(["index", "given.txt"])
+
+    output = capsys.readouterr().out
+    saved = json.loads(config_file.read_text())
+    assert f"Added the file to the config file: {file}" in output
+    assert "Indexed 1 file" in output
+    assert (saved["directories"], saved["files"]) == ([], [str(file)])
+
+
+def test_main__index_file_of_configured_folder__is_not_added(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, config_file: Path
+) -> None:
+    """Leave the config file alone when a configured folder already offers the file."""
+    (Path.cwd() / "given.txt").write_text("alpha")
+    config = AppConfig(database_path=tmp_path / "ostra.db", directories=[Path.cwd()])
+    monkeypatch.setattr(main, "load_config", lambda: config)
+
+    main.main(["index", "given.txt"])
+
+    assert not config_file.exists()
+
+
+@pytest.mark.parametrize(
+    ("name", "message"),
+    [("photo.png", "not a supported file (.txt, .md, .csv, .pdf)"), ("gone.txt", "not an existing folder or file")],
+)
+def test_main__index_file_that_cannot_be_read__exits_and_saves_nothing(
+    name: str,
+    message: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    config_file: Path,
+) -> None:
+    """Stop with status 2 for a missing file or a file type that ostra does not read."""
+    (Path.cwd() / "photo.png").write_bytes(b"")
+    monkeypatch.setattr(main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db"))
+
+    with pytest.raises(SystemExit) as error:
+        main.main(["index", name])
+
+    assert error.value.code == 2
+    assert f"ostra index: {message}: {name}" in capsys.readouterr().err
+    assert not config_file.exists()
+
+
+def test_main__search_with_file__prints_only_its_chunks(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Search one indexed file by a relative path."""
+    (Path.cwd() / "a.txt").write_text("alpha")
+    (Path.cwd() / "b.txt").write_text("beta")
+    monkeypatch.setattr(main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db"))
+    main.main(["index"])
+    capsys.readouterr()
+
+    main.main(["search", "alpha", "b.txt"])
+
+    output = capsys.readouterr().out
+    assert f"file={Path.cwd() / 'b.txt'}" in output
+    assert "a.txt" not in output
+
+
+@pytest.mark.parametrize(("name", "message"), [("new.txt", "is not in the index"), (".", "is a folder")])
+def test_main__search_with_file_not_indexed__exits_with_message(
+    name: str, message: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Say why nothing can be found, instead of printing no matching chunks."""
+    (Path.cwd() / "a.txt").write_text("alpha")
+    monkeypatch.setattr(main, "load_config", lambda: AppConfig(database_path=tmp_path / "ostra.db"))
+    main.main(["index"])
+
+    with pytest.raises(SystemExit, match=message):
+        main.main(["search", "alpha", name])
+
+
 def test_main__positional_folders__are_combined_with_directory_flag() -> None:
     """Keep the positional folders first, then the folders from the directory flag."""
     arguments = build_parser().parse_args(["index", "/data/one", "~/two", "--directory", "/data/three"])
 
-    assert arguments.folders == [Path("/data/one"), Path("~/two")]
+    assert arguments.paths == [Path("/data/one"), Path("~/two")]
     assert arguments.directory == [Path("/data/three")]
 
 
@@ -498,7 +583,7 @@ def test_main__positional_folder_with_recursive__parses_both() -> None:
     """Accept the recursive flag after a positional folder."""
     arguments = build_parser().parse_args(["index", "/data/notes", "--recursive"])
 
-    assert arguments.folders == [Path("/data/notes")]
+    assert arguments.paths == [Path("/data/notes")]
     assert arguments.recursive is True
 
 

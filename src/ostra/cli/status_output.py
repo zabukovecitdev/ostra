@@ -3,7 +3,7 @@ from dataclasses import asdict
 
 from ostra.embedding.providers.ollama_embedding_provider import pull_command
 from ostra.index.collection_statistics import CollectionStatistics
-from ostra.status.status_service import AppStatus, FolderCoverage, IndexStatus, OllamaConnection
+from ostra.status.status_service import AppStatus, FolderCoverage, IndexStatus, OllamaConnection, PathStatus
 
 LABEL_WIDTH = 12
 """The width of the section labels, so that the values line up."""
@@ -59,6 +59,11 @@ def _count(count: int, noun: str) -> str:
     return f"{count:,} {noun}" if count == 1 else f"{count:,} {noun}s"
 
 
+def _path_lines(paths: list[PathStatus]) -> list[str]:
+    """Write one indented line for each folder or file, marking the missing ones."""
+    return [f"{INDENT}{path.path}{'' if path.exists else ' (not found)'}" for path in paths]
+
+
 def _sections(status: AppStatus) -> list[str]:
     """Return the text of each section: settings, folders, index and Ollama."""
     model_line = f"{status.embedding_model} ({_where_model_runs(status.ollama)})"
@@ -66,7 +71,7 @@ def _sections(status: AppStatus) -> list[str]:
     settings = [_line("Config", f"{status.config_path}{config_note}"), _line("Model", model_line)]
     return [
         "\n".join(settings),
-        "\n".join(_folder_lines(status)),
+        "\n".join([*_folder_lines(status), *_file_lines(status)]),
         "\n".join([*_index_lines(status.index, status.embedding_model), *_coverage_lines(status.coverage)]),
         "\n".join(_ollama_lines(status.ollama, status.embedding_model)),
     ]
@@ -85,8 +90,15 @@ def _folder_lines(status: AppStatus) -> list[str]:
     subfolders = "subfolders included" if status.recursive else "top level only"
     count = len(status.folders)
     header = _line("Folders", f"{count} configured, {subfolders}")
-    folders = [f"{INDENT}{folder.path}{'' if folder.exists else ' (not found)'}" for folder in status.folders]
-    return [header, *folders]
+    return [header, *_path_lines(status.folders)]
+
+
+def _file_lines(status: AppStatus) -> list[str]:
+    """Write the number of single files and each file, marking the missing ones, or nothing without files."""
+    if not status.files:
+        return []
+
+    return [_line("Files", f"{len(status.files)} configured"), *_path_lines(status.files)]
 
 
 def _index_lines(index: IndexStatus, current_model: str) -> list[str]:

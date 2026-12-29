@@ -23,6 +23,7 @@ class AppConfig(BaseSettings):
         database_path: Where the SQLite databases go. Each embedding model has its own file next to it, named after
             the path and the model, such as ostra-potion-multilingual-128m.db for ostra.db.
         directories: The folders to index.
+        files: Single files to index besides the folders.
         recursive: Index the files in the subfolders of the folders too. The --recursive option overrides it for one
             run.
         chunk_size_tokens: Tokens per chunk. None means the default chunk size of the embedding model.
@@ -41,6 +42,7 @@ class AppConfig(BaseSettings):
 
     database_path: Path = DEFAULT_DATABASE_PATH
     directories: list[Path] = Field(default_factory=list)
+    files: list[Path] = Field(default_factory=list)
     recursive: bool = False
     chunk_size_tokens: int | None = None
     chunk_overlap_tokens: int = DEFAULT_CHUNK_OVERLAP_TOKENS
@@ -67,11 +69,11 @@ class AppConfig(BaseSettings):
         """Expand a leading ~ in the database path to the home directory."""
         return database_path.expanduser()
 
-    @field_validator("directories")
+    @field_validator("directories", "files")
     @classmethod
-    def _expand_directories(cls, directories: list[Path]) -> list[Path]:
-        """Expand a leading ~ in each folder to the home directory."""
-        return [directory.expanduser() for directory in directories]
+    def _expand_paths(cls, paths: list[Path]) -> list[Path]:
+        """Expand a leading ~ in each folder or file to the home directory."""
+        return [path.expanduser() for path in paths]
 
     @field_validator("chunk_size_tokens", "chunk_overlap_tokens", mode="before")
     @classmethod

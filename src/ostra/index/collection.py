@@ -52,6 +52,19 @@ class SearchableCollection(ABC):
         """
 
     @abstractmethod
+    def search_document(self, query: Vector, document_id: str, limit: int) -> list[ChunkMatch]:
+        """Return the chunks of one document that are closest to a query vector.
+
+        Args:
+            query: The embedding vector of the query.
+            document_id: The ID of the document.
+            limit: The number of chunks to return.
+
+        Returns:
+            The closest chunks of the document, nearest first. The list is empty for a document that is not stored.
+        """
+
+    @abstractmethod
     def documents_by_digest(self, digests: Iterable[str]) -> dict[str, list[DocumentRecord]]:
         """Return every document that has a chunk with one of some digests.
 

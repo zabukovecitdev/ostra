@@ -2,6 +2,7 @@ import json
 import logging
 import os
 from pathlib import Path
+from typing import Literal
 
 from platformdirs import user_config_path
 from pydantic import ValidationError
@@ -130,12 +131,23 @@ def add_directory(directory: Path, config_path: Path) -> bool:
     Raises:
         ValueError: When the config file does not contain a valid JSON object or when a setting is not valid.
     """
-    config = read_config_file(config_path) or AppConfig.model_construct()
-    if directory in config.directories:
-        return False
+    return _add_path("directories", directory, config_path)
 
-    save_config(config.model_copy(update={"directories": [*config.directories, directory]}), config_path)
-    return True
+
+def add_file(file: Path, config_path: Path) -> bool:
+    """Add a single file to the files list of the config file, in the same way as add_directory adds a folder.
+
+    Args:
+        file: The file to add. Nothing changes when the list already has it.
+        config_path: Location of the JSON config file.
+
+    Returns:
+        True when the file was added, False when the list already had it.
+
+    Raises:
+        ValueError: When the config file does not contain a valid JSON object or when a setting is not valid.
+    """
+    return _add_path("files", file, config_path)
 
 
 def _read_config_text(config_path: Path) -> str:
@@ -160,6 +172,17 @@ def _read_config_text(config_path: Path) -> str:
         raise ValueError(f"Config file must contain a JSON object. Path={config_path}")
 
     return text
+
+
+def _add_path(key: Literal["directories", "files"], path: Path, config_path: Path) -> bool:
+    """Add a path to a list of the config file, and return False when the list already has it."""
+    config = read_config_file(config_path) or AppConfig.model_construct()
+    paths = getattr(config, key)
+    if path in paths:
+        return False
+
+    save_config(config.model_copy(update={key: [*paths, path]}), config_path)
+    return True
 
 
 def _write_default_config(config_path: Path) -> None:

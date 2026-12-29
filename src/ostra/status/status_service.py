@@ -64,6 +64,7 @@ class AppStatus:
         config_exists: Whether the config file exists. Without it, the default settings apply.
         embedding_model: The model that index and search use.
         folders: The configured folders.
+        files: The configured single files.
         recursive: Whether the subfolders are indexed too.
         index: The database and the index of each model.
         ollama: The Ollama server and whether it answers.
@@ -74,7 +75,8 @@ class AppStatus:
     config_path: Path
     config_exists: bool
     embedding_model: str
-    folders: list[FolderStatus]
+    folders: list[PathStatus]
+    files: list[PathStatus]
     recursive: bool
     index: IndexStatus
     ollama: OllamaConnection
@@ -103,12 +105,12 @@ class FolderCoverage:
 
 
 @dataclass(frozen=True)
-class FolderStatus:
-    """Hold a configured folder and whether it exists.
+class PathStatus:
+    """Hold a configured folder or file and whether it exists.
 
     Attributes:
-        path: The configured folder.
-        exists: Whether the folder exists. A missing folder can be on a drive that is not connected.
+        path: The configured folder or file.
+        exists: Whether the folder or file exists. A missing folder can be on a drive that is not connected.
     """
 
     path: Path
@@ -135,7 +137,8 @@ def collect_status(
         config_path=config_path,
         config_exists=config_path.is_file(),
         embedding_model=model,
-        folders=[FolderStatus(path=folder, exists=folder.is_dir()) for folder in config.directories],
+        folders=[PathStatus(path=folder, exists=folder.is_dir()) for folder in config.directories],
+        files=[PathStatus(path=file, exists=file.is_file()) for file in config.files],
         recursive=config.recursive,
         index=index,
         ollama=_ollama_connection(config, model, check),
@@ -172,7 +175,7 @@ def _coverage(config: AppConfig, model_id: str, index: IndexStatus) -> FolderCov
 
     A stored file counts as gone only when ostra index would remove it, by the same rule: a file that is not on disk,
     unless it is under a configured folder that is not found, such as a drive that is not connected. Without
-    configured folders, ostra index removes nothing.
+    configured folders and files, ostra index removes nothing.
 
     Args:
         config: The application settings.
@@ -185,7 +188,7 @@ def _coverage(config: AppConfig, model_id: str, index: IndexStatus) -> FolderCov
     if index.error is not None or model_id not in {statistics.model_id for statistics in index.indexes}:
         return None
 
-    source = FileSystemSource(config.directories, recursive=config.recursive, owns_all_files=True)
+    source = FileSystemSource(config.directories, recursive=config.recursive, owns_all_files=True, files=config.files)
     try:
         stored = read_documents(index.database_path, model_id)
     except sqlite3.Error:
@@ -198,7 +201,7 @@ def _coverage(config: AppConfig, model_id: str, index: IndexStatus) -> FolderCov
         files_in_folders=len(on_disk),
         indexed=len(on_disk & stored_ids),
         not_indexed=len(on_disk - stored_ids),
-        gone=len(gone) if config.directories else 0,
+        gone=len(gone) if config.directories or config.files else 0,
     )
 
 

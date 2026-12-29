@@ -35,6 +35,7 @@ def test_load_config__config_file_missing__creates_config_file_with_defaults(tmp
     assert json.loads(config_path.read_text()) == {
         "database_path": str(DEFAULT_DATABASE_PATH),
         "directories": [],
+        "files": [],
         "recursive": False,
         "chunk_overlap_tokens": 50,
         "chunking_strategy": "words",

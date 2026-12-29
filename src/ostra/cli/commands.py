@@ -1,7 +1,9 @@
 import argparse
+import os
 import sqlite3
 import sys
 from pathlib import Path
+from typing import NoReturn
 
 import httpx
 from ollama import ResponseError
@@ -15,6 +17,7 @@ from ostra.cli.status_output import print_status
 from ostra.config.app_config import AppConfig
 from ostra.config.config_repository import (
     add_directory,
+    add_file,
     default_config_path,
     load_config,
     save_config,
@@ -22,7 +25,10 @@ from ostra.config.config_repository import (
 )
 from ostra.config.constants import NO_DIRECTORIES_MESSAGE, STOPPED_EARLY_MESSAGE
 from ostra.documents.document_source import DocumentSource
+from ostra.documents.file_readers import FILE_READERS
+from ostra.documents.file_system_source import FileSystemSource, is_supported_file
 from ostra.documents.source_factory import build_sources
+from ostra.index.collection import WritableCollection
 from ostra.index_session import IndexSession, open_index
 from ostra.indexing.document_cleanup import remove_missing_documents
 from ostra.indexing.indexing_service import run_indexing
@@ -51,9 +57,9 @@ def apply_database_override(config: AppConfig, database: Path | None) -> AppConf
 
 
 def run_index(arguments: argparse.Namespace, config: AppConfig, session: IndexSession) -> None:
-    """Embed and store the new or changed chunks of the given folders, or else of the current folder.
+    """Embed and store the new or changed chunks of the given folders and files, or else of the current folder.
 
-    With --all, index every configured folder and remove the files of the folders that are no longer configured.
+    With --all, index every configured folder and file, and remove the files that are no longer configured.
 
     Args:
         arguments: The parsed index arguments.
@@ -61,15 +67,18 @@ def run_index(arguments: argparse.Namespace, config: AppConfig, session: IndexSe
         session: The open embedding model and its index.
 
     Raises:
-        SystemExit: With status 2 when a given path is not a folder, or when --all comes with folders.
+        SystemExit: With status 2 when a given path is not a folder or a supported file, or when --all comes with
+            paths.
     """
     print("Database ready.")
-    directories = _directories_to_index(arguments)
-    if directories is None and not config.directories:
+    _check_index_paths(arguments)
+    if arguments.all and not (config.directories or config.files):
         print(NO_DIRECTORIES_MESSAGE)
         return
 
-    sources = build_sources(config, directories=directories, recursive=arguments.recursive)
+    directories, files = ([], []) if arguments.all else _paths_to_index(arguments)
+    _add_to_config(directories, files, config)
+    sources = build_sources(config, directories=directories, recursive=arguments.recursive, files=files)
     _index_with_progress(config, session, sources, reindex=arguments.reindex)
 
 
@@ -120,6 +129,9 @@ def run_search(arguments: argparse.Namespace, config: AppConfig, session: IndexS
         arguments: The parsed search arguments.
         config: The application settings.
         session: The open embedding model and its index.
+
+    Raises:
+        SystemExit: With status 1 when the file to search in is not in the index.
     """
     binary_search = config.binary_search if arguments.binary_search is None else arguments.binary_search
     service = ChunkSearchService(
@@ -127,7 +139,11 @@ def run_search(arguments: argparse.Namespace, config: AppConfig, session: IndexS
         collection=session.collection,
         binary_search=binary_search,
     )
-    results = service.search(query=arguments.query, limit=arguments.limit, max_distance=arguments.max_distance)
+    if arguments.file is None:
+        results = service.search(arguments.query, arguments.limit, arguments.max_distance)
+    else:
+        document_id = _indexed_document_id(session.collection, arguments.file)
+        results = service.search_document(arguments.query, document_id, arguments.limit, arguments.max_distance)
     if _should_browse(arguments):
         browse(arguments.query, results)
         return
@@ -156,6 +172,12 @@ def browse(query: str, results: list[SearchResult]) -> None:
     from ostra.cli.search_browser import browse_results
 
     browse_results(query, results)
+
+
+def _exit_index(message: str) -> NoReturn:
+    """Print why ostra index cannot start and exit with status 2, as for any other invalid option."""
+    print(f"ostra index: {message}", file=sys.stderr)
+    raise SystemExit(2)
 
 
 def _index_with_progress(
@@ -242,47 +264,101 @@ def _require_folders(folders: list[Path], command: str) -> None:
         raise SystemExit(2)
 
 
-def _directories_to_index(arguments: argparse.Namespace) -> list[Path] | None:
-    """Choose the folders of ostra index, and add the chosen folders to the config file.
-
-    The folders are saved as absolute paths, so that the config file means the same folders in any working folder.
+def _check_index_paths(arguments: argparse.Namespace) -> None:
+    """Stop ostra index before any work when its paths cannot be indexed.
 
     Args:
         arguments: The parsed index arguments.
 
+    Raises:
+        SystemExit: With status 2 when a given path does not exist, when a file has a type that ostra does not read,
+            or when --all comes with paths.
+    """
+    if arguments.all and (arguments.paths or arguments.directory):
+        _exit_index("--all cannot be combined with folders or files")
+
+    _require_folders(arguments.directory or [], command="ostra index")
+    paths = [path.expanduser() for path in arguments.paths]
+    missing = [str(path) for path in paths if not path.exists()]
+    if missing:
+        _exit_index(f"not an existing folder or file: {', '.join(missing)}")
+
+    unsupported = [str(path) for path in paths if not (path.is_dir() or is_supported_file(path))]
+    if unsupported:
+        _exit_index(f"not a supported file ({', '.join(FILE_READERS)}): {', '.join(unsupported)}")
+
+
+def _paths_to_index(arguments: argparse.Namespace) -> tuple[list[Path], list[Path]]:
+    """Split the given paths into folders and files, or choose the current folder when none is given.
+
+    The paths are absolute, so that the config file means the same paths in any working folder.
+
+    Args:
+        arguments: The parsed index arguments, with paths that exist.
+
     Returns:
-        None with --all, which means every configured folder. Otherwise the given folders, or the current folder.
+        The folders and the single files to index.
+    """
+    given = [path.expanduser().resolve() for path in [*arguments.paths, *(arguments.directory or [])]]
+    if not given:
+        return [Path.cwd()], []
+
+    return [path for path in given if path.is_dir()], [path for path in given if not path.is_dir()]
+
+
+def _add_to_config(directories: list[Path], files: list[Path], config: AppConfig) -> None:
+    """Add the folders and files to the config file when it does not list them yet, and tell the user.
+
+    A file that a configured or given folder already offers is not added, because ostra index finds it there.
+
+    Args:
+        directories: The folders to index.
+        files: The single files to index.
+        config: The application settings.
+    """
+    config_path = default_config_path()
+    for folder in directories:
+        if add_directory(folder, config_path):
+            print(f"Added the folder to the config file: {folder}")
+
+    folders = FileSystemSource([*config.directories, *directories], recursive=config.recursive)
+    for file in files:
+        if not folders.covers(file) and add_file(file, config_path):
+            print(f"Added the file to the config file: {file}")
+
+
+def _indexed_document_id(collection: WritableCollection, file: Path) -> str:
+    """Find the document ID under which a file is stored.
+
+    The ID is the path as the index run saw it: ostra index resolves the links in a given path, but a folder of the
+    config file can contain one. A file that was deleted after indexing can still be searched.
+
+    Args:
+        collection: The collection of the embedding model.
+        file: The path from the command line.
+
+    Returns:
+        The document ID of the file.
 
     Raises:
-        SystemExit: With status 2 when a given path is not a folder, or when --all comes with folders.
+        SystemExit: With status 1 and a message when the index has no chunks of the file.
     """
-    given = [*arguments.folders, *(arguments.directory or [])]
-    if arguments.all and given:
-        print("ostra index: --all cannot be combined with folders", file=sys.stderr)
-        raise SystemExit(2)
+    path = file.expanduser()
+    for candidate in (str(path.resolve()), os.path.abspath(path)):
+        if collection.stored_digests(candidate):
+            return candidate
 
-    if arguments.all:
-        return None
+    if path.is_dir():
+        raise SystemExit(f"Error: {file} is a folder. ostra search takes a single file.")
 
-    _require_folders(given, command="ostra index")
-    directories = [path.expanduser().resolve() for path in given] or [Path.cwd()]
-    for folder in directories:
-        _add_to_config(folder)
-
-    return directories
-
-
-def _add_to_config(folder: Path) -> None:
-    """Add the folder to the config file when the file does not list it yet, and tell the user."""
-    if add_directory(folder, default_config_path()):
-        print(f"Added the folder to the config file: {folder}")
+    raise SystemExit(f"Error: {file} is not in the index. Run ostra index with this file first.")
 
 
 def _apply_result(result: SetupResult, config_path: Path) -> None:
     """Index now when the user chose to, or remind the user to run ostra index when a change needs it."""
     if result.index_now:
         _index_after_save(result, config_path)
-    elif result.index_changes and result.config.directories:
+    elif result.index_changes and (result.config.directories or result.config.files):
         _print_index_reminder(result)
 
 

@@ -84,3 +84,33 @@ def test_search__copies_fill_every_fetched_chunk__stops_at_the_maximum(
 def test_search__empty_index__returns_nothing(index: SqliteCollection) -> None:
     """Return no result when nothing is stored."""
     assert search(index, limit=5) == []
+
+
+def test_search_document__other_documents_closer__returns_only_its_chunks(index: SqliteCollection) -> None:
+    """Find the chunks of the document past any number of closer ones, and name only this document."""
+    for number in range(30):
+        store(index, f"near{number}.txt", f"near {number}", NEAR)
+    store(index, "a.txt", "shared", FAR)
+    store(index, "given.txt", "shared", FAR)
+    service = ChunkSearchService(ConstantEmbeddingProvider(TEST_SPEC), index)
+
+    results = service.search_document("query", "given.txt", limit=5)
+
+    assert [(result.text, result.document.document_id, result.other_documents) for result in results] == [
+        ("shared", "given.txt", ())
+    ]
+    assert results[0].distance == pytest.approx(0.5)
+    assert service.search_document("query", "given.txt", limit=5, max_distance=0.1) == []
+
+
+def test_search_document__several_chunks__are_nearest_first_up_to_the_limit(index: SqliteCollection) -> None:
+    """Rank the chunks of the document by distance and stop at the limit."""
+    chunks = [
+        EmbeddedChunk(digest=hash_text(text), text=text, embedding=Vector(TEST_SPEC.model_id, tuple(values)))
+        for text, values in (("far", FAR), ("near", NEAR))
+    ]
+    index.save_document(DocumentRecord("a.txt", "notes", "a"), chunks, {chunk.digest for chunk in chunks})
+    service = ChunkSearchService(ConstantEmbeddingProvider(TEST_SPEC), index)
+
+    assert [result.text for result in service.search_document("query", "a.txt", limit=2)] == ["near", "far"]
+    assert [result.text for result in service.search_document("query", "a.txt", limit=1)] == ["near"]
