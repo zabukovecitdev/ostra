@@ -335,6 +335,7 @@ def _check_connection(context: SetupContext) -> str:
     """
     spec = _model(context.draft)
     address = context.draft.ollama_base_url or OllamaSettings().base_url
+    print(f"Checking the Ollama server at {address} ...", flush=True)
     status = context.services.check_ollama(address, spec.provider_model)
     if status.model_present:
         print(f"Connected. The server has {spec.provider_model}.")

@@ -136,6 +136,26 @@ def test_run_setup__default_model_with_one_folder__saves_settings(tmp_path: Path
     assert prompter.finished()
 
 
+def test_run_setup__ctrl_c_during_ollama_check__writes_no_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Cancel the setup when Ctrl-C comes while it waits for the Ollama server, and name the server it waits for."""
+
+    def interrupted_check(url: str, model: str) -> OllamaStatus:
+        raise KeyboardInterrupt
+
+    services = replace(make_services()[0], check_ollama=interrupted_check)
+    config_path = tmp_path / "config.json"
+
+    result = run_setup(ScriptedPrompter(["bge-m3", "http://nas:11434"]), config_path, services)
+
+    output = capsys.readouterr().out
+    assert result is None
+    assert not config_path.exists()
+    assert "Checking the Ollama server at http://nas:11434" in output
+    assert "Setup cancelled. Nothing was saved." in output
+
+
 def test_run_setup__no_config_file__walks_through_every_setting(tmp_path: Path) -> None:
     """Ask every setting in order when there is no config file, and then ask to save."""
     prompter = ScriptedPrompter([KEEP, "", False, True, True, "save"])

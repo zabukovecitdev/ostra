@@ -65,8 +65,8 @@ def run_setup(
     """
     try:
         context = _ask(prompter, config_path, services, directories, shortcut)
-    except SetupCancelled:
-        print("Setup cancelled. Nothing was saved.")
+    except SetupCancelled, KeyboardInterrupt:
+        print("\nSetup cancelled. Nothing was saved.")
         return None
 
     return _save(context)

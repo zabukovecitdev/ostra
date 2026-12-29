@@ -37,6 +37,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). ost
 
 ### Fixed
 
+- `ostra config` no longer stalls while it checks the Ollama server. The time limit of 5 seconds now covers the whole check, also the lookup of the host name and an answer that comes in slowly, and Ctrl-C stops the setup during the check without saving. The setup says which server it is checking. The model list of the setup and `ostra status` have the same real time limit.
 - A FastEmbed model whose files cannot be downloaded, for example without internet access on the first run, ends `ostra index` and `ostra search` with a message that names the model, Hugging Face and the cache folder, and suggests an Ollama model, instead of a traceback. `ostra config` reports it as the reason indexing stopped. The new `ModelDownloadError` is a `ConnectionError`.
 - Ctrl-C ends any command with `Stopped.` and exit status 130 instead of a `KeyboardInterrupt` traceback, also while ostra is still starting. The `ostra` command now starts at `ostra.cli.entry_point:run`, which catches it.
 - `ostra status`, and every other command, starts faster, because FastEmbed and onnxruntime are imported only when a model loads, Textual only when the search browser opens, and questionary only when `ostra init` asks. On the first run after an install, `ostra status` printed nothing for several seconds while Python compiled these packages: 5.8 s before and 2.2 s now on a test machine, and 1.1 s before and 0.8 s now on later runs.
